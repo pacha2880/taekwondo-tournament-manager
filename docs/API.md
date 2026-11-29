@@ -152,7 +152,8 @@ las llaves de exhibición. Responde el combate ya actualizado.
 - **Deshacer**: `DELETE /api/v1/matches/{id}/forfeit` devuelve el combate a `pending`, sin ganador, y vacía su lugar en
   el combate siguiente. Solo con el torneo `in_progress`, si el combate es un `walkover` con `forfeited_athlete_id`
   (`409` «Este combate no tiene un retiro para deshacer»; un W.O. automático no se deshace) y si el combate siguiente
-  sigue `pending` y sin rounds (`409` si el ganador ya avanzó y peleó, o si el siguiente se resolvió solo).
+  sigue `pending` y sin rounds (`409` si el ganador ya avanzó y peleó, o si el siguiente se resolvió solo: por ejemplo,
+  un `walkover` en cascada porque el otro lado era `no_contest`; ese caso no se puede deshacer por la API).
 - **Medallas**: quien se retira no lleva medalla (ver Podios): la medalla pasa a quien sí peleó.
 
 ## Podios

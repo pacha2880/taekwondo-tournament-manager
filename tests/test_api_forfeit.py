@@ -227,3 +227,15 @@ def test_who_forfeits_a_semifinal_against_the_champion_gets_no_medal(client, cat
         semifinals[1]["athlete_red_id"],
         semifinals[1]["athlete_blue_id"],
     ]
+
+
+def test_a_champion_whose_only_rival_forfeits_is_without_fight_in_podium_and_ranking(client, category, started):
+    [[final]] = started(2)
+
+    _forfeit(client, final, final["athlete_red_id"])
+
+    podiums = client.get(f"/api/v1/tournaments/{category['tournament_id']}/podiums").json()
+    podium = next(p for p in podiums if p["category_id"] == category["id"])
+    assert (podium["gold"]["id"], podium["silver"], podium["without_fight"]) == (final["athlete_blue_id"], None, True)
+    [club] = client.get(f"/api/v1/tournaments/{category['tournament_id']}/ranking").json()
+    assert (club["points"], club["gold"], club["silver"], club["without_fight"]) == (1, 0, 0, 1)

@@ -42,7 +42,7 @@ actualiza el estado acá.
 | 2026-11-25 | [Las categorías se distinguen por su grupo; `belt_group` sale de la API (0.8.1)](#2026-11-25--las-categorías-se-distinguen-por-su-grupo-belt_group-sale-de-la-api-081) | Reemplazada en parte por 2026-11-26: la columna `belt_group` ya se borró y no hay categorías históricas |
 | 2026-11-26 | [Bases vaciadas y fuera el soporte de datos viejos](#2026-11-26--bases-vaciadas-y-fuera-el-soporte-de-datos-viejos) | Vigente |
 | 2026-11-26 | [Ciclo del torneo de la 0.9.0: un solo camino, fecha límite y peso oficial en la inscripción](#2026-11-26--ciclo-del-torneo-de-la-090-un-solo-camino-fecha-límite-y-peso-oficial-en-la-inscripción) | Vigente |
-| 2026-11-29 | [Podio, ranking y exhibición de la 0.10.0](#2026-11-29--podio-ranking-y-exhibición-de-la-0100) | Vigente |
+| 2026-11-29 | [Podio, ranking, exhibición y retiro de la 0.10.0](#2026-11-29--podio-ranking-exhibición-y-retiro-de-la-0100) | Vigente |
 
 ## 2026-09-11 — Render + Neon en vez de Railway/Fly.io/Render-Postgres
 
@@ -755,7 +755,7 @@ está (con el torneo en curso las inscripciones ya están cerradas).
 **Un torneo ya en curso antes de esta versión, con categorías sin llave, no tiene cómo sortearlas.** No se migra:
 producción está vacía y `dev` se recarga con el seed.
 
-## 2026-11-29 — Podio, ranking y exhibición de la 0.10.0
+## 2026-11-29 — Podio, ranking, exhibición y retiro de la 0.10.0
 
 Spec en `CHANGELOG.md` (0.10.0) y `docs/API.md`; estuvo en `docs/BACKLOG.md` hasta liberarse. Lo no obvio:
 
