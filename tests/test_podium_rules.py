@@ -74,15 +74,41 @@ def test_if_the_champion_had_no_real_rival_in_the_semifinal_the_bronze_lost_figh
     assert medals_of(4, specs) == ((a[0], a[3], a[2]), False)
 
 
-def test_a_walkover_final_has_a_bronze_but_no_silver(athletes, medals_of):
+def test_two_enabled_athletes_who_meet_in_a_semifinal_get_gold_and_silver_and_no_bronze(athletes, medals_of):
     a = athletes
     specs = {
-        (1, 0): (a[0], a[1], None, NO_CONTEST),
-        (1, 1): (a[2], a[3], a[2], FINISHED),
-        (2, 0): (None, a[2], a[2], WALKOVER),
+        (2, 0): (a[0], a[1], a[0], FINISHED),
+        (2, 1): (None, None, None, NO_CONTEST),
+        (3, 0): (a[0], None, a[0], WALKOVER),
     }
 
-    assert medals_of(4, specs) == ((a[2], None, a[3]), False)
+    assert medals_of(8, specs) == ((a[0], a[1], None), False)
+
+
+def test_a_finalist_who_withdraws_from_the_final_gives_the_silver_to_who_lost_to_the_champion_in_the_semifinal(
+    athletes, medals_of
+):
+    a = athletes
+    specs = {
+        (2, 0): (a[0], a[1], a[0], FINISHED),
+        (2, 1): (a[2], a[3], a[2], FINISHED),
+        (3, 0): (a[0], a[2], a[0], WALKOVER),  # a[2] no se presentó
+    }
+
+    assert medals_of(8, specs) == ((a[0], a[1], a[3]), False)
+
+
+def test_a_semifinalist_who_withdraws_against_the_champion_gives_the_bronze_to_who_lost_the_other_semifinal(
+    athletes, medals_of
+):
+    a = athletes
+    specs = {
+        (2, 0): (a[0], a[1], a[0], WALKOVER),  # a[1] no se presentó
+        (2, 1): (a[2], a[3], a[2], FINISHED),
+        (3, 0): (a[0], a[2], a[0], FINISHED),
+    }
+
+    assert medals_of(8, specs) == ((a[0], a[2], a[3]), False)
 
 
 def test_a_semifinal_won_by_cascade_walkover_gives_the_bronze_to_the_other_semifinal(athletes, medals_of):

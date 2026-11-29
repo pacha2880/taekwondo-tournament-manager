@@ -133,6 +133,8 @@ def test_issued_token_can_be_used_on_a_protected_endpoint(anon_client):
         ("post", "/api/v1/registrations/1/disqualify"),
         ("delete", "/api/v1/registrations/1/weigh-in"),
         ("post", "/api/v1/matches/1/rounds"),
+        ("post", "/api/v1/matches/1/forfeit"),
+        ("delete", "/api/v1/matches/1/forfeit"),
         ("get", "/api/v1/athletes"),
         ("get", "/api/v1/athletes/1"),
         ("get", "/api/v1/registrations"),

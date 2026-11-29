@@ -14,24 +14,27 @@ Medals = tuple[int | None, int | None, int | None]  # oro, plata, bronce (ids de
 NO_MEDALS: Medals = (None, None, None)
 
 
-def _loser(match: Match) -> int | None:
-    return next((a for a in (match.athlete_red_id, match.athlete_blue_id) if a != match.winner_id), None)
+def _fought_loser(match: Match) -> int | None:
+    """Quien perdió peleando `match`; nadie si no se peleó (pase directo, walkover, sin combate)."""
+    if match.status != MatchStatus.FINISHED:
+        return None
+    return next(a for a in (match.athlete_red_id, match.athlete_blue_id) if a != match.winner_id)
 
 
 def _bracket_medals(bracket: Bracket) -> Medals:
+    """Solo lleva medalla quien peleó: el que se retira o no llega no suma, y la medalla pasa a quien sí peleó."""
     final = max(bracket.matches, key=lambda m: m.round_number)
     if final.status not in (MatchStatus.FINISHED, MatchStatus.WALKOVER):
         return NO_MEDALS  # sin terminar, o `no_contest`: sin campeón
     gold = final.winner_id
-    silver = _loser(final) if final.status == MatchStatus.FINISHED else None
     if bracket.size < 4:
-        return gold, silver, None
+        return gold, _fought_loser(final), None
     semifinals = [m for m in bracket.matches if m.next_match_id == final.id]
     own = next(m for m in semifinals if m.winner_id == gold)
     other = next(m for m in semifinals if m.winner_id != gold)
-    # Sin rival real en su semifinal (bye o walkover), el bronce es el que perdió peleando la otra.
-    semifinal = own if own.status == MatchStatus.FINISHED else other
-    bronze = _loser(semifinal) if semifinal.status == MatchStatus.FINISHED else None
+    # Con la final `walkover`, la final real fue la semifinal del campeón.
+    silver = _fought_loser(final) or _fought_loser(own)
+    bronze = next((a for a in (_fought_loser(own), _fought_loser(other)) if a not in (None, silver)), None)
     return gold, silver, bronze
 
 

@@ -57,7 +57,8 @@ class Grade(str, enum.Enum):
 class MatchStatus(str, enum.Enum):
     """Estado del combate: `pending` (pendiente: por jugar o esperando a sus atletas), `bye` (pase directo:
     el atleta avanza sin pelear), `finished` (terminado: ya tiene ganador), `walkover` (ganado sin pelear: un lado
-    quedó descalificado, o su rival vino de un combate sin ganador; gana el otro y avanza) y `no_contest` (sin
+    quedó descalificado, su rival vino de un combate sin ganador, o el rival no se presentó y el admin registró su
+    retiro, en cuyo caso `Match.forfeited_athlete_id` dice quién; gana el otro y avanza) y `no_contest` (sin
     combate: los dos lados quedaron descalificados o sin atleta; no hay ganador y nadie avanza)."""
 
     PENDING = "pending"
@@ -320,6 +321,7 @@ class Match(Base):
     athlete_blue_id: Mapped[int | None] = mapped_column(ForeignKey("athletes.id"), nullable=True)
     winner_id: Mapped[int | None] = mapped_column(ForeignKey("athletes.id"), nullable=True)
     next_match_id: Mapped[int | None] = mapped_column(ForeignKey("matches.id"), nullable=True)
+    forfeited_athlete_id: Mapped[int | None] = mapped_column(ForeignKey("athletes.id"), nullable=True)
     status: Mapped[MatchStatus] = mapped_column(
         Enum(MatchStatus), nullable=False, default=MatchStatus.PENDING
     )

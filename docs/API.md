@@ -122,8 +122,8 @@ La llave trae **todos los combates de todas las rondas** en una lista plana (`ma
    resultado de un combate anterior.
 5. **Descalificados.** Quien quedó `disqualified` o `no_show` en el pesaje también está en la llave: el combate trae
    `athlete_red_disqualified` y `athlete_blue_disqualified` para marcarlo. Un descalificado no gana nada:
-   - `walkover` (ganado sin pelear, W.O.): un lado está descalificado, o su rival viene de un combate sin ganador. El
-     otro gana (`winner_id` ya definido) y avanza, sin rounds.
+   - `walkover` (ganado sin pelear, W.O.): un lado está descalificado, su rival viene de un combate sin ganador, o el
+     rival no se presentó (ver «Retiro» abajo). El otro gana (`winner_id` ya definido) y avanza, sin rounds.
    - `no_contest` (sin combate): los dos lados están descalificados. No hay ganador (`winner_id` nulo) y nadie avanza;
      el rival que lo esperaba en la ronda siguiente gana por `walkover`. Si todos los inscritos están descalificados,
      la final queda `no_contest` y la categoría sin ganador.
@@ -137,6 +137,24 @@ La llave trae **todos los combates de todas las rondas** en una lista plana (`ma
 Para mostrar nombres no hace falta pedir cada atleta: cada combate trae `athlete_red_name`,
 `athlete_blue_name` y `winner_name`.
 
+### Retiro: el atleta no se presenta
+
+Si un atleta no se presenta (o se retira) antes de pelear, el admin llama a `POST /api/v1/matches/{id}/forfeit` con
+`{"athlete_id": <el que no se presenta>}`. Solo con el torneo `in_progress` y con el combate `pending`, con sus dos
+atletas definidos y sin rounds cargados: si no, `409`; si el atleta no es uno de los dos lados, `422`. Sirve también en
+las llaves de exhibición. Responde el combate ya actualizado.
+
+- **En la llave** el combate pasa a `walkover` (el mismo estado de un W.O. automático, no hay uno nuevo): `winner_id` es
+  el otro atleta, que avanza a la siguiente ronda como siempre, y `forfeited_athlete_id` es el que no se presentó. En un
+  `walkover` automático (rival descalificado o sin rival) `forfeited_athlete_id` es `null`: así se distinguen y se
+  puede dibujar al ausente. Si el ganador queda frente a un combate `no_contest`, el siguiente también se resuelve por
+  `walkover` (automático).
+- **Deshacer**: `DELETE /api/v1/matches/{id}/forfeit` devuelve el combate a `pending`, sin ganador, y vacía su lugar en
+  el combate siguiente. Solo con el torneo `in_progress`, si el combate es un `walkover` con `forfeited_athlete_id`
+  (`409` «Este combate no tiene un retiro para deshacer»; un W.O. automático no se deshace) y si el combate siguiente
+  sigue `pending` y sin rounds (`409` si el ganador ya avanzó y peleó, o si el siguiente se resolvió solo).
+- **Medallas**: quien se retira no lleva medalla (ver Podios): la medalla pasa a quien sí peleó.
+
 ## Podios
 
 `GET /api/v1/tournaments/{id}/podiums` es público (sin token) desde que el torneo está `in_progress`; antes responde
@@ -145,14 +163,18 @@ orden de `GET /categories`. Cada entrada trae `category_id`, `category_name`, `g
 `club_id`, `club_name` del atleta, o `null` mientras no se define) y `without_fight`. Festival no entra al podio (en el
 evento todos llevan medalla de oro); cada niño suma `points_festival` al ranking.
 
-- **Con llave**: el podio se define al terminar la final; antes, todo `null`. Oro, el ganador de la final; plata, el que
-  la perdió peleando (`null` si la final fue `walkover`). Si la final es `no_contest`, no hay campeón.
-- **Un solo bronce** (llaves de 4 o más): el que perdió peleando con el campeón en la semifinal. Si el campeón no tuvo
-  rival real ahí (pase directo o rival descalificado), el que perdió peleando la otra semifinal; si tampoco hubo, `null`.
-  No hay combate por el bronce.
+- **Con llave**: el podio se define al terminar la final; antes, todo `null`. **Solo lleva medalla quien peleó**: quien
+  se retiró o no llegó (descalificado, `no_show`, retiro) no suma, y la medalla pasa a quien sí peleó. «Perdió peleando»
+  es ser el lado perdedor de un combate `finished`. Oro, el ganador de la final (`finished` o `walkover`). Si la final es
+  `no_contest`, no hay campeón.
+- **Plata**: quien perdió peleando la final. Si la final fue `walkover`, quien perdió peleando la semifinal del campeón
+  (esa fue la final real); si tampoco hubo, `null`.
+- **Un solo bronce** (llaves de 4 o más): quien perdió peleando la semifinal del campeón, si no quedó como plata; si no,
+  quien perdió peleando la otra semifinal; si tampoco hubo, `null`. No hay combate por el bronce.
 - **Sin llave** (un solo inscrito): si está habilitado (`cleared`), es oro; si no, todo `null`.
 - `without_fight` es `true` si el oro no ganó ningún combate peleando: único inscrito habilitado, o único habilitado de
-  una llave cuyos demás inscritos quedaron descalificados. Un descalificado o `no_show` nunca lleva medalla.
+  una llave cuyos demás inscritos quedaron descalificados. Un descalificado o `no_show` nunca lleva medalla. Un campeón cuyos
+  rivales se retiraron todos sigue siendo «sin pelea», porque no peleó ningún combate.
 
 ## Ranking de clubes
 
@@ -290,8 +312,8 @@ Los errores responden `{"detail": "mensaje en español"}`, pensado para mostrarl
 | `401` | Falta el token, es inválido o venció | volver a iniciar sesión |
 | `403` | Lectura que sin token no se ve | lista de inscritos y filtro `has_registrants` antes del Pesaje, sin token |
 | `404` | No existe | id inexistente; llave todavía no sorteada |
-| `409` | Choca con datos existentes o con el estado actual | nombre de club o CI repetido; atleta ya inscrito en esa u otra categoría del torneo; combate ya terminado, o `bye`, `walkover` o `no_contest` (no admiten rounds); round que no es el siguiente; torneo que ya empezó o que todavía tiene combates por jugar; edición de atleta (ver arriba) |
-| `422` | No cumple una regla, o el cuerpo no tiene el formato esperado | atleta que no encaja en la categoría; round empatado; fecha inválida |
+| `409` | Choca con datos existentes o con el estado actual | nombre de club o CI repetido; atleta ya inscrito en esa u otra categoría del torneo; combate ya terminado, o `bye`, `walkover` o `no_contest` (no admiten rounds); retiro de un combate que no está pendiente, sin sus dos atletas o con rounds; deshacer un retiro cuyo combate siguiente ya avanzó; round que no es el siguiente; torneo que ya empezó o que todavía tiene combates por jugar; edición de atleta (ver arriba) |
+| `422` | No cumple una regla, o el cuerpo no tiene el formato esperado | atleta que no encaja en la categoría; round empatado; retiro de un atleta que no es lado del combate; fecha inválida |
 
 En los `422` de formato (campo faltante, tipo incorrecto), `detail` no es un texto sino una **lista** con
 el formato estándar de FastAPI (`loc`, `msg`, `type` por cada error). Cada endpoint de `/docs` lista los
@@ -311,7 +333,7 @@ Viajan en inglés; para mostrarlos al usuario, esta es la traducción sugerida:
 |---|---|---|
 | `status` de un torneo | `draft` / `registration_open` / `weigh_in` / `in_progress` / `finished` | En preparación / Inscripciones abiertas / Pesaje / En curso / Finalizado |
 | `weigh_in_status` de una inscripción | `pending` / `failed_first` / `second_allowed` / `cleared` / `disqualified` / `no_show` / `not_required` | Sin pesar / No entró en el primer pesaje / Segundo pesaje habilitado / Habilitado / Descalificado / No se presentó / No se pesa (Festival) |
-| `status` de un combate | `pending` / `bye` / `finished` / `walkover` / `no_contest` | Pendiente / Pase directo / Finalizado / Ganado sin pelear (W.O.) / Sin combate |
+| `status` de un combate | `pending` / `bye` / `finished` / `walkover` / `no_contest` | Pendiente / Pase directo / Finalizado / Ganado sin pelear (W.O., también por retiro) / Sin combate |
 | `gender` | `male` / `female` | Masculino / Femenino |
 | `grade` de un atleta | `kup_10` … `kup_1` / `dan` | 10mo Kup … 1er Kup / Dan |
 | `discipline` | `sparring` | Combate |

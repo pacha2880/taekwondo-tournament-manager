@@ -15,9 +15,10 @@ minor. Las reglas de las migraciones de base de datos están en
 Podios, ranking de clubes y llaves de exhibición. Aditivo, salvo que en el OpenAPI el `category_id` de `BracketRead` pasa a `int | null`.
 
 ### Added
-- `GET /api/v1/tournaments/{id}/podiums`: podio (oro, plata y un bronce) de cada categoría que no es Festival, público desde `in_progress`; `without_fight` marca al campeón sin pelea.
+- `GET /api/v1/tournaments/{id}/podiums`: podio (oro, plata y un bronce) de cada categoría que no es Festival, público desde `in_progress`; `without_fight` marca al campeón sin pelea. Solo lleva medalla quien peleó: la plata es quien perdió peleando la final (si fue `walkover`, la semifinal del campeón) y el bronce, quien perdió peleando la semifinal del campeón o, si no, la otra.
 - `GET /api/v1/tournaments/{id}/ranking`: ranking de clubes (puntos, oros, platas, bronces, sin pelea y niños de Festival), público desde `in_progress` y calculado al pedirlo. Los puntos viven en el torneo (`points_gold`, `points_silver`, `points_bronze`, `points_without_fight`, `points_festival`; 7, 3, 1, 1 y 7 por defecto): salen en `Tournament` y se editan con `PATCH` solo en `draft` (`409` en otro estado).
 - Llaves de exhibición entre campeones sin pelea: `GET /api/v1/tournaments/{id}/exhibition-candidates`, `POST` y `GET /api/v1/tournaments/{id}/exhibition-brackets`, y `GET`/`DELETE /api/v1/exhibition-brackets/{id}`. Se juegan con `/matches/{id}/rounds` (2 rounds) y no cambian podios ni ranking. `finish` las exige terminadas.
+- `POST /api/v1/matches/{id}/forfeit` (`{"athlete_id": ...}`): el atleta no se presenta a su combate. El combate pasa a `walkover`, gana el otro y avanza; `DELETE` en la misma ruta lo deshace. `MatchRead` suma `forfeited_athlete_id` (el ausente; nulo en un `walkover` automático). Quien se retira no lleva medalla.
 - `BracketRead` suma `tournament_id` y `name`; `category_id` pasa a ser nulo en las llaves de exhibición (en el OpenAPI cambia el tipo a `int | null`; las llaves de categoría siempre lo traen).
 
 ### Changed
@@ -26,6 +27,7 @@ Podios, ranking de clubes y llaves de exhibición. Aditivo, salvo que en el Open
 ### Migración
 - `c3e8a1d47f92` agrega las cinco columnas de puntos a `tournaments` (`NOT NULL` con valor por defecto).
 - `d4b7e2a9c561` agrega `tournament_id` (completado desde la categoría) y `name` a `brackets` y deja `category_id` opcional. Su downgrade borra las llaves de exhibición.
+- `e8f2b6c3a047` agrega `forfeited_athlete_id` (opcional, con FK a `athletes`) a `matches`.
 
 ## [0.9.0] - 2026-11-27
 

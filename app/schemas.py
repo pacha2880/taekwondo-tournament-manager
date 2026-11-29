@@ -259,11 +259,13 @@ class CategoryPodiumRead(BaseModel):
     )
     gold: PodiumAthleteRead | None = Field(description="Campeón de la categoría. Es nulo mientras no se define.")
     silver: PodiumAthleteRead | None = Field(
-        description="Finalista que perdió peleando. Es nulo mientras no se define, y si el campeón ganó la final sin pelear."
+        description="Quien perdió peleando la final. Si la final se ganó sin pelear (`walkover`), quien perdió peleando "
+        "la semifinal del campeón. Es nulo mientras no se define o si no hubo nadie que perdiera peleando."
     )
     bronze: PodiumAthleteRead | None = Field(
-        description="Único bronce: el semifinalista que perdió peleando con el campeón o, si el campeón no tuvo rival "
-        "real en su semifinal, el que perdió peleando la otra. Es nulo si no hay semifinal o no se define."
+        description="Único bronce: quien perdió peleando la semifinal del campeón, si no quedó como plata; si no, quien "
+        "perdió peleando la otra semifinal. Quien no peleó (se retiró o no llegó) no lleva medalla. Es nulo si no hay "
+        "semifinal, no se define o no hay nadie que cumpla."
     )
     without_fight: bool = Field(
         description="`true` si el oro es un campeón sin pelea: no ganó ningún combate peleando (único inscrito "
@@ -511,6 +513,12 @@ class RoundScoreCreate(BaseModel):
     blue_points: Int4 = Field(description="Puntos del lado azul en este round.", examples=[5])
 
 
+class ForfeitCreate(BaseModel):
+    athlete_id: Int4Id = Field(
+        description="Id del atleta que no se presenta al combate: tiene que ser uno de sus dos lados.", examples=[12]
+    )
+
+
 class RoundScoreRead(RoundScoreCreate):
     model_config = ConfigDict(from_attributes=True)
 
@@ -557,10 +565,15 @@ class MatchRead(BaseModel):
     next_match_id: int | None = Field(
         description="Id del combate de la siguiente ronda al que avanza el ganador. Es nulo en la final."
     )
+    forfeited_athlete_id: int | None = Field(
+        default=None,
+        description="Id del atleta que no se presentó al combate, registrado con `POST /matches/{id}/forfeit`. Es nulo "
+        "salvo en un `walkover` por retiro; en un `walkover` automático (rival descalificado o sin rival) también es nulo.",
+    )
     status: MatchStatus = Field(
         description="Estado del combate: `pending` (por jugar o esperando a sus atletas), `bye` (pase directo), "
-        "`finished` (jugado), `walkover` (ganado sin pelear: el rival está descalificado o no tiene atleta; el ganador "
-        "avanza) o `no_contest` (sin combate: nadie para pelear, no hay ganador y nadie avanza)."
+        "`finished` (jugado), `walkover` (ganado sin pelear: el rival está descalificado, no tiene atleta o no se "
+        "presentó; el ganador avanza) o `no_contest` (sin combate: nadie para pelear, no hay ganador y nadie avanza)."
     )
     round_scores: list[RoundScoreRead] = Field(description="Resultado de cada round cargado, en orden.")
 

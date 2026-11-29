@@ -764,6 +764,20 @@ campeón pasó la semifinal por bye o porque su rival quedó descalificado, el b
 semifinal (decisión del usuario): así una llave de 3 tiene tres medallas, como se espera en la mesa. Un descalificado o
 el que no se presentó nunca lleva medalla, por la misma razón por la que no gana combates.
 
+**Solo lleva medalla quien peleó (plata y bronce).** Decisión del usuario, que generaliza lo anterior: «perdió peleando»
+es el lado perdedor de un combate `finished`. La plata es quien perdió peleando la final; con la final `walkover`, quien
+perdió peleando la semifinal del campeón (esa fue la final real). El bronce, quien perdió peleando la semifinal del
+campeón si no quedó como plata, o si no, la otra semifinal. Así, si dos habilitados se cruzan en una semifinal de una
+llave de 8 y la otra queda `no_contest`, hay oro y plata y ningún bronce; y quien se retira nunca desplaza a quien peleó.
+Un campeón cuyos rivales se retiraron todos sigue siendo «sin pelea» (no peleó ningún combate).
+
+**El retiro reusa `walkover`, con `Match.forfeited_athlete_id`.** Un atleta que no se presenta es «ganó sin pelear», que
+es lo que ya significa `walkover`: avanza igual, sin rounds, y la cascada con `no_contest` ya funciona. Un estado
+nuevo habría obligado a tocar cada lugar que lee `FINAL_MATCH_STATUSES` y a los clientes, y no se renombra lo publicado.
+La columna nueva distingue el W.O. por retiro (deshacible, con el ausente a la vista) del automático (nulo). Deshacer
+solo se permite si el combate siguiente sigue `pending` y sin rounds: después, el ganador ya peleó y no se puede
+retroceder sin perder resultados.
+
 **Puntos guardados en el torneo, editables solo en `draft`.** Decisión del usuario: cada torneo puede usar otra tabla,
 pero se fija antes de abrir inscripciones, como la estructura de categorías, para que el ranking no cambie de reglas
 con el torneo andando.

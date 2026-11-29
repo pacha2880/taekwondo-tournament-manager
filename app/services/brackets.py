@@ -158,21 +158,26 @@ def resolve_athlete_names(db: Session, matches: list[Match]) -> dict[int, str]:
     return {a.id: a.name for a in db.scalars(select(Athlete).where(Athlete.id.in_(athlete_ids)))}
 
 
+def place_in_next_match(db: Session, match: Match, athlete_id: int | None) -> None:
+    """Pone a `athlete_id` (o vacía el lado, con `None`) en el slot que le corresponde a `match` en la siguiente ronda:
+    el slot par es el lado rojo y el impar el azul."""
+    if match.next_match_id is None:
+        return
+    next_match = db.get(Match, match.next_match_id)
+    if match.slot % 2 == 0:
+        next_match.athlete_red_id = athlete_id
+    else:
+        next_match.athlete_blue_id = athlete_id
+
+
 def advance_winner(db: Session, match: Match) -> None:
     """Propaga el ganador de `match` al slot que le corresponde en la siguiente ronda.
 
     Reusada por el servicio de resultados cuando un combate real termina, y por
     `generate_bracket` y `resolve_pending_walkovers` para los combates que no se pelean.
     """
-    if match.next_match_id is None or match.winner_id is None:
-        return
-    next_match = db.get(Match, match.next_match_id)
-    if next_match is None:
-        return
-    if match.slot % 2 == 0:
-        next_match.athlete_red_id = match.winner_id
-    else:
-        next_match.athlete_blue_id = match.winner_id
+    if match.winner_id is not None:
+        place_in_next_match(db, match, match.winner_id)
 
 
 def resolve_pending_walkovers(db: Session, bracket_id: int) -> None:
