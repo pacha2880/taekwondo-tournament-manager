@@ -31,6 +31,14 @@ def require_tournament_status(
         raise HTTPException(status_code=409, detail=detail)
 
 
+def require_podiums_known(tournament: Tournament) -> None:
+    require_tournament_status(
+        tournament,
+        (TournamentStatus.IN_PROGRESS, TournamentStatus.FINISHED),
+        "Los podios se conocen desde que empieza el torneo",
+    )
+
+
 def _has_matches_to_play(category: Category) -> bool:
     return category.bracket is not None and any(
         match.status not in FINAL_MATCH_STATUSES for match in category.bracket.matches

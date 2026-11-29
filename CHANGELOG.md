@@ -12,6 +12,9 @@ funcionando sobre una base ya migrada. Única excepción: la migración que borr
 
 ## [Unreleased]
 
+### Added
+- `GET /api/v1/tournaments/{id}/podiums`: podio (oro, plata y un bronce) de cada categoría sin Festival, público desde `in_progress`; `without_fight` marca al campeón sin pelea.
+
 ## [0.9.0] - 2026-11-27
 
 Cierra la 0.9.0: pesaje (bloque 2) y llaves al iniciar (bloque 3), sobre el ciclo nuevo de la 0.9.0-alpha.1.

@@ -209,6 +209,34 @@ class NotWeighedInRead(BaseModel):
     category_name: str = Field(description="Nombre completo de la categoría.", examples=["Principiantes · Cadete · Masculino · 37.1–41 kg"])
 
 
+class PodiumAthleteRead(BaseModel):
+    """Atleta de un podio, solo con datos públicos: sin CI, fecha de nacimiento ni peso."""
+
+    id: int = Field(description="Id del atleta.")
+    name: str = Field(description="Nombre del atleta.", examples=["Mateo Quispe Mamani"])
+    club_id: int = Field(description="Id del club del atleta.")
+    club_name: str = Field(description="Nombre del club del atleta.", examples=["Dojang Central"])
+
+
+class CategoryPodiumRead(BaseModel):
+    category_id: int = Field(description="Id de la categoría.")
+    category_name: str = Field(
+        description="Nombre completo de la categoría.", examples=["Principiantes · Cadete · Masculino · 37.1–41 kg"]
+    )
+    gold: PodiumAthleteRead | None = Field(description="Campeón de la categoría. Es nulo mientras no se define.")
+    silver: PodiumAthleteRead | None = Field(
+        description="Finalista que perdió peleando. Es nulo mientras no se define, y si el campeón ganó la final sin pelear."
+    )
+    bronze: PodiumAthleteRead | None = Field(
+        description="Único bronce: el semifinalista que perdió peleando con el campeón o, si el campeón no tuvo rival "
+        "real en su semifinal, el que perdió peleando la otra. Es nulo si no hay semifinal o no se define."
+    )
+    without_fight: bool = Field(
+        description="`true` si el oro es un campeón sin pelea: no ganó ningún combate peleando (único inscrito "
+        "habilitado, o único habilitado de su llave)."
+    )
+
+
 class TournamentStartRead(TournamentRead):
     not_weighed_in: list[NotWeighedInRead] = Field(
         description="Inscripciones que no se presentaron al pesaje (`pending`) y quedaron en `no_show` con este "

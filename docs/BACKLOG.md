@@ -40,7 +40,7 @@ aditivo. El frontend deja de calcular el ranking y lo lee de la API.
 
 **API (bloques en orden; cada uno se implementa de una vez)**
 
-- [ ] **Bloque 1 — Podios.** `GET /tournaments/{id}/podiums`, público desde `in_progress`: por categoría sin Festival,
+- [x] **Bloque 1 — Podios.** `GET /tournaments/{id}/podiums`, público desde `in_progress`: por categoría sin Festival,
       `gold`, `silver` y `bronze` (id, nombre y club del atleta, o `null` mientras no se define) y `without_fight`
       (`true` si el oro es campeón sin pelea). [Notion](https://app.notion.com/p/415fae3be03b81b088fae8cc4f877e8a)
 - [ ] **Bloque 2 — Ranking.** Campos de puntos en el torneo (`points_gold`, `points_silver`, `points_bronze`,

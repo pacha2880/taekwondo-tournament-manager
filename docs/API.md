@@ -137,6 +137,22 @@ La llave trae **todos los combates de todas las rondas** en una lista plana (`ma
 Para mostrar nombres no hace falta pedir cada atleta: cada combate trae `athlete_red_name`,
 `athlete_blue_name` y `winner_name`.
 
+## Podios
+
+`GET /api/v1/tournaments/{id}/podiums` es público (sin token) desde que el torneo está `in_progress`; antes responde
+`409` (y `404` en `draft`). Devuelve una entrada por categoría con competencia, **sin Festival**, en el orden de
+`GET /categories`. Cada entrada trae `gold`, `silver` y `bronze` (`id`, `name`, `club_id`, `club_name` del atleta, o
+`null` mientras no se define) y `without_fight`.
+
+- **Con llave**: el podio se define al terminar la final; antes, todo `null`. Oro, el ganador de la final; plata, el que
+  la perdió peleando (`null` si la final fue `walkover`). Si la final es `no_contest`, no hay campeón.
+- **Un solo bronce** (llaves de 4 o más): el que perdió peleando con el campeón en la semifinal. Si el campeón no tuvo
+  rival real ahí (pase directo o rival descalificado), el que perdió peleando la otra semifinal; si tampoco hubo, `null`.
+  No hay combate por el bronce.
+- **Sin llave** (un solo inscrito): si está habilitado (`cleared`), es oro; si no, todo `null`.
+- `without_fight` es `true` si el oro no ganó ningún combate peleando: único inscrito habilitado, o único habilitado de
+  una llave cuyos demás inscritos quedaron descalificados. Un descalificado o `no_show` nunca lleva medalla.
+
 ## Atletas
 
 **Estatura:** `height_cm` es opcional, un entero de 50 a 250 (cm); fuera de rango o con decimales responde `422`.

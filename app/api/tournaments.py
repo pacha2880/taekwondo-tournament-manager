@@ -9,6 +9,7 @@ from app.api.lifecycle import (
     VISIBLE_TO_PUBLIC,
     is_hidden_from_public,
     require_all_matches_played,
+    require_podiums_known,
     require_registration_deadline_in_the_future,
     require_tournament_status,
 )
@@ -16,10 +17,11 @@ from app.api_docs import TAG_TOURNAMENTS, errors
 from app.auth import ADMIN_ONLY, OPTIONAL_TOKEN, is_admin_request
 from app.database import get_db
 from app.models import Category, Registration, Tournament, TournamentStatus
-from app.schemas import Int4, TournamentCreate, TournamentRead, TournamentStartRead, TournamentUpdate
+from app.schemas import CategoryPodiumRead, Int4, TournamentCreate, TournamentRead, TournamentStartRead, TournamentUpdate
 from app.services.brackets import generate_bracket
 from app.services.category_structure import add_default_structure, sync_categories
 from app.services.registrants import close_weigh_in
+from app.services.results import list_podiums
 
 router = APIRouter(prefix="/api/v1/tournaments", tags=[TAG_TOURNAMENTS])
 
@@ -86,6 +88,22 @@ def list_tournaments(is_admin: bool = Depends(is_admin_request), db: Session = D
 )
 def get_tournament(tournament_id: Int4, is_admin: bool = Depends(is_admin_request), db: Session = Depends(get_db)):
     return get_visible_tournament_or_404(db, tournament_id, is_admin)
+
+
+@router.get(
+    "/{tournament_id}/podiums",
+    response_model=list[CategoryPodiumRead],
+    summary="Podios de un torneo",
+    description="Devuelve el podio de cada categoría con competencia (sin Festival), en el orden de `GET /categories`. "
+    "Es público, sin token. Cada medalla es el atleta (id, nombre y club) o `null` mientras no se define: el podio "
+    "se define al terminar la final. `without_fight` es `true` si el oro es un campeón sin pelea. Un torneo en "
+    "preparación (`draft`) responde 404; antes de empezar (`registration_open`, `weigh_in`) responde 409.",
+    responses=errors({404: "El torneo no existe (o está en preparación).", 409: "El torneo todavía no empezó."}),
+)
+def list_tournament_podiums(tournament_id: Int4, db: Session = Depends(get_db)):
+    tournament = get_visible_tournament_or_404(db, tournament_id, is_admin=False)
+    require_podiums_known(tournament)
+    return list_podiums(db, tournament)
 
 
 @router.patch(
