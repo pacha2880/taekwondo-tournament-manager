@@ -7,10 +7,11 @@
 - «Copa de Prueba (pesaje)» (`weigh_in`): 6 categorías con 19 inscritos, una con un solo inscrito y dos de Festival.
   Los primeros inscritos no Festival quedan uno en cada estado del pesaje (sin pesar, no entró en el primer pesaje,
   segundo pesaje habilitado, descalificado y habilitado en el segundo pesaje); el resto, habilitado. Festival no se pesa.
-- «Copa de Prueba (en curso)» (`in_progress`): 7 categorías con 47 inscritos, todos pesados y habilitados salvo uno
+- «Copa de Prueba (en curso)» (`in_progress`): 9 categorías con 49 inscritos, todos pesados y habilitados salvo uno
   descalificado por peso y uno que no se presentó (los dos en la primera categoría, de 7: su llave muestra
   `walkover`). `start` sortea todas las llaves y el seed las juega en distintos momentos: dos terminadas, cuatro a
-  medias (con combates terminados y alguno con 1 o 2 rounds cargados) y una sin empezar.
+  medias (con combates terminados y alguno con 1 o 2 rounds cargados) y una sin empezar. Dos categorías con un solo
+  inscrito dan campeones sin pelea, con los que se arma una llave de exhibición sin jugar.
 - «Copa de Prueba (finalizado)» (`finished`): 5 categorías, todos los inscritos pesados y habilitados salvo, en la
   primera (de 3), un descalificado y uno que no se presentó: se cruzan entre sí (`no_contest`) y el habilitado, que
   tiene el pase directo, gana la final por `walkover`. Cuatro con la llave jugada hasta el final (de 3, 4, 5 y 8
@@ -69,6 +70,8 @@ IN_PROGRESS_SPECS = [
     ("female", "Junior 49.1–55 kg", BEGINNERS, (15, 17), (49.1, 55), 6, 6, [("some", 1, 1), ("half", 1, 1, 1)]),
     ("male", "Mayores 58.1–68 kg", ADVANCED, (18, 29), (58.1, 68), 8, 8, [("rounds", 1), ("some", 2, 1), ("half", 2, 1, 1)]),
     ("female", "Mayores 49.1–57 kg", ADVANCED, (18, 29), (49.1, 57), 8, 5, []),
+    ("male", "Cadete 37.1–41 kg", BEGINNERS, (12, 14), (37.1, 41), 1, 1, []),
+    ("female", "Junior 55.1–63 kg", BEGINNERS, (15, 17), (55.1, 63), 1, 1, []),
 ]
 FINISHED_SPECS = [
     ("male", "Cadete 41.1–45 kg", BEGINNERS, (12, 14), (41.1, 45), 3, 3, [("all",)]),
@@ -125,8 +128,8 @@ TOURNAMENTS = [
     {
         "name": "Copa de Prueba (en curso)", "location": "Cochabamba, Bolivia", "stage": "in_progress",
         "days_to_date": -11, "deadline_days": 7, "seed": 2026, "specs": IN_PROGRESS_SPECS,
-        "summary": "7 categorías, 47 inscritos, todos pesados salvo 1 descalificado y 1 que no se presentó (`walkover` en la "
-        "llave): 2 llaves terminadas, 4 a medias y 1 sin empezar",
+        "summary": "9 categorías, 49 inscritos, todos pesados salvo 1 descalificado y 1 que no se presentó (`walkover` en la "
+        "llave): 2 llaves terminadas, 4 a medias y 1 sin empezar, y una llave de exhibición de 2 campeones sin pelea",
     },
     {
         "name": "Copa de Prueba (finalizado)", "location": "Tarija, Bolivia", "stage": "finished",
@@ -378,6 +381,10 @@ def seed(env: str) -> None:
         match_rng = random.Random(7)
         for category_id, entry in zip(category_ids, entries):
             play(api, match_rng, category_id, entry["plan"])  # sin plan (sin llave) no hace nada
+        if stage == STAGES.index("in_progress"):
+            champions = api("GET", f"/api/v1/tournaments/{tournament_id}/exhibition-candidates")
+            if len(champions) >= 2:
+                api("POST", f"/api/v1/tournaments/{tournament_id}/exhibition-brackets", {"athlete_ids": [c["id"] for c in champions]})
         if stage == STAGES.index("finished"):
             api("POST", f"/api/v1/tournaments/{tournament_id}/finish")
 

@@ -48,7 +48,7 @@ aditivo. El frontend deja de calcular el ranking y lo lee de la API.
       (409 en otro estado). `GET /tournaments/{id}/ranking`, público desde `in_progress`: por club, puntos y cantidad de
       oros, platas, bronces, sin pelea y niños de Festival.
       [Notion](https://app.notion.com/p/415fae3be03b817fb311feac5e158ed2)
-- [ ] **Bloque 3 — Exhibición.** `GET /tournaments/{id}/exhibition-candidates` (admin): los campeones sin pelea, con
+- [x] **Bloque 3 — Exhibición.** `GET /tournaments/{id}/exhibition-candidates` (admin): los campeones sin pelea, con
       en cuántas llaves de exhibición está cada uno. `POST /tournaments/{id}/exhibition-brackets` (`athlete_ids`,
       `name` opcional), `GET /tournaments/{id}/exhibition-brackets` y `GET`/`DELETE /exhibition-brackets/{id}`. Los
       combates se cargan con los endpoints de siempre (`/matches/{id}/...`). `finish` las exige terminadas. El seed

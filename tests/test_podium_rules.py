@@ -23,7 +23,7 @@ def medals_of(db_session, category):
     """Arma la llave con `specs` ({(ronda, slot): (rojo, azul, ganador, estado)}) y devuelve (medallas, sin pelea)."""
 
     def _medals(size, specs):
-        bracket = Bracket(category_id=category["id"], size=size)
+        bracket = Bracket(category_id=category["id"], tournament_id=category["tournament_id"], size=size)
         db_session.add(bracket)
         db_session.flush()
         created = {}

@@ -71,7 +71,7 @@ TAGS_METADATA = [
     },
     {
         "name": TAG_BRACKETS,
-        "description": "Llave de eliminación simple de una categoría, sorteada al azar, con pases directos si hace falta.",
+        "description": "Llave de eliminación simple de una categoría, sorteada al azar, con pases directos si hace falta; y llaves de exhibición, sin categoría, entre campeones sin pelea.",
     },
     {"name": TAG_MATCHES, "description": "Combates de una llave y carga de resultados round por round."},
     {"name": TAG_SYSTEM, "description": "Estado del servicio."},

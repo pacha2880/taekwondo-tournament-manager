@@ -150,6 +150,12 @@ class Tournament(Base):
     age_divisions: Mapped[list["AgeDivision"]] = relationship(
         back_populates="tournament", cascade="all, delete-orphan", order_by="AgeDivision.position"
     )
+    # Todas las llaves del torneo, las de categoría y las de exhibición (sin delete-orphan: una llave también cuelga de su categoría).
+    brackets: Mapped[list["Bracket"]] = relationship(back_populates="tournament", cascade="all")
+
+    @property
+    def exhibition_brackets(self) -> list["Bracket"]:
+        return [bracket for bracket in self.brackets if bracket.category_id is None]
 
     @property
     def status(self) -> TournamentStatus:
@@ -273,20 +279,33 @@ class Registration(Base):
     category: Mapped["Category"] = relationship(back_populates="registrations")
 
 
+# Las llaves de exhibición no tienen categoría ni reglas propias: se gana con 2 rounds.
+EXHIBITION_ROUNDS_TO_WIN = 2
+
+
 class Bracket(Base):
+    """Llave de una categoría o, sin categoría, de exhibición (`name` la identifica)."""
+
     __tablename__ = "brackets"
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    category_id: Mapped[int] = mapped_column(
-        ForeignKey("categories.id"), unique=True, nullable=False
-    )
+    category_id: Mapped[int | None] = mapped_column(ForeignKey("categories.id"), unique=True, nullable=True)
+    # Nullable en la base solo porque las migraciones de 0.x únicamente agregan columnas opcionales; el código siempre
+    # la llena y la migración completa las llaves existentes.
+    tournament_id: Mapped[int] = mapped_column(ForeignKey("tournaments.id"), nullable=True)
+    name: Mapped[str | None] = mapped_column(String(60), nullable=True)
     size: Mapped[int] = mapped_column(Integer, nullable=False)
     generated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
 
-    category: Mapped["Category"] = relationship(back_populates="bracket")
+    category: Mapped["Category | None"] = relationship(back_populates="bracket")
+    tournament: Mapped["Tournament"] = relationship(back_populates="brackets")
     matches: Mapped[list["Match"]] = relationship(
         back_populates="bracket", cascade="all, delete-orphan"
     )
+
+    @property
+    def rounds_to_win(self) -> int:
+        return self.category.rounds_to_win if self.category else EXHIBITION_ROUNDS_TO_WIN
 
 
 class Match(Base):

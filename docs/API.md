@@ -168,6 +168,27 @@ finalizar queda el definitivo. Devuelve una entrada por club con algún punto, m
   `points_festival` (7) vienen en todo `Tournament`. Se cambian con `PATCH /tournaments/{id}` (enteros de 0 a 1000, nunca
   `null`) y solo con el torneo en `draft`: en otro estado responde `409`. No se piden al crear el torneo.
 
+## Exhibición
+
+Llaves de exhibición: combates entre **campeones sin pelea** (ver Podios) para que también compitan. Son una llave
+como las demás (`BracketRead`, mismos combates y `next_match_id`), pero con `category_id` nulo, un `name` y el
+`tournament_id` al que pertenecen (las llaves de categoría ahora también traen `tournament_id`; su `name` es nulo). Se
+gana con **2 rounds**. No suman al podio ni al ranking. Los combates se juegan con `POST /matches/{id}/rounds` y se leen
+con `GET /matches/{id}`, como siempre.
+
+- `GET /tournaments/{id}/exhibition-candidates` (token): los campeones sin pelea, con `id`, `name`, `club_id`,
+  `club_name`, `category_id`, `category_name` y `exhibition_brackets` (en cuántas llaves de exhibición del torneo está).
+  Festival nunca. Un atleta campeón sin pelea en dos categorías aparece dos veces. `409` antes de que empiece el torneo.
+- `POST /tournaments/{id}/exhibition-brackets` (token): `athlete_ids` (2 o más, sin repetir; `422` si no) y `name`
+  opcional (1 a 60 caracteres; por defecto «Exhibición N»). Responde `201` con la llave, sorteada separando clubes y con
+  pases directos. `422` con los nombres de quienes no son candidatos. Solo con el torneo `in_progress` (`409`). Un atleta
+  puede estar en varias llaves.
+- `GET /tournaments/{id}/exhibition-brackets` y `GET /exhibition-brackets/{id}`: públicos (en `draft`, `404` sin token).
+  `404` si el id es de una llave de categoría.
+- `DELETE /exhibition-brackets/{id}` (token): `204`, solo con el torneo `in_progress` y sin ningún round cargado
+  (`409`: «La llave ya tiene rounds cargados: no se puede borrar»).
+- `POST /tournaments/{id}/finish` también exige las llaves de exhibición terminadas (`409` con su `name`).
+
 ## Atletas
 
 **Estatura:** `height_cm` es opcional, un entero de 50 a 250 (cm); fuera de rango o con decimales responde `422`.

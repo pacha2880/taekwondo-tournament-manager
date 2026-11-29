@@ -297,7 +297,7 @@ def start_tournament(tournament_id: Int4, db: Session = Depends(get_db)):
     dependencies=ADMIN_ONLY,
     summary="Finalizar un torneo",
     description="Pasa el torneo de `in_progress` a `finished`: sus resultados quedan como definitivos. Exige que "
-    "no queden combates por jugar: toda llave terminada. Festival no tiene llave y no lo impide. Es irreversible. Requiere token.",
+    "no queden combates por jugar: toda llave terminada, también las de exhibición. Festival no tiene llave y no lo impide. Es irreversible. Requiere token.",
     responses=errors(
         {404: "El torneo no existe.", 409: "El torneo no está en curso, o quedan combates por jugar."}, auth=True
     ),

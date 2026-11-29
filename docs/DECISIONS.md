@@ -772,5 +772,11 @@ medalla apenas se define. Lo pide la vista pública, y el frontend deja de calcu
 **Las llaves de exhibición se borran solo sin rounds cargados.** Sirve para corregir una llave mal armada; con
 combates jugados ya hay un resultado que se perdería. Sin borrar, una llave equivocada bloquearía `finish` hasta jugarla.
 
+**`tournament_id` en todas las llaves y 2 rounds fijos en exhibición.** Una llave de exhibición es un `Bracket` sin
+categoría, así que el torneo ya no se alcanza por `bracket.category.tournament`: toda llave guarda su `tournament_id`
+(la migración lo completa desde la categoría). Sin categoría no hay `rounds_to_win`: las de exhibición se ganan con 2
+rounds (`Bracket.rounds_to_win`). En la base `tournament_id` queda opcional (el código siempre lo llena) porque las
+migraciones de 0.x solo agregan columnas opcionales.
+
 **El campeón sin pelea suma solo «sin pelea», no oro.** Es el sentido del punto aparte: sin combates ganados, no
 vale lo mismo que un oro. En el ranking, los oros son los de `without_fight == false`.

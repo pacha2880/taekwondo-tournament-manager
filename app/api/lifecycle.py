@@ -46,10 +46,23 @@ def _has_matches_to_play(category: Category) -> bool:
 
 
 def require_all_matches_played(tournament: Tournament) -> None:
-    pending = [c for c in tournament.categories if _has_matches_to_play(c)]
+    pending = [c.name for c in tournament.categories if _has_matches_to_play(c)]
+    pending += [
+        bracket.name
+        for bracket in tournament.exhibition_brackets
+        if any(match.status not in FINAL_MATCH_STATUSES for match in bracket.matches)
+    ]
     if pending:
-        names = ", ".join(c.name for c in pending)
+        names = ", ".join(pending)
         raise HTTPException(status_code=409, detail=f"Quedan combates por jugar en: {names}")
+
+
+def require_in_progress_for_exhibition(tournament: Tournament) -> None:
+    require_tournament_status(
+        tournament,
+        TournamentStatus.IN_PROGRESS,
+        "Las llaves de exhibición solo se arman y se borran con el torneo en curso",
+    )
 
 
 def require_draft_for_ranking_points(tournament: Tournament) -> None:

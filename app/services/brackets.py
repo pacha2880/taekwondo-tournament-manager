@@ -12,7 +12,7 @@ from typing import NamedTuple
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.models import FINAL_MATCH_STATUSES, Athlete, Bracket, Category, Match, MatchStatus, Registration, WeighInStatus
+from app.models import FINAL_MATCH_STATUSES, Athlete, Bracket, Category, Match, MatchStatus, Registration, Tournament, WeighInStatus
 
 DISQUALIFIED_STATUSES = (WeighInStatus.DISQUALIFIED, WeighInStatus.NO_SHOW)
 
@@ -225,7 +225,7 @@ def fill_athlete_details(db: Session, category_id: int, match_reads: list) -> No
 
 
 def generate_bracket(db: Session, category: Category, rng: random.Random | None = None) -> Bracket:
-    """Sortea la llave y resuelve la primera ronda y su cascada. Hace flush, no commit: lo hace quien llama."""
+    """Sortea la llave de la categoría con sus inscritos. Hace flush, no commit: lo hace quien llama."""
     participants = [
         Participant(athlete_id, club_id, status in DISQUALIFIED_STATUSES)
         for athlete_id, club_id, status in db.execute(
@@ -234,12 +234,31 @@ def generate_bracket(db: Session, category: Category, rng: random.Random | None 
             .where(Registration.category_id == category.id)
         )
     ]
+    return _build_bracket(db, participants, rng, tournament_id=category.tournament_id, category_id=category.id)
+
+
+def generate_exhibition_bracket(
+    db: Session, tournament: Tournament, athlete_ids: list[int], name: str | None, rng: random.Random | None = None
+) -> Bracket:
+    """Sortea una llave de exhibición (sin categoría) con esos atletas, separando clubes como las demás. Sin `name`,
+    se llama «Exhibición N». Hace flush, no commit: lo hace quien llama."""
+    participants = [
+        Participant(athlete_id, club_id, False)
+        for athlete_id, club_id in db.execute(select(Athlete.id, Athlete.club_id).where(Athlete.id.in_(athlete_ids)))
+    ]
+    name = name or f"Exhibición {len(tournament.exhibition_brackets) + 1}"
+    return _build_bracket(db, participants, rng, tournament_id=tournament.id, name=name)
+
+
+def _build_bracket(db: Session, participants: list[Participant], rng: random.Random | None, **owner) -> Bracket:
+    """Sortea la llave y resuelve la primera ronda y su cascada. `owner` son las columnas de la llave que la ubican
+    (torneo, y categoría o nombre)."""
     first_round_slots = draw_first_round_slots(participants, rng=rng)
     disqualified = {p.athlete_id for p in participants if p.disqualified}
     size = len(first_round_slots)
     num_rounds = size.bit_length() - 1
 
-    bracket = Bracket(category_id=category.id, size=size)
+    bracket = Bracket(size=size, **owner)
     db.add(bracket)
     db.flush()
 

@@ -282,6 +282,33 @@ class ClubRankingRead(BaseModel):
     festival: int = Field(description="Niños del club inscritos en categorías Festival.")
 
 
+class ExhibitionCandidateRead(PodiumAthleteRead):
+    category_id: int = Field(description="Id de la categoría en la que el atleta es campeón sin pelea.")
+    category_name: str = Field(description="Nombre completo de esa categoría.")
+    exhibition_brackets: int = Field(description="En cuántas llaves de exhibición del torneo está el atleta.")
+
+
+class ExhibitionBracketCreate(BaseModel):
+    athlete_ids: list[Int4Id] = Field(
+        min_length=2,
+        description="Ids de los atletas de la llave: 2 o más, sin repetir. Todos tienen que ser campeones sin pelea del torneo.",
+    )
+    name: str | None = Field(
+        default=None,
+        min_length=1,
+        max_length=60,
+        description="Nombre de la llave. Si no se envía, es «Exhibición N» (N: las llaves de exhibición del torneo más una).",
+        examples=["Exhibición 1"],
+    )
+
+    @field_validator("athlete_ids")
+    @classmethod
+    def check_no_repeated_athletes(cls, value: list[int]) -> list[int]:
+        if len(set(value)) != len(value):
+            raise ValueError("Un atleta no puede repetirse en la llave")
+        return value
+
+
 class TournamentStartRead(TournamentRead):
     not_weighed_in: list[NotWeighedInRead] = Field(
         description="Inscripciones que no se presentaron al pesaje (`pending`) y quedaron en `no_show` con este "
@@ -542,7 +569,11 @@ class BracketRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: int = Field(description="Identificador de la llave.")
-    category_id: int = Field(description="Id de la categoría a la que pertenece la llave.")
+    category_id: int | None = Field(
+        description="Id de la categoría a la que pertenece la llave. Es nulo en una llave de exhibición."
+    )
+    tournament_id: int = Field(description="Id del torneo al que pertenece la llave.")
+    name: str | None = Field(description="Nombre de la llave. Solo lo tienen las de exhibición; en las de categoría es nulo.")
     size: int = Field(
         description="Cantidad de lugares de la llave: la potencia de 2 igual o mayor al número de inscritos. "
         "Los lugares que sobran se resuelven con pases directos.",

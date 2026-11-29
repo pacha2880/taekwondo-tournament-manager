@@ -24,6 +24,8 @@ OPTIONAL_TOKEN_ENDPOINTS = {
     ("GET", "/api/v1/categories/{category_id}"),
     ("GET", "/api/v1/categories/{category_id}/bracket"),
     ("GET", "/api/v1/categories/{category_id}/registrants"),
+    ("GET", "/api/v1/tournaments/{tournament_id}/exhibition-brackets"),
+    ("GET", "/api/v1/exhibition-brackets/{bracket_id}"),
 }
 
 
@@ -61,7 +63,7 @@ def test_every_api_endpoint_requires_login_unless_explicitly_public_or_optional(
 
 @pytest.mark.parametrize("method,path", sorted(OPTIONAL_TOKEN_ENDPOINTS))
 def test_invalid_token_on_an_optional_token_endpoint_is_401(anon_client, method, path):
-    path = path.format(tournament_id=1, category_id=1)
+    path = path.format(tournament_id=1, category_id=1, bracket_id=1)
 
     resp = anon_client.get(path, headers=_bearer("esto-no-es-un-jwt"))
 

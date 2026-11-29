@@ -35,7 +35,7 @@ def _rounds_won(db: Session, match_id: int, athlete_id: int) -> int:
 
 def record_round(db: Session, match: Match, round_number: int, red_points: int, blue_points: int) -> RoundScore:
     """Registra un round (no puede empatar). El combate pasa a FINISHED, y el ganador avanza,
-    recién al llegar a `category.rounds_to_win` rounds ganados.
+    recién al llegar a `bracket.rounds_to_win` rounds ganados.
 
     `round_number` tiene que ser el siguiente: así un reenvío (la respuesta se perdió por mala señal) se rechaza
     en vez de guardarse como el round siguiente."""
@@ -62,7 +62,7 @@ def record_round(db: Session, match: Match, round_number: int, red_points: int, 
     db.add(round_score)
     db.flush()
 
-    rounds_to_win = match.bracket.category.rounds_to_win
+    rounds_to_win = match.bracket.rounds_to_win
     red_wins = _rounds_won(db, match.id, match.athlete_red_id)
     blue_wins = _rounds_won(db, match.id, match.athlete_blue_id)
     if red_wins >= rounds_to_win or blue_wins >= rounds_to_win:

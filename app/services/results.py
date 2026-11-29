@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session, joinedload, selectinload
 
 from app.models import Athlete, Bracket, Category, Club, Match, MatchStatus, Tournament
 from app.services.brackets import DISQUALIFIED_STATUSES
-from app.schemas import CategoryPodiumRead, ClubRankingRead, PodiumAthleteRead
+from app.schemas import CategoryPodiumRead, ClubRankingRead, ExhibitionCandidateRead, PodiumAthleteRead
 
 Medals = tuple[int | None, int | None, int | None]  # oro, plata, bronce (ids de atleta)
 NO_MEDALS: Medals = (None, None, None)
@@ -82,11 +82,8 @@ def category_medals(categories: list[Category]) -> list[CategoryMedals]:
     return [CategoryMedals(c, *_category_medals(c)) for c in categories if not c.is_festival]
 
 
-def list_podiums(db: Session, tournament: Tournament) -> list[CategoryPodiumRead]:
-    """Podio de cada categoría que no es Festival, en el orden en que se listan las categorías (por id)."""
-    results = category_medals(_load_categories(db, tournament))
-    athlete_ids = {a for r in results for a in r.medals if a is not None}
-    athletes = {
+def _podium_athletes(db: Session, athlete_ids: set[int]) -> dict[int, PodiumAthleteRead]:
+    return {
         row.id: PodiumAthleteRead(id=row.id, name=row.name, club_id=row.club_id, club_name=row.club_name)
         for row in db.execute(
             select(Athlete.id, Athlete.name, Athlete.club_id, Club.name.label("club_name"))
@@ -94,6 +91,12 @@ def list_podiums(db: Session, tournament: Tournament) -> list[CategoryPodiumRead
             .where(Athlete.id.in_(athlete_ids))
         )
     }
+
+
+def list_podiums(db: Session, tournament: Tournament) -> list[CategoryPodiumRead]:
+    """Podio de cada categoría que no es Festival, en el orden en que se listan las categorías (por id)."""
+    results = category_medals(_load_categories(db, tournament))
+    athletes = _podium_athletes(db, {a for r in results for a in r.medals if a is not None})
     return [
         CategoryPodiumRead(
             category_id=r.category.id,
@@ -104,6 +107,30 @@ def list_podiums(db: Session, tournament: Tournament) -> list[CategoryPodiumRead
             without_fight=r.without_fight,
         )
         for r in results
+    ]
+
+
+def exhibition_candidates(db: Session, tournament: Tournament) -> list[ExhibitionCandidateRead]:
+    """Los campeones sin pelea del torneo (uno por categoría; un atleta campeón en dos categorías aparece dos veces),
+    con en cuántas llaves de exhibición del torneo está cada uno. Festival nunca."""
+    champions = [(r.category, r.medals[0]) for r in category_medals(_load_categories(db, tournament)) if r.without_fight]
+    in_brackets = Counter(
+        athlete_id
+        for bracket in tournament.exhibition_brackets
+        for match in bracket.matches
+        if match.round_number == 1
+        for athlete_id in (match.athlete_red_id, match.athlete_blue_id)
+        if athlete_id is not None
+    )
+    athletes = _podium_athletes(db, {athlete_id for _, athlete_id in champions})
+    return [
+        ExhibitionCandidateRead(
+            **athletes[athlete_id].model_dump(),
+            category_id=category.id,
+            category_name=category.name,
+            exhibition_brackets=in_brackets[athlete_id],
+        )
+        for category, athlete_id in champions
     ]
 
 

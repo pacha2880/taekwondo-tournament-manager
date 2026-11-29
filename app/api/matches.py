@@ -51,7 +51,7 @@ def create_round_score(match_id: Int4, payload: RoundScoreCreate, db: Session = 
     if not match:
         raise HTTPException(status_code=404, detail="Combate no encontrado")
     require_tournament_status(
-        match.bracket.category.tournament, TournamentStatus.IN_PROGRESS, "Solo se pueden cargar resultados con el torneo en curso"
+        match.bracket.tournament, TournamentStatus.IN_PROGRESS, "Solo se pueden cargar resultados con el torneo en curso"
     )
     try:
         return record_round(db, match, payload.round_number, payload.red_points, payload.blue_points)

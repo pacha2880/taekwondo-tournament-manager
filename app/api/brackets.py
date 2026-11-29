@@ -13,7 +13,7 @@ from app.services.brackets import fill_athlete_details
 router = APIRouter(prefix="/api/v1/categories", tags=[TAG_BRACKETS])
 
 
-def _bracket_read(db: Session, bracket: Bracket) -> BracketRead:
+def read_bracket(db: Session, bracket: Bracket) -> BracketRead:
     bracket_read = BracketRead.model_validate(bracket)
     fill_athlete_details(db, bracket.category_id, bracket_read.matches)
     return bracket_read
@@ -32,4 +32,4 @@ def get_bracket(category_id: Int4, is_admin: bool = Depends(is_admin_request), d
     bracket = db.scalar(select(Bracket).where(Bracket.category_id == category_id))
     if not bracket:
         raise HTTPException(status_code=404, detail="Esta categoría todavía no tiene una llave")
-    return _bracket_read(db, bracket)
+    return read_bracket(db, bracket)
