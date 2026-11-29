@@ -13,6 +13,7 @@ PUBLIC_ENDPOINTS = {
     ("GET", "/api/v1/clubs/{club_id}"),
     ("GET", "/api/v1/matches/{match_id}"),
     ("GET", "/api/v1/tournaments/{tournament_id}/podiums"),
+    ("GET", "/api/v1/tournaments/{tournament_id}/ranking"),
 }
 # Públicos, pero con token de admin devuelven más (torneos en `draft`, inscritos antes del Pesaje).
 OPTIONAL_TOKEN_ENDPOINTS = {

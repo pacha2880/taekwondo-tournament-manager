@@ -160,7 +160,7 @@ def test_podiums_are_not_available_before_the_tournament_starts(client, tourname
     resp = client.get(url)
 
     assert resp.status_code == 409
-    assert resp.json()["detail"] == "Los podios se conocen desde que empieza el torneo"
+    assert resp.json()["detail"] == "Los resultados se conocen desde que empieza el torneo"
 
 
 def test_podiums_stay_available_once_the_tournament_is_finished(client, tournament, set_tournament_status):
@@ -175,3 +175,9 @@ def test_podiums_of_a_draft_tournament_are_not_found_without_token(anon_client, 
 
 def test_podiums_of_a_missing_tournament_are_not_found(anon_client):
     assert anon_client.get("/api/v1/tournaments/99999/podiums").status_code == 404
+
+
+def test_anyone_can_read_the_podiums_of_a_tournament_in_progress(anon_client, client, tournament, set_tournament_status):
+    set_tournament_status(client, tournament["id"], "in_progress")
+
+    assert anon_client.get(f"/api/v1/tournaments/{tournament['id']}/podiums").status_code == 200

@@ -14,6 +14,11 @@ funcionando sobre una base ya migrada. Única excepción: la migración que borr
 
 ### Added
 - `GET /api/v1/tournaments/{id}/podiums`: podio (oro, plata y un bronce) de cada categoría sin Festival, público desde `in_progress`; `without_fight` marca al campeón sin pelea.
+- `GET /api/v1/tournaments/{id}/ranking`: ranking de clubes (puntos, oros, platas, bronces, sin pelea y niños de Festival), público desde `in_progress` y calculado al pedirlo. Los puntos viven en el torneo (`points_gold`, `points_silver`, `points_bronze`, `points_without_fight`, `points_festival`; 7, 3, 1, 1 y 7 por defecto): salen en `Tournament` y se editan con `PATCH` solo en `draft` (`409` en otro estado).
+- La migración `c3e8a1d47f92` agrega las cinco columnas de puntos a `tournaments`.
+
+### Changed
+- El `409` de `/podiums` antes de empezar el torneo dice ahora «Los resultados se conocen desde que empieza el torneo».
 
 ## [0.9.0] - 2026-11-27
 

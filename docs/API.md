@@ -153,6 +153,21 @@ Para mostrar nombres no hace falta pedir cada atleta: cada combate trae `athlete
 - `without_fight` es `true` si el oro no ganó ningún combate peleando: único inscrito habilitado, o único habilitado de
   una llave cuyos demás inscritos quedaron descalificados. Un descalificado o `no_show` nunca lleva medalla.
 
+## Ranking de clubes
+
+`GET /api/v1/tournaments/{id}/ranking` es público (sin token) desde que el torneo está `in_progress`; antes responde
+`409` (y `404` en `draft`), igual que los podios. Se calcula al pedirlo, así que va creciendo con el torneo y al
+finalizar queda el definitivo. Devuelve una entrada por club con algún punto o medalla: `club_id`, `club_name`,
+`points` y las cantidades `gold`, `silver`, `bronze`, `without_fight` y `festival`. Orden: `points`, después `gold`,
+`silver`, `bronze` y nombre del club.
+
+- Cada oro (con pelea), plata y bronce de los podios suma los puntos de su medalla al club del atleta. Un campeón sin
+  pelea suma `points_without_fight` y **no** cuenta como oro. Cada niño inscrito en una categoría Festival suma
+  `points_festival` a su club. Las medallas que todavía no se definen no suman; sin campeón, nadie suma.
+- **Puntos del torneo**: `points_gold` (7), `points_silver` (3), `points_bronze` (1), `points_without_fight` (1) y
+  `points_festival` (7) vienen en todo `Tournament`. Se cambian con `PATCH /tournaments/{id}` (enteros de 0 a 1000, nunca
+  `null`) y solo con el torneo en `draft`: en otro estado responde `409`. No se piden al crear el torneo.
+
 ## Atletas
 
 **Estatura:** `height_cm` es opcional, un entero de 50 a 250 (cm); fuera de rango o con decimales responde `422`.

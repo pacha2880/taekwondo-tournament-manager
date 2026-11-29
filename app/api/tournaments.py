@@ -9,19 +9,28 @@ from app.api.lifecycle import (
     VISIBLE_TO_PUBLIC,
     is_hidden_from_public,
     require_all_matches_played,
-    require_podiums_known,
+    require_draft_for_ranking_points,
     require_registration_deadline_in_the_future,
+    require_results_known,
     require_tournament_status,
 )
 from app.api_docs import TAG_TOURNAMENTS, errors
 from app.auth import ADMIN_ONLY, OPTIONAL_TOKEN, is_admin_request
 from app.database import get_db
 from app.models import Category, Registration, Tournament, TournamentStatus
-from app.schemas import CategoryPodiumRead, Int4, TournamentCreate, TournamentRead, TournamentStartRead, TournamentUpdate
+from app.schemas import (
+    CategoryPodiumRead,
+    ClubRankingRead,
+    Int4,
+    TournamentCreate,
+    TournamentRead,
+    TournamentStartRead,
+    TournamentUpdate,
+)
 from app.services.brackets import generate_bracket
 from app.services.category_structure import add_default_structure, sync_categories
 from app.services.registrants import close_weigh_in
-from app.services.results import list_podiums
+from app.services.results import club_ranking, list_podiums
 
 router = APIRouter(prefix="/api/v1/tournaments", tags=[TAG_TOURNAMENTS])
 
@@ -102,8 +111,28 @@ def get_tournament(tournament_id: Int4, is_admin: bool = Depends(is_admin_reques
 )
 def list_tournament_podiums(tournament_id: Int4, db: Session = Depends(get_db)):
     tournament = get_visible_tournament_or_404(db, tournament_id, is_admin=False)
-    require_podiums_known(tournament)
+    require_results_known(tournament)
     return list_podiums(db, tournament)
+
+
+@router.get(
+    "/{tournament_id}/ranking",
+    response_model=list[ClubRankingRead],
+    summary="Ranking de clubes de un torneo",
+    description="Devuelve el ranking de clubes, calculado al pedirlo con los puntos del torneo (`points_gold`, "
+    "`points_silver`, `points_bronze`, `points_without_fight`, `points_festival`). Es público, sin token. Cada oro "
+    "(con pelea), plata y bronce suma los puntos de su medalla al club del atleta; un campeón sin pelea suma "
+    "`points_without_fight` y no cuenta como oro; cada niño inscrito en una categoría Festival suma "
+    "`points_festival`. Sin campeón nadie suma, y las medallas que todavía no se definen no suman: el ranking crece "
+    "con el torneo y al finalizar queda el definitivo. Solo trae los clubes con algún punto o medalla, ordenados por "
+    "`points`, después oros, platas, bronces y nombre del club. Un torneo en preparación (`draft`) responde 404; "
+    "antes de empezar (`registration_open`, `weigh_in`) responde 409.",
+    responses=errors({404: "El torneo no existe (o está en preparación).", 409: "El torneo todavía no empezó."}),
+)
+def get_tournament_ranking(tournament_id: Int4, db: Session = Depends(get_db)):
+    tournament = get_visible_tournament_or_404(db, tournament_id, is_admin=False)
+    require_results_known(tournament)
+    return club_ranking(db, tournament)
 
 
 @router.patch(
@@ -111,23 +140,30 @@ def list_tournament_podiums(tournament_id: Int4, db: Session = Depends(get_db)):
     response_model=TournamentRead,
     dependencies=ADMIN_ONLY,
     summary="Actualizar un torneo",
-    description="Modifica solo los campos que se envían (nombre, fecha, lugar o fecha límite de inscripción). El "
-    "estado no se cambia acá: ver `open-registration`, `close-registration`, `start` y `finish`. La fecha límite "
+    description="Modifica solo los campos que se envían (nombre, fecha, lugar, fecha límite de inscripción o puntos "
+    "del ranking). El estado no se cambia acá: ver `open-registration`, `close-registration`, `start` y `finish`. "
+    "Los puntos del ranking (`points_*`, enteros de 0 a 1000) solo se cambian con el torneo en `draft` (409 en otro "
+    "estado) y no admiten `null` (422). La fecha límite "
     "(`registration_deadline`) solo se puede cambiar en `draft` o `registration_open` (409 en otro estado, incluido "
     "`weigh_in`); debe ser futura (422), llevar zona horaria y caer antes del día del torneo, contando el día en UTC "
     "(422; con el torneo en `draft` o `registration_open` tampoco se puede mover la fecha del torneo a ese día o "
     "antes); `null` la borra, pero solo en `draft` (422 con las inscripciones abiertas). Requiere token.",
     responses=errors(
-        {404: "El torneo no existe.", 409: "La fecha límite solo se cambia en `draft` o `registration_open`."},
+        {
+            404: "El torneo no existe.",
+            409: "La fecha límite solo se cambia en `draft` o `registration_open`; los puntos, solo en `draft`.",
+        },
         auth=True,
     ),
 )
 def update_tournament(tournament_id: Int4, payload: TournamentUpdate, db: Session = Depends(get_db)):
     tournament = get_tournament_or_404(db, tournament_id)
     changes = payload.model_dump(exclude_unset=True)
-    emptied = [field for field in ("name", "date", "location") if field in changes and changes[field] is None]
+    emptied = [field for field, value in changes.items() if value is None and field != "registration_deadline"]
     if emptied:
         raise HTTPException(status_code=422, detail=f"Estos campos no pueden quedar vacíos: {', '.join(emptied)}")
+    if any(field.startswith("points_") for field in changes):
+        require_draft_for_ranking_points(tournament)
     if "registration_deadline" in changes:
         changes["registration_deadline"] = _checked_deadline(tournament, changes["registration_deadline"])
     if changes.keys() & {"date", "registration_deadline"}:

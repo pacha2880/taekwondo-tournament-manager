@@ -134,6 +134,12 @@ class Tournament(Base):
         "status", Enum(TournamentStatus), nullable=False, default=TournamentStatus.DRAFT
     )
     registration_deadline: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    # Puntos del ranking de clubes (ver docs/DECISIONS.md, 2026-11-29); se cambian solo en `draft`.
+    points_gold: Mapped[int] = mapped_column(Integer, nullable=False, default=7, server_default="7")
+    points_silver: Mapped[int] = mapped_column(Integer, nullable=False, default=3, server_default="3")
+    points_bronze: Mapped[int] = mapped_column(Integer, nullable=False, default=1, server_default="1")
+    points_without_fight: Mapped[int] = mapped_column(Integer, nullable=False, default=1, server_default="1")
+    points_festival: Mapped[int] = mapped_column(Integer, nullable=False, default=7, server_default="7")
 
     categories: Mapped[list["Category"]] = relationship(
         back_populates="tournament", cascade="all, delete-orphan"

@@ -163,8 +163,42 @@ class TournamentCreate(TournamentBase):
     pass
 
 
+# Puntos del ranking de clubes: se leen siempre, se cambian con `PATCH` solo en `draft` (no se piden al crear).
+PointsField = Annotated[int, Field(ge=0, le=1000)]
+
+
+class TournamentPoints(BaseModel):
+    points_gold: PointsField = Field(description="Puntos del ranking por cada oro (con pelea). Por defecto 7.")
+    points_silver: PointsField = Field(description="Puntos del ranking por cada plata. Por defecto 3.")
+    points_bronze: PointsField = Field(description="Puntos del ranking por cada bronce. Por defecto 1.")
+    points_without_fight: PointsField = Field(
+        description="Puntos del ranking por cada campeón sin pelea (no suma como oro). Por defecto 1."
+    )
+    points_festival: PointsField = Field(
+        description="Puntos del ranking por cada niño inscrito en una categoría Festival. Por defecto 7."
+    )
+
+
 class TournamentUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
+
+    points_gold: PointsField | None = Field(
+        default=None, description="Nuevos puntos por oro, de 0 a 1000. Solo en `draft`. Si no se envía, no cambia."
+    )
+    points_silver: PointsField | None = Field(
+        default=None, description="Nuevos puntos por plata, de 0 a 1000. Solo en `draft`. Si no se envía, no cambia."
+    )
+    points_bronze: PointsField | None = Field(
+        default=None, description="Nuevos puntos por bronce, de 0 a 1000. Solo en `draft`. Si no se envía, no cambia."
+    )
+    points_without_fight: PointsField | None = Field(
+        default=None,
+        description="Nuevos puntos por campeón sin pelea, de 0 a 1000. Solo en `draft`. Si no se envía, no cambia.",
+    )
+    points_festival: PointsField | None = Field(
+        default=None,
+        description="Nuevos puntos por niño de Festival, de 0 a 1000. Solo en `draft`. Si no se envía, no cambia.",
+    )
 
     name: str | None = Field(default=None, max_length=150, description="Nuevo nombre. Si no se envía, no cambia.")
     date: datetime.date | None = Field(default=None, description="Nueva fecha (`YYYY-MM-DD`). Si no se envía, no cambia.")
@@ -177,7 +211,7 @@ class TournamentUpdate(BaseModel):
     )
 
 
-class TournamentRead(TournamentBase):
+class TournamentRead(TournamentBase, TournamentPoints):
     model_config = ConfigDict(from_attributes=True)
 
     id: int = Field(description="Identificador del torneo.")
@@ -235,6 +269,17 @@ class CategoryPodiumRead(BaseModel):
         description="`true` si el oro es un campeón sin pelea: no ganó ningún combate peleando (único inscrito "
         "habilitado, o único habilitado de su llave)."
     )
+
+
+class ClubRankingRead(BaseModel):
+    club_id: int = Field(description="Id del club.")
+    club_name: str = Field(description="Nombre del club.", examples=["Dojang Central"])
+    points: int = Field(description="Puntos del club, con la tabla de puntos del torneo (`points_*`).")
+    gold: int = Field(description="Oros del club, sin contar a los campeones sin pelea.")
+    silver: int = Field(description="Platas del club.")
+    bronze: int = Field(description="Bronces del club.")
+    without_fight: int = Field(description="Campeones sin pelea del club (no cuentan como oro).")
+    festival: int = Field(description="Niños del club inscritos en categorías Festival.")
 
 
 class TournamentStartRead(TournamentRead):

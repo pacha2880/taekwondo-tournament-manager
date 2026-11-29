@@ -31,11 +31,11 @@ def require_tournament_status(
         raise HTTPException(status_code=409, detail=detail)
 
 
-def require_podiums_known(tournament: Tournament) -> None:
+def require_results_known(tournament: Tournament) -> None:
     require_tournament_status(
         tournament,
         (TournamentStatus.IN_PROGRESS, TournamentStatus.FINISHED),
-        "Los podios se conocen desde que empieza el torneo",
+        "Los resultados se conocen desde que empieza el torneo",
     )
 
 
@@ -50,3 +50,11 @@ def require_all_matches_played(tournament: Tournament) -> None:
     if pending:
         names = ", ".join(c.name for c in pending)
         raise HTTPException(status_code=409, detail=f"Quedan combates por jugar en: {names}")
+
+
+def require_draft_for_ranking_points(tournament: Tournament) -> None:
+    require_tournament_status(
+        tournament,
+        TournamentStatus.DRAFT,
+        "Los puntos del ranking solo se cambian con el torneo en preparación",
+    )

@@ -1,11 +1,14 @@
-"""Resultados de un torneo: el podio de cada categoría, a partir de sus llaves."""
+"""Resultados de un torneo: el podio de cada categoría, a partir de sus llaves, y el ranking de clubes."""
+
+from collections import Counter, defaultdict
+from typing import NamedTuple
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session, joinedload, selectinload
 
 from app.models import Athlete, Bracket, Category, Club, Match, MatchStatus, Tournament
 from app.services.brackets import DISQUALIFIED_STATUSES
-from app.schemas import CategoryPodiumRead, PodiumAthleteRead
+from app.schemas import CategoryPodiumRead, ClubRankingRead, PodiumAthleteRead
 
 Medals = tuple[int | None, int | None, int | None]  # oro, plata, bronce (ids de atleta)
 NO_MEDALS: Medals = (None, None, None)
@@ -51,11 +54,15 @@ def _category_medals(category: Category) -> tuple[Medals, bool]:
     return medals, gold is not None and not _fought_a_match(bracket, gold)
 
 
-def list_podiums(db: Session, tournament: Tournament) -> list[CategoryPodiumRead]:
-    """Podio de cada categoría que no es Festival, en el orden en que se listan las categorías (por id)."""
-    categories = [
-        c
-        for c in db.scalars(
+class CategoryMedals(NamedTuple):
+    category: Category
+    medals: Medals
+    without_fight: bool
+
+
+def _load_categories(db: Session, tournament: Tournament) -> list[Category]:
+    return list(
+        db.scalars(
             select(Category)
             .where(Category.tournament_id == tournament.id)
             .options(
@@ -66,10 +73,19 @@ def list_podiums(db: Session, tournament: Tournament) -> list[CategoryPodiumRead
             )
             .order_by(Category.id)
         )
-        if not c.is_festival
-    ]
-    results = [(c, *_category_medals(c)) for c in categories]
-    athlete_ids = {a for _, medals, _ in results for a in medals if a is not None}
+    )
+
+
+def category_medals(categories: list[Category]) -> list[CategoryMedals]:
+    """Medallas (ids de atleta) de cada categoría que no es Festival, en el orden recibido. Las que aún no se
+    definen son `None`."""
+    return [CategoryMedals(c, *_category_medals(c)) for c in categories if not c.is_festival]
+
+
+def list_podiums(db: Session, tournament: Tournament) -> list[CategoryPodiumRead]:
+    """Podio de cada categoría que no es Festival, en el orden en que se listan las categorías (por id)."""
+    results = category_medals(_load_categories(db, tournament))
+    athlete_ids = {a for r in results for a in r.medals if a is not None}
     athletes = {
         row.id: PodiumAthleteRead(id=row.id, name=row.name, club_id=row.club_id, club_name=row.club_name)
         for row in db.execute(
@@ -80,12 +96,57 @@ def list_podiums(db: Session, tournament: Tournament) -> list[CategoryPodiumRead
     }
     return [
         CategoryPodiumRead(
-            category_id=c.id,
-            category_name=c.name,
-            gold=athletes.get(gold),
-            silver=athletes.get(silver),
-            bronze=athletes.get(bronze),
-            without_fight=without_fight,
+            category_id=r.category.id,
+            category_name=r.category.name,
+            gold=athletes.get(r.medals[0]),
+            silver=athletes.get(r.medals[1]),
+            bronze=athletes.get(r.medals[2]),
+            without_fight=r.without_fight,
         )
-        for c, (gold, silver, bronze), without_fight in results
+        for r in results
     ]
+
+
+def club_ranking(db: Session, tournament: Tournament) -> list[ClubRankingRead]:
+    """Ranking de clubes con los puntos del torneo, calculado al pedirlo. Solo clubes con algún punto o medalla."""
+    categories = _load_categories(db, tournament)
+    festival_athletes = [r.athlete_id for c in categories if c.is_festival for r in c.registrations]
+    medals = [
+        (kind, athlete_id)
+        for r in category_medals(categories)
+        for kind, athlete_id in zip(("without_fight" if r.without_fight else "gold", "silver", "bronze"), r.medals)
+        if athlete_id is not None
+    ]
+    club_of = dict(
+        db.execute(
+            select(Athlete.id, Athlete.club_id).where(
+                Athlete.id.in_({a for _, a in medals} | set(festival_athletes))
+            )
+        ).all()
+    )
+    tally: defaultdict[int, Counter] = defaultdict(Counter)
+    for kind, athlete_id in medals:
+        tally[club_of[athlete_id]][kind] += 1
+    for athlete_id in festival_athletes:
+        tally[club_of[athlete_id]]["festival"] += 1
+
+    names = dict(db.execute(select(Club.id, Club.name).where(Club.id.in_(list(tally)))).all())
+    ranking = [
+        ClubRankingRead(
+            club_id=club_id,
+            club_name=names[club_id],
+            points=count["gold"] * tournament.points_gold
+            + count["silver"] * tournament.points_silver
+            + count["bronze"] * tournament.points_bronze
+            + count["without_fight"] * tournament.points_without_fight
+            + count["festival"] * tournament.points_festival,
+            gold=count["gold"],
+            silver=count["silver"],
+            bronze=count["bronze"],
+            without_fight=count["without_fight"],
+            festival=count["festival"],
+        )
+        for club_id, count in tally.items()
+    ]
+    ranking = [c for c in ranking if c.points or c.gold or c.silver or c.bronze or c.without_fight]
+    return sorted(ranking, key=lambda c: (-c.points, -c.gold, -c.silver, -c.bronze, c.club_name))

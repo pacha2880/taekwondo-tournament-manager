@@ -29,6 +29,7 @@ están en `.claude/rules/` y se cargan solas al tocar esos archivos.
 
 - Nombres de atletas de una llave o combate, y si cada lado está descalificado: `fill_athlete_details` (`app/services/brackets.py`).
 - Regla de encaje de un atleta en una categoría (género, peso, edad, grado): `category_mismatch` (`app/services/eligibility.py`).
+- Medallas de cada categoría (ids de oro, plata y bronce, y `without_fight`): `category_medals` (`app/services/results.py`); `list_podiums` y `club_ranking` parten de ahí.
 - Reglas de estado del torneo: `app/api/lifecycle.py`. El estado cambia solo con las acciones `POST .../open-registration`,
   `.../close-registration`, `.../start` y `.../finish`, nunca con `PATCH`. `weigh_in` no se guarda: lo calcula
   `current_status` (`app/models.py`) al vencer la fecha límite; leer `tournament.status` ya lo aplica, escribir va a
