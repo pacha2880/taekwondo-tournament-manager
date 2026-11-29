@@ -108,7 +108,7 @@ def list_podiums(db: Session, tournament: Tournament) -> list[CategoryPodiumRead
 
 
 def club_ranking(db: Session, tournament: Tournament) -> list[ClubRankingRead]:
-    """Ranking de clubes con los puntos del torneo, calculado al pedirlo. Solo clubes con algún punto o medalla."""
+    """Ranking de clubes con los puntos del torneo, calculado al pedirlo. Solo clubes con algún punto, medalla o niño de Festival."""
     categories = _load_categories(db, tournament)
     festival_athletes = [r.athlete_id for c in categories if c.is_festival for r in c.registrations]
     medals = [
@@ -148,5 +148,5 @@ def club_ranking(db: Session, tournament: Tournament) -> list[ClubRankingRead]:
         )
         for club_id, count in tally.items()
     ]
-    ranking = [c for c in ranking if c.points or c.gold or c.silver or c.bronze or c.without_fight]
+    ranking = [c for c in ranking if c.points or c.gold or c.silver or c.bronze or c.without_fight or c.festival]
     return sorted(ranking, key=lambda c: (-c.points, -c.gold, -c.silver, -c.bronze, c.club_name))

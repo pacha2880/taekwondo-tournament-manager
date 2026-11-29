@@ -124,7 +124,7 @@ def list_tournament_podiums(tournament_id: Int4, db: Session = Depends(get_db)):
     "(con pelea), plata y bronce suma los puntos de su medalla al club del atleta; un campeón sin pelea suma "
     "`points_without_fight` y no cuenta como oro; cada niño inscrito en una categoría Festival suma "
     "`points_festival`. Sin campeón nadie suma, y las medallas que todavía no se definen no suman: el ranking crece "
-    "con el torneo y al finalizar queda el definitivo. Solo trae los clubes con algún punto o medalla, ordenados por "
+    "con el torneo y al finalizar queda el definitivo. Solo trae los clubes con algún punto, medalla o niño de Festival, ordenados por "
     "`points`, después oros, platas, bronces y nombre del club. Un torneo en preparación (`draft`) responde 404; "
     "antes de empezar (`registration_open`, `weigh_in`) responde 409.",
     responses=errors({404: "El torneo no existe (o está en preparación).", 409: "El torneo todavía no empezó."}),

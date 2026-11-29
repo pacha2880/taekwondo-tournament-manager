@@ -157,7 +157,7 @@ Para mostrar nombres no hace falta pedir cada atleta: cada combate trae `athlete
 
 `GET /api/v1/tournaments/{id}/ranking` es público (sin token) desde que el torneo está `in_progress`; antes responde
 `409` (y `404` en `draft`), igual que los podios. Se calcula al pedirlo, así que va creciendo con el torneo y al
-finalizar queda el definitivo. Devuelve una entrada por club con algún punto o medalla: `club_id`, `club_name`,
+finalizar queda el definitivo. Devuelve una entrada por club con algún punto, medalla o niño de Festival: `club_id`, `club_name`,
 `points` y las cantidades `gold`, `silver`, `bronze`, `without_fight` y `festival`. Orden: `points`, después `gold`,
 `silver`, `bronze` y nombre del club.
 
