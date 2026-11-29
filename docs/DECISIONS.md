@@ -42,6 +42,7 @@ actualiza el estado acá.
 | 2026-11-25 | [Las categorías se distinguen por su grupo; `belt_group` sale de la API (0.8.1)](#2026-11-25--las-categorías-se-distinguen-por-su-grupo-belt_group-sale-de-la-api-081) | Reemplazada en parte por 2026-11-26: la columna `belt_group` ya se borró y no hay categorías históricas |
 | 2026-11-26 | [Bases vaciadas y fuera el soporte de datos viejos](#2026-11-26--bases-vaciadas-y-fuera-el-soporte-de-datos-viejos) | Vigente |
 | 2026-11-26 | [Ciclo del torneo de la 0.9.0: un solo camino, fecha límite y peso oficial en la inscripción](#2026-11-26--ciclo-del-torneo-de-la-090-un-solo-camino-fecha-límite-y-peso-oficial-en-la-inscripción) | Vigente |
+| 2026-11-29 | [Podio, ranking y exhibición de la 0.10.0](#2026-11-29--podio-ranking-y-exhibición-de-la-0100) | Vigente |
 
 ## 2026-09-11 — Render + Neon en vez de Railway/Fly.io/Render-Postgres
 
@@ -753,3 +754,20 @@ está (con el torneo en curso las inscripciones ya están cerradas).
 
 **Un torneo ya en curso antes de esta versión, con categorías sin llave, no tiene cómo sortearlas.** No se migra:
 producción está vacía y `dev` se recarga con el seed.
+
+## 2026-11-29 — Podio, ranking y exhibición de la 0.10.0
+
+**Bronce sin semifinal real del campeón.** La regla de Abel es «el semifinalista que perdió con el campeón». Si el
+campeón pasó la semifinal por bye o porque su rival quedó descalificado, el bronce es el que perdió peleando la otra
+semifinal (decisión del usuario): así una llave de 3 tiene tres medallas, como se espera en la mesa. Un descalificado o
+el que no se presentó nunca lleva medalla, por la misma razón por la que no gana combates.
+
+**Puntos guardados en el torneo, editables solo en `draft`.** Decisión del usuario: cada torneo puede usar otra tabla,
+pero se fija antes de abrir inscripciones, como la estructura de categorías, para que el ranking no cambie de reglas
+con el torneo andando.
+
+**Ranking público y en vivo.** Se calcula al pedirlo (no se guarda) y se muestra desde `in_progress`, sumando cada
+medalla apenas se define. Lo pide la vista pública, y el frontend deja de calcularlo él mismo.
+
+**Las llaves de exhibición se borran solo sin rounds cargados.** Sirve para corregir una llave mal armada; con
+combates jugados ya hay un resultado que se perdería. Sin borrar, una llave equivocada bloquearía `finish` hasta jugarla.

@@ -16,22 +16,44 @@ en Notion apenas llega a `dev` (después del push; ver la skill `commit`). **Sol
 
 ## 0.10.0 — Llaves de exhibición, campeones y ranking
 
-- [ ] **Sin pelea**: el único inscrito de su categoría, o el único habilitado cuando todos los demás quedaron
-      descalificados, es campeón sin pelea. Si todos quedaron descalificados, no hay campeón.
-- [ ] **Lista de los que quedaron sin pelea**, aparte (los de arriba). Es la lista de candidatos a exhibición.
-      [Notion](https://app.notion.com/p/415fae3be03b81728aefc395fb241292)
-- [ ] **Llaves de exhibición, armadas a mano**, con el torneo en curso: el frontend manda la lista de atletas
-      elegidos, la API valida que puedan entrar y genera una llave más del grupo «Exhibición» (puede haber varias).
-  - Solo entran los que quedaron sin pelea (ver la lista de arriba).
-  - Un atleta puede estar en más de una; la API marca a los que ya tienen pelea en ellas.
-  - Finalizar el torneo exige que estas llaves también estén terminadas.
-- [ ] Podio: oro el ganador de la final, plata el que perdió la final y **un solo bronce**, el semifinalista que
-      perdió con el campeón. No hay combate por el bronce.
-      [Notion](https://app.notion.com/p/415fae3be03b81b088fae8cc4f877e8a)
-- [ ] **Ranking de clubes**, configurable por torneo: oro 7, plata 3, bronce 1 y sin pelea 1 (el único inscrito o el
-      único habilitado). Cada niño de Festival suma como un oro (7). Las llaves de exhibición no suman. Sin campeón
-      (todos descalificados), nadie suma. Reemplaza al ranking que hoy calcula el frontend.
+Spec acordado el 2026-11-29 (el porqué, en [`DECISIONS.md`](DECISIONS.md), 2026-11-29). Nada incompatible: todo es
+aditivo. El frontend deja de calcular el ranking y lo lee de la API.
+
+**Reglas**
+
+- **Campeón sin pelea**: el campeón de una categoría que no peleó ningún combate. Es el único inscrito habilitado (sin
+  llave), o el único habilitado de una llave en la que todos los demás quedaron descalificados o no se presentaron (gana
+  todo por `walkover`). Si nadie quedó habilitado, la categoría no tiene campeón. Festival no cuenta acá.
+- **Podio** de cada categoría con llave, cuando su final termina: oro el ganador de la final, plata el que la perdió
+  peleando y **un solo bronce**, el semifinalista que perdió peleando con el campeón. Si el campeón no tuvo rival real
+  en la semifinal (bye o rival descalificado), el bronce es el que perdió peleando la otra semifinal (así una llave de
+  3 tiene oro, plata y bronce). Un descalificado o el que no se presentó nunca lleva medalla. No hay combate por el
+  bronce.
+- **Puntos del ranking**, guardados en cada torneo y editables solo en `draft`: oro 7, plata 3, bronce 1, sin pelea 1 y
+  Festival 7 por cada niño inscrito. Las llaves de exhibición no suman nada; sin campeón, nadie suma.
+- **Ranking de clubes**, público y en vivo desde `in_progress`: suma cada medalla apenas se define; al finalizar queda el
+  definitivo. Orden: puntos, después oros, platas, bronces y nombre del club.
+- **Llaves de exhibición**, solo con el torneo `in_progress` y armadas a mano: el frontend manda los atletas (2 o más) y
+  la API sortea la llave como las demás (separando clubes). Solo entran los campeones sin pelea; uno puede estar en
+  varias. Se borran mientras no tengan ningún round cargado. `finish` exige que también estén terminadas. No cambian
+  podios ni ranking.
+
+**API (bloques en orden; cada uno se implementa de una vez)**
+
+- [ ] **Bloque 1 — Podios.** `GET /tournaments/{id}/podiums`, público desde `in_progress`: por categoría sin Festival,
+      `gold`, `silver` y `bronze` (id, nombre y club del atleta, o `null` mientras no se define) y `without_fight`
+      (`true` si el oro es campeón sin pelea). [Notion](https://app.notion.com/p/415fae3be03b81b088fae8cc4f877e8a)
+- [ ] **Bloque 2 — Ranking.** Campos de puntos en el torneo (`points_gold`, `points_silver`, `points_bronze`,
+      `points_without_fight`, `points_festival`, con los valores de arriba por defecto), en el `PATCH` solo en `draft`
+      (409 en otro estado). `GET /tournaments/{id}/ranking`, público desde `in_progress`: por club, puntos y cantidad de
+      oros, platas, bronces, sin pelea y niños de Festival.
       [Notion](https://app.notion.com/p/415fae3be03b817fb311feac5e158ed2)
+- [ ] **Bloque 3 — Exhibición.** `GET /tournaments/{id}/exhibition-candidates` (admin): los campeones sin pelea, con
+      en cuántas llaves de exhibición está cada uno. `POST /tournaments/{id}/exhibition-brackets` (`athlete_ids`,
+      `name` opcional), `GET /tournaments/{id}/exhibition-brackets` y `GET`/`DELETE /exhibition-brackets/{id}`. Los
+      combates se cargan con los endpoints de siempre (`/matches/{id}/...`). `finish` las exige terminadas. El seed
+      suma una llave de exhibición en el torneo en curso.
+      [Notion](https://app.notion.com/p/415fae3be03b81728aefc395fb241292)
 
 ## 0.11.0 — Cuentas e inscripción pública
 
