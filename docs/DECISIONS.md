@@ -783,5 +783,6 @@ migraciones de 0.x solo agregan columnas opcionales.
 **El campeón sin pelea suma solo «sin pelea», no oro.** Es el sentido del punto aparte: sin combates ganados, no
 vale lo mismo que un oro. En el ranking, los oros son los de `without_fight == false`.
 
-**Dejar `brackets.category_id` opcional cuenta como migración aditiva.** Relajar un `NOT NULL` no rompe a código
-viejo (ignora las filas sin categoría) y es lo que permite una llave sin categoría.
+**`brackets.category_id` opcional es una excepción a «las migraciones solo agregan».** Es lo que permite una llave
+sin categoría, pero el código ≤ 0.9.0 no sabe leer esas llaves: para volver a ese tag hay que correr el downgrade de
+`d4b7e2a9c561`, que las borra. Ver `.claude/rules/migraciones.md`.

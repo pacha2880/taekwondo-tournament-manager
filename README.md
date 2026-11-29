@@ -102,11 +102,12 @@ el merge.
 El procedimiento está en la skill `release` (`.claude/skills/release/SKILL.md`). Lo que importa saber: cada cambio
 visible suma una línea en `[Unreleased]` de `CHANGELOG.md`; un último commit en `dev` sube `__version__` (un test
 verifica que la última versión del `CHANGELOG.md` sea `__version__`); el pull request `dev` → `main` se mergea con
-**merge commit** (sin squash ni rebase), y Render despliega solo al llegar a `main`. El tag lo crea el usuario sobre
+**merge commit** (sin squash ni rebase, para conservar los commits por sub-paso), queda bloqueado si falla `pytest` o
+`pytest-postgres`, y Render despliega solo al llegar a `main`; después, verificar `/health`. El tag lo crea el usuario sobre
 `main`, ya mergeado.
 
 Para volver a una versión anterior: `git checkout v0.1.0` (o redeploy de ese commit desde
-Render). Es seguro porque, dentro de `0.x`, las migraciones solo agregan (reglas y excepción en
+Render). Es seguro porque, dentro de `0.x`, las migraciones solo agregan (reglas y excepciones en
 [`.claude/rules/migraciones.md`](.claude/rules/migraciones.md)).
 
 ## Tests

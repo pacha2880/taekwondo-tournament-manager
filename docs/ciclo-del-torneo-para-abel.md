@@ -30,7 +30,7 @@ Cada torneo pasa por 5 momentos, siempre en este orden y sin volver atrás:
 
 ## 4. En curso
 
-- Al iniciar, **quien no se pesó queda como «no se presentó»**, y el sistema muestra la lista de los que no se pesaron.
+- Al iniciar, **quien no se pesó queda como «no se presentó»** (para la llave cuenta como descalificado), y el sistema muestra la lista de los que no se pesaron.
 - Se sortean todas las llaves juntas.
 - En la primera ronda se evita que se enfrenten compañeros del mismo club, salvo que no haya otra opción.
 - Los descalificados aparecen en la llave, marcados. El sorteo intenta que a cada uno le toque contra alguien
