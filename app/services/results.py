@@ -3,7 +3,8 @@
 from sqlalchemy import select
 from sqlalchemy.orm import Session, joinedload, selectinload
 
-from app.models import Athlete, Bracket, Category, Club, Match, MatchStatus, Tournament, WeighInStatus
+from app.models import Athlete, Bracket, Category, Club, Match, MatchStatus, Tournament
+from app.services.brackets import DISQUALIFIED_STATUSES
 from app.schemas import CategoryPodiumRead, PodiumAthleteRead
 
 Medals = tuple[int | None, int | None, int | None]  # oro, plata, bronce (ids de atleta)
@@ -42,7 +43,7 @@ def _category_medals(category: Category) -> tuple[Medals, bool]:
     """Medallas de la categoría y si el oro es campeón sin pelea."""
     bracket = category.bracket
     if bracket is None:
-        cleared = [r for r in category.registrations if r.weigh_in_status == WeighInStatus.CLEARED]
+        cleared = [r for r in category.registrations if r.weigh_in_status not in DISQUALIFIED_STATUSES]
         only_one = len(category.registrations) == 1 and len(cleared) == 1
         return ((cleared[0].athlete_id, None, None) if only_one else NO_MEDALS), only_one
     medals = _bracket_medals(bracket)

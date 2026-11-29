@@ -771,3 +771,6 @@ medalla apenas se define. Lo pide la vista pública, y el frontend deja de calcu
 
 **Las llaves de exhibición se borran solo sin rounds cargados.** Sirve para corregir una llave mal armada; con
 combates jugados ya hay un resultado que se perdería. Sin borrar, una llave equivocada bloquearía `finish` hasta jugarla.
+
+**El campeón sin pelea suma solo «sin pelea», no oro.** Es el sentido del punto aparte: sin combates ganados, no
+vale lo mismo que un oro. En el ranking, los oros son los de `without_fight == false`.
