@@ -16,11 +16,11 @@ actualiza el estado acá.
 | 2026-09-11 | [Sin tabla oficial de pesos hardcodeada](#2026-09-11--sin-tabla-oficial-de-pesos-hardcodeada) | Reemplazada en parte por 2026-11-16: los pesos salen de la estructura del torneo |
 | 2026-09-11 | [`Club` como entidad propia, obligatoria en `Athlete`](#2026-09-11--club-como-entidad-propia-obligatoria-en-athlete) | Vigente |
 | 2026-09-12 | [Desarrollo dentro de WSL desde el día 0](#2026-09-12--desarrollo-dentro-de-wsl-desde-el-día-0) | Vigente |
-| 2026-09-29 | [Revertir "MatchRead solo ids": agregar nombres de atletas a la API](#2026-09-29--revertir-matchread-solo-ids-agregar-nombres-de-atletas-a-la-api) | Vigente |
+| 2026-09-29 | [Revertir "MatchRead solo ids": agregar nombres de atletas a la API](#2026-09-29--revertir-matchread-solo-ids-agregar-nombres-de-atletas-a-la-api) | Vigente; hoy lo hace `fill_athlete_details` (antes `resolve_athlete_names`, que ahora solo resuelve los nombres) |
 | 2026-10-01 | [Fase 7: `psycopg` (v3) en vez de `psycopg2`, migraciones en el entrypoint](#2026-10-01--fase-7-psycopg-v3-en-vez-de-psycopg2-migraciones-en-el-entrypoint) | Vigente |
 | 2026-10-03 | [Fase 8: preparar la app para Render + Neon](#2026-10-03--fase-8-preparar-la-app-para-render--neon) | Vigente; `APP_ENV` se amplía en 2026-10-17 y `SECRET_KEY` en 2026-10-25 |
 | 2026-10-04 | [Versionado semántico, empezando en 0.1.0](#2026-10-04--versionado-semántico-empezando-en-010) | Vigente, salvo el orden del backlog y «subir el minor en cada release» (hoy, la skill `release`) |
-| 2026-10-15 | [API protegida con login y JWT (0.2.0)](#2026-10-15--api-protegida-con-login-y-jwt-020) | Vigente, salvo el largo de `SECRET_KEY` (2026-10-25) |
+| 2026-10-15 | [API protegida con login y JWT (0.2.0)](#2026-10-15--api-protegida-con-login-y-jwt-020) | Vigente, salvo el largo de `SECRET_KEY` (2026-10-25) y «qué es público»: reemplazado en parte por 2026-11-02 (0.6.0) y 2026-11-26 (0.9.0) |
 | 2026-10-15 | [Se quitan los `.http`; la app avisa si `SECRET_KEY` es corta](#2026-10-15--se-quitan-los-http-la-app-avisa-si-secret_key-es-corta) | Vigente, salvo el aviso de `SECRET_KEY` (2026-10-25) |
 | 2026-10-16 | [API para frontends externos: CORS y documentación (0.3.0)](#2026-10-16--api-para-frontends-externos-cors-y-documentación-030) | Vigente, salvo la lista de métodos de CORS (hoy, `app/cors.py`) |
 | 2026-10-17 | [`APP_ENV=staging`, para que el servicio `dev` pueda aceptar `CORS_ORIGINS=*`](#2026-10-17--app_envstaging-para-que-el-servicio-dev-pueda-aceptar-cors_origins) | Vigente |
@@ -29,8 +29,8 @@ actualiza el estado acá.
 | 2026-10-25 | [Búsqueda de atletas (0.4.0)](#2026-10-25--búsqueda-de-atletas-040) | Vigente |
 | 2026-10-25 | [`SECRET_KEY` corta: de aviso a error](#2026-10-25--secret_key-corta-de-aviso-a-error) | Vigente |
 | 2026-10-26 | [El servidor numera los rounds (0.5.0)](#2026-10-26--el-servidor-numera-los-rounds-050) | Numeración reemplazada en la 0.6.0: el cliente envía `round_number`, que tiene que ser el siguiente. Sigue vigente no corregir rounds |
-| 2026-10-27 | [Ciclo de vida del torneo, parte 1: el estado manda (0.6.0)](#2026-10-27--ciclo-de-vida-del-torneo-parte-1-el-estado-manda-060) | Vigente, salvo `create_category`, que ya no existe (0.8.0) |
-| 2026-10-29 | [Ciclo de vida del torneo, parte 2: llaves y resultados solo en curso (0.6.0)](#2026-10-29--ciclo-de-vida-del-torneo-parte-2-llaves-y-resultados-solo-en-curso-060) | Reemplazada en parte por 2026-11-26: `start` sortea todas las llaves y `POST .../bracket` ya no existe; sigue vigente que los resultados solo se cargan en curso |
+| 2026-10-27 | [Ciclo de vida del torneo, parte 1: el estado manda (0.6.0)](#2026-10-27--ciclo-de-vida-del-torneo-parte-1-el-estado-manda-060) | Vigente, salvo `create_category`, que ya no existe (0.8.0). «Inscripciones solo en `draft`» y «`start` solo desde `draft`»: reemplazadas en parte por 2026-11-26 (se inscribe en `registration_open` y `start` sale del Pesaje) |
+| 2026-10-29 | [Ciclo de vida del torneo, parte 2: llaves y resultados solo en curso (0.6.0)](#2026-10-29--ciclo-de-vida-del-torneo-parte-2-llaves-y-resultados-solo-en-curso-060) | Reemplazada en parte por 2026-11-26: `start` sortea todas las llaves y `create_bracket` (`POST .../bracket`) ya no existe (0.9.0); sigue vigente que los resultados solo se cargan en curso |
 | 2026-11-02 | [Lista pública de inscritos en la API (0.6.0)](#2026-11-02--lista-pública-de-inscritos-en-la-api-060) | Vigente; desde 2026-11-26 suma `weigh_in_status` (nunca los kilos) |
 | 2026-11-10 | [Listados de categorías e inscripciones siempre filtrados](#2026-11-10--listados-de-categorías-e-inscripciones-siempre-filtrados) | Revertida por 2026-11-12 |
 | 2026-11-12 | [Filtros de los listados otra vez opcionales](#2026-11-12--filtros-de-los-listados-otra-vez-opcionales) | Vigente |

@@ -140,9 +140,10 @@ Para mostrar nombres no hace falta pedir cada atleta: cada combate trae `athlete
 ## Podios
 
 `GET /api/v1/tournaments/{id}/podiums` es público (sin token) desde que el torneo está `in_progress`; antes responde
-`409` (y `404` en `draft`). Devuelve una entrada por categoría con competencia, **sin Festival**, en el orden de
-`GET /categories`. Cada entrada trae `gold`, `silver` y `bronze` (`id`, `name`, `club_id`, `club_name` del atleta, o
-`null` mientras no se define) y `without_fight`.
+`409` (y `404` en `draft`). Devuelve una entrada por categoría que no es Festival (también las que no tienen inscritos, con todo `null`), en el
+orden de `GET /categories`. Cada entrada trae `category_id`, `category_name`, `gold`, `silver` y `bronze` (`id`, `name`,
+`club_id`, `club_name` del atleta, o `null` mientras no se define) y `without_fight`. Festival no entra al podio (en el
+evento todos llevan medalla de oro); cada niño suma `points_festival` al ranking.
 
 - **Con llave**: el podio se define al terminar la final; antes, todo `null`. Oro, el ganador de la final; plata, el que
   la perdió peleando (`null` si la final fue `walkover`). Si la final es `no_contest`, no hay campeón.
@@ -287,6 +288,7 @@ Los errores responden `{"detail": "mensaje en español"}`, pensado para mostrarl
 |---|---|---|
 | `400` | Falta algo previo para poder hacerlo | cargar un round sin los dos atletas definidos |
 | `401` | Falta el token, es inválido o venció | volver a iniciar sesión |
+| `403` | Lectura que sin token no se ve | lista de inscritos y filtro `has_registrants` antes del Pesaje, sin token |
 | `404` | No existe | id inexistente; llave todavía no sorteada |
 | `409` | Choca con datos existentes o con el estado actual | nombre de club o CI repetido; atleta ya inscrito en esa u otra categoría del torneo; combate ya terminado, o `bye`, `walkover` o `no_contest` (no admiten rounds); round que no es el siguiente; torneo que ya empezó o que todavía tiene combates por jugar; edición de atleta (ver arriba) |
 | `422` | No cumple una regla, o el cuerpo no tiene el formato esperado | atleta que no encaja en la categoría; round empatado; fecha inválida |

@@ -10,8 +10,8 @@ Lo aceptado y ordenado en versiones. Las versiones ya liberadas están en [`CHAN
   la fila pasa a «Aceptado» y anota la versión. El texto no se copia de un lado al otro.
 - **[`DECISIONS.md`](DECISIONS.md):** el porqué de cada decisión técnica.
 
-Reglas de cada versión: `pytest` en verde (SQLite en local; Postgres lo corre el CI del PR); migraciones solo
-aditivas (única excepción: 2026-11-26, ver `DECISIONS.md`); los cambios incompatibles de la API se juntan en la versión, y cada cambio de la API se le avisa al frontend externo
+Reglas de cada versión: `pytest` en verde (SQLite en local; Postgres lo corre el CI del PR); migraciones según
+[`.claude/rules/migraciones.md`](../.claude/rules/migraciones.md); los cambios incompatibles de la API se juntan en la versión, y cada cambio de la API se le avisa al frontend externo
 en Notion apenas llega a `dev` (después del push; ver la skill `commit`). **Solo API:** la interfaz es el frontend externo.
 
 ## 0.11.0 — Cuentas e inscripción pública

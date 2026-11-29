@@ -36,8 +36,8 @@ hay menores) requieren un token:
 ## Errores
 
 Los errores de negocio responden `{"detail": "mensaje en español"}`. Códigos usados: `400` (la
-petición no es válida en el estado actual), `401` (falta el token, es inválido o venció), `404` (no
-existe), `409` (choca con datos existentes) y `422` (no cumple una regla de negocio, o el cuerpo no
+petición no es válida en el estado actual), `401` (falta el token, es inválido o venció), `403` (lectura que sin token no se ve: los inscritos y
+`has_registrants` antes del Pesaje), `404` (no existe), `409` (choca con datos existentes) y `422` (no cumple una regla de negocio, o el cuerpo no
 tiene el formato esperado; en este último caso `detail` es una lista con el formato estándar de
 FastAPI: `[{"loc": [...], "msg": "...", "type": "..."}]`).
 
@@ -58,7 +58,7 @@ TAGS_METADATA = [
     {"name": TAG_TOURNAMENTS, "description": "Torneos y su estado (`draft`, `registration_open`, `weigh_in`, `in_progress`, `finished`)."},
     {
         "name": TAG_CATEGORIES,
-        "description": "Categorías de un torneo, definidas por edad, género, cinturón y peso.",
+        "description": "Categorías de un torneo, definidas por grupo de grado, edad, género y peso.",
     },
     {"name": TAG_CLUBS, "description": "Clubes a los que pertenecen los atletas."},
     {

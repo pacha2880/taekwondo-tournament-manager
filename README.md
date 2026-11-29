@@ -53,7 +53,7 @@ docker compose exec db createdb -U taekwondo taekwondo_test
 ```
 
 ```bash
-DATABASE_URL="postgresql+psycopg://taekwondo:taekwondo@localhost:5432/taekwondo_test" pytest -v
+DATABASE_URL="postgresql+psycopg://taekwondo:taekwondo@localhost:5432/taekwondo_test" .venv/bin/pytest -q
 ```
 
 En el día a día no hace falta: el CI la corre en cada PR a `main` (ver Versionado).
@@ -74,7 +74,7 @@ repo; las migraciones corren solas al arrancar). Variables de entorno en Render:
 | `APP_ENV` | `production` — la app se niega a arrancar si `SECRET_KEY` o `ADMIN_PASSWORD` quedaron con el valor por defecto, o si `CORS_ORIGINS` contiene `*`. `staging` exige las mismas credenciales pero sí permite `CORS_ORIGINS=*` (para el servicio `dev`, que prueba contra frontends externos) |
 | `CORS_ORIGINS` | (opcional) orígenes de los frontends autorizados a llamar a la API desde el navegador, separados por comas; sin definir no se permite ninguno |
 
-Render define `PORT` por su cuenta. Si `SECRET_KEY` mide menos de 32 bytes, la app se niega a
+Render define `PORT` por su cuenta. Con `APP_ENV` `production` o `staging`, si `SECRET_KEY` mide menos de 32 bytes, la app se niega a
 arrancar (nunca imprime el valor); generá una buena con
 `python3 -c "import secrets; print(secrets.token_urlsafe(48))"`. Plan gratis: el servicio se duerme tras ~15 min sin tráfico
 y la primera visita siguiente tarda ~30-50 s.
@@ -99,29 +99,20 @@ el merge.
 
 ### Para publicar una versión nueva
 
-1. Mientras se trabaja en `dev`, cada cambio visible suma una línea en `[Unreleased]` de
-   `CHANGELOG.md`.
-2. Cuando hay suficientes cambios, un último commit en `dev` sube `__version__` en
-   `app/version.py` y mueve `[Unreleased]` a una sección nueva (un test verifica que ambos
-   coincidan).
-3. Tests en verde contra SQLite en local. En el PR, el CI corre `pytest` (SQLite) y
-   `pytest-postgres` (Postgres 16); el merge queda bloqueado si alguno falla.
-4. Pull request `dev` → `main` y **merge normal** (merge commit, sin squash ni rebase, para
-   conservar los commits chicos por sub-paso y poder volver atrás con granularidad) — Render
-   despliega solo al llegar a `main`.
-5. Crear el tag anotado **sobre `main`, ya mergeado** (no sobre `dev`):
-   `git checkout main && git pull && git tag -a v0.2.0 -m "0.2.0" && git push origin v0.2.0`.
-6. Verificar `/health` (debe mostrar la versión nueva).
+El procedimiento está en la skill `release` (`.claude/skills/release/SKILL.md`). Lo que importa saber: cada cambio
+visible suma una línea en `[Unreleased]` de `CHANGELOG.md`; un último commit en `dev` sube `__version__` (un test
+verifica que la última versión del `CHANGELOG.md` sea `__version__`); el pull request `dev` → `main` se mergea con
+**merge commit** (sin squash ni rebase), y Render despliega solo al llegar a `main`. El tag lo crea el usuario sobre
+`main`, ya mergeado.
 
 Para volver a una versión anterior: `git checkout v0.1.0` (o redeploy de ese commit desde
-Render). Es seguro porque, dentro de `0.x`, las migraciones solo agregan columnas opcionales. Excepción: desde la
-versión que trae la migración `e5c7a3f90b18` (borra columnas viejas) no se puede volver a la 0.8.1 o anterior sobre una
-base ya migrada.
+Render). Es seguro porque, dentro de `0.x`, las migraciones solo agregan (reglas y excepción en
+[`.claude/rules/migraciones.md`](.claude/rules/migraciones.md)).
 
 ## Tests
 
 ```bash
-pytest -v
+.venv/bin/pytest -q
 ```
 
 ## Autenticación de la API

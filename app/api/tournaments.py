@@ -103,7 +103,9 @@ def get_tournament(tournament_id: Int4, is_admin: bool = Depends(is_admin_reques
     "/{tournament_id}/podiums",
     response_model=list[CategoryPodiumRead],
     summary="Podios de un torneo",
-    description="Devuelve el podio de cada categoría con competencia (sin Festival), en el orden de `GET /categories`. "
+    description="Devuelve el podio de cada categoría que no es Festival (también las sin inscritos, con todo `null`), en el "
+    "orden de `GET /categories`; cada entrada trae `category_id` y `category_name`. Festival no entra al podio (en el "
+    "evento todos llevan oro) y cada niño suma `points_festival` al ranking. "
     "Es público, sin token. Cada medalla es el atleta (id, nombre y club) o `null` mientras no se define: el podio "
     "se define al terminar la final. `without_fight` es `true` si el oro es un campeón sin pelea. Un torneo en "
     "preparación (`draft`) responde 404; antes de empezar (`registration_open`, `weigh_in`) responde 409.",

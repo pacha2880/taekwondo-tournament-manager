@@ -30,7 +30,7 @@ Cada torneo pasa por 5 momentos, siempre en este orden y sin volver atrás:
 
 ## 4. En curso
 
-- Al iniciar, **quien no se pesó queda descalificado**, y el sistema muestra la lista de los que no se pesaron.
+- Al iniciar, **quien no se pesó queda como «no se presentó»**, y el sistema muestra la lista de los que no se pesaron.
 - Se sortean todas las llaves juntas.
 - En la primera ronda se evita que se enfrenten compañeros del mismo club, salvo que no haya otra opción.
 - Los descalificados aparecen en la llave, marcados. El sorteo intenta que a cada uno le toque contra alguien
@@ -42,7 +42,7 @@ Cada torneo pasa por 5 momentos, siempre en este orden y sin volver atrás:
 - **Sin pelea:** el que quedó solo en su categoría (el único inscrito, o el único que quedó cuando los demás fueron
   descalificados) es campeón sin pelear.
 - **Festival:** el sistema muestra la lista de varones y la de damas. Los combates se organizan en persona y no se
-  registran. Todos llevan medalla de oro.
+  registran. Todos llevan medalla de oro en el evento (no salen en el podio de la API; cada niño suma sus puntos al ranking).
 - **Exhibición:** los que quedaron sin pelea pueden pelear en llaves de exhibición que arma el organizador.
 
 ## 5. Finalizado
@@ -55,6 +55,6 @@ Cada torneo pasa por 5 momentos, siempre en este orden y sin volver atrás:
 - **Medallas:** oro al ganador de la final, plata al que perdió la final y un solo bronce, para el semifinalista que
   perdió con el campeón.
 - **Puntos por club:** oro 7, plata 3, bronce 1, y 1 punto por cada competidor que quedó sin pelea.
-- En Festival todos son oro: cada niño suma 7 puntos a su club.
+- En Festival todos son oro: cada niño suma 7 puntos a su club (no aparece en el podio de la API).
 - Las llaves de exhibición no suman.
 - Una categoría sin ganador no da puntos a nadie.
