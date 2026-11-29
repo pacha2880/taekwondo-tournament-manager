@@ -12,6 +12,10 @@ funcionando sobre una base ya migrada. Única excepción: la migración que borr
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-11-29
+
+Podios, ranking de clubes y llaves de exhibición. Todo aditivo.
+
 ### Added
 - `GET /api/v1/tournaments/{id}/podiums`: podio (oro, plata y un bronce) de cada categoría sin Festival, público desde `in_progress`; `without_fight` marca al campeón sin pelea.
 - `GET /api/v1/tournaments/{id}/ranking`: ranking de clubes (puntos, oros, platas, bronces, sin pelea y niños de Festival), público desde `in_progress` y calculado al pedirlo. Los puntos viven en el torneo (`points_gold`, `points_silver`, `points_bronze`, `points_without_fight`, `points_festival`; 7, 3, 1, 1 y 7 por defecto): salen en `Tournament` y se editan con `PATCH` solo en `draft` (`409` en otro estado).
@@ -361,7 +365,8 @@ https://taekwondo-tournament-manager.onrender.com.
 - `pool_pre_ping=True` en la conexión a la base de datos: Neon suspende el cómputo por
   inactividad y la primera conexión tras un rato inactivo pudo fallar con un error 500.
 
-[Unreleased]: https://github.com/pacha2880/taekwondo-tournament-manager/compare/v0.9.0...HEAD
+[Unreleased]: https://github.com/pacha2880/taekwondo-tournament-manager/compare/v0.10.0...HEAD
+[0.10.0]: https://github.com/pacha2880/taekwondo-tournament-manager/compare/v0.9.0...v0.10.0
 [0.9.0]: https://github.com/pacha2880/taekwondo-tournament-manager/compare/v0.9.0-alpha.1...v0.9.0
 [0.9.0-alpha.1]: https://github.com/pacha2880/taekwondo-tournament-manager/compare/v0.8.2...v0.9.0-alpha.1
 [0.8.2]: https://github.com/pacha2880/taekwondo-tournament-manager/compare/v0.8.1...v0.8.2

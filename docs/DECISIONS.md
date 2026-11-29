@@ -757,6 +757,8 @@ producción está vacía y `dev` se recarga con el seed.
 
 ## 2026-11-29 — Podio, ranking y exhibición de la 0.10.0
 
+Spec en `CHANGELOG.md` (0.10.0) y `docs/API.md`; estuvo en `docs/BACKLOG.md` hasta liberarse. Lo no obvio:
+
 **Bronce sin semifinal real del campeón.** La regla de Abel es «el semifinalista que perdió con el campeón». Si el
 campeón pasó la semifinal por bye o porque su rival quedó descalificado, el bronce es el que perdió peleando la otra
 semifinal (decisión del usuario): así una llave de 3 tiene tres medallas, como se espera en la mesa. Un descalificado o
