@@ -1,7 +1,7 @@
 from fastapi import HTTPException
 
 from app import clock
-from app.models import FINAL_MATCH_STATUSES, Category, Tournament, TournamentStatus
+from app.models import FINAL_MATCH_STATUSES, Bracket, Tournament, TournamentStatus
 
 
 # Un torneo en preparación solo lo ve el admin. La misma regla en Python y como condición SQL para las listas.
@@ -39,19 +39,13 @@ def require_results_known(tournament: Tournament) -> None:
     )
 
 
-def _has_matches_to_play(category: Category) -> bool:
-    return category.bracket is not None and any(
-        match.status not in FINAL_MATCH_STATUSES for match in category.bracket.matches
-    )
+def _has_matches_to_play(bracket: Bracket | None) -> bool:
+    return bracket is not None and any(match.status not in FINAL_MATCH_STATUSES for match in bracket.matches)
 
 
 def require_all_matches_played(tournament: Tournament) -> None:
-    pending = [c.name for c in tournament.categories if _has_matches_to_play(c)]
-    pending += [
-        bracket.name
-        for bracket in tournament.exhibition_brackets
-        if any(match.status not in FINAL_MATCH_STATUSES for match in bracket.matches)
-    ]
+    pending = [c.name for c in tournament.categories if _has_matches_to_play(c.bracket)]
+    pending += [bracket.name for bracket in tournament.exhibition_brackets if _has_matches_to_play(bracket)]
     if pending:
         names = ", ".join(pending)
         raise HTTPException(status_code=409, detail=f"Quedan combates por jugar en: {names}")

@@ -212,10 +212,11 @@ def disqualified_athlete_ids(db: Session, category_id: int) -> set[int]:
     )
 
 
-def fill_athlete_details(db: Session, category_id: int, match_reads: list) -> None:
-    """Completa en los `MatchRead` los nombres de los atletas y si cada lado está descalificado."""
+def fill_athlete_details(db: Session, category_id: int | None, match_reads: list) -> None:
+    """Completa en los `MatchRead` los nombres de los atletas y si cada lado está descalificado. Sin categoría
+    (exhibición) nadie está descalificado: solo entran campeones."""
     names = resolve_athlete_names(db, match_reads)
-    disqualified = disqualified_athlete_ids(db, category_id)
+    disqualified = disqualified_athlete_ids(db, category_id) if category_id is not None else set()
     for match_read in match_reads:
         match_read.athlete_red_name = names.get(match_read.athlete_red_id)
         match_read.athlete_blue_name = names.get(match_read.athlete_blue_id)
@@ -246,7 +247,12 @@ def generate_exhibition_bracket(
         Participant(athlete_id, club_id, False)
         for athlete_id, club_id in db.execute(select(Athlete.id, Athlete.club_id).where(Athlete.id.in_(athlete_ids)))
     ]
-    name = name or f"Exhibición {len(tournament.exhibition_brackets) + 1}"
+    if not name:
+        taken = {bracket.name for bracket in tournament.exhibition_brackets}
+        number = len(taken) + 1
+        while f"Exhibición {number}" in taken:
+            number += 1
+        name = f"Exhibición {number}"
     return _build_bracket(db, participants, rng, tournament_id=tournament.id, name=name)
 
 
