@@ -56,8 +56,9 @@ Cada torneo pasa por 5 momentos, siempre en este orden y sin volver atrás:
 
 - **Medallas:** oro al ganador de la final, plata al que perdió la final y un solo bronce, para el semifinalista que
   perdió peleando con el campeón (si el campeón no peleó su semifinal, el que perdió peleando la otra).
-- **Si alguien no se presenta a pelear:** en la final igual lleva plata (llegó a la final); en una semifinal no lleva
-  bronce, y el bronce pasa al que perdió peleando. Los descalificados del pesaje nunca llevan medalla.
+- **Si alguien no se presenta a pelear:** en la final igual lleva plata (llegó a la final); en una semifinal, el bronce
+  va al que perdió peleando la otra semifinal; si no hubo ninguna semifinal peleada (por ejemplo, con un pase directo),
+  el que se retiró igual lleva bronce. Los descalificados del pesaje nunca llevan medalla.
 - **Puntos por club:** oro 7, plata 3, bronce 1, y 1 punto por cada competidor que estaba solo en su categoría (único
   inscrito). El campeón de una llave suma 7 aunque sus rivales hayan quedado descalificados en el pesaje (y puede ir
   a exhibición).

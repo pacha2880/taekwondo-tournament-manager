@@ -817,6 +817,10 @@ exhibición, y el ranking mira si la categoría tiene llave.
 la plata premiaba a quien no estaba. En una semifinal, en cambio, quien se retira no lleva bronce: la medalla pasa al
 que perdió peleando la otra semifinal. Un descalificado del pesaje nunca lleva medalla ni llega a la final.
 
+**El retiro en semifinal da bronce si no hay otro.** Si nadie perdió peleando una semifinal (por ejemplo, llave de 3
+con pase directo del campeón y retiro en la otra), el que se retiró lleva bronce: pasó el pesaje, a diferencia de un
+descalificado (decisión del usuario).
+
 **«Sin pelea» no incluye ganar por retiro.** El campeón al que un rival no se presentó sí tenía un rival real: no es
 candidato a exhibición. Lo es quien solo ganó por pases directos o walkovers automáticos (descalificados o cascada).
 Por eso `Match.forfeited_athlete_id` es lo que distingue un retiro de un walkover automático en `category_medals`.

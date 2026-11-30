@@ -35,7 +35,9 @@ def _bracket_medals(bracket: Bracket) -> Medals:
     other = next(m for m in semifinals if m.winner_id != gold)
     # Si no llegó rival a la final, la plata es quien perdió peleando con el campeón en su semifinal.
     silver = silver or _fought_loser(own)
-    bronze = next((a for a in (_fought_loser(own), _fought_loser(other)) if a not in (None, silver)), None)
+    # Si nadie perdió peleando una semifinal, el bronce es de quien se retiró en una (pasó el pesaje: no es descalificado).
+    candidates = (_fought_loser(own), _fought_loser(other), own.forfeited_athlete_id, other.forfeited_athlete_id)
+    bronze = next((a for a in candidates if a not in (None, silver)), None)
     return gold, silver, bronze
 
 

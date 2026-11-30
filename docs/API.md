@@ -154,8 +154,8 @@ las llaves de exhibición. Responde el combate ya actualizado.
   (`409` «Este combate no tiene un retiro para deshacer»; un W.O. automático no se deshace) y si el combate siguiente
   sigue `pending` y sin rounds (`409` si el ganador ya avanzó y peleó, o si el siguiente se resolvió solo: por ejemplo,
   un `walkover` en cascada porque el otro lado era `no_contest`; ese caso no se puede deshacer por la API).
-- **Medallas** (ver Podios): quien se retira en la final conserva la plata; quien se retira en una semifinal no lleva
-  bronce. Un campeón que ganó por retiro de su rival no es «sin pelea».
+- **Medallas** (ver Podios): quien se retira en la final conserva la plata; quien se retira en una semifinal lleva
+  bronce solo si nadie perdió peleando una semifinal. Un campeón que ganó por retiro de su rival no es «sin pelea».
 
 ## Podios
 
@@ -176,7 +176,7 @@ evento todos llevan medalla de oro); cada niño suma `points_festival` al rankin
   hubo final peleada o retiro, y `null` si el rival estaba descalificado.
 - **Un solo bronce** (llaves de 4 o más): quien perdió peleando con el campeón en su semifinal, si no es ya la plata; si
   no (pase directo, rival descalificado o retiro en esa semifinal), quien perdió peleando la otra semifinal, si no es la
-  plata; si tampoco hubo, `null`. No hay combate por el bronce. Quien se retira en una semifinal no lleva bronce.
+  plata; si tampoco hubo, `null`. No hay combate por el bronce. Quien se retira en una semifinal lleva el bronce solo si nadie perdió peleando una semifinal (por ejemplo, llave de 3 con bye del campeón).
 - **Nunca llevan medalla** los descalificados ni quien se retiró antes de la final.
 - **Sin llave** (un solo inscrito): si está habilitado, es oro; si está descalificado, todo `null`.
 - `without_fight` es `true` si el oro es (a) el único inscrito habilitado de una categoría sin llave, o (b) el campeón

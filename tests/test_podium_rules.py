@@ -144,6 +144,17 @@ def test_who_withdraws_from_a_semifinal_against_the_champion_gets_no_medal(athle
     assert a[1] not in medals
 
 
+def test_who_withdraws_from_a_semifinal_gets_the_bronze_when_nobody_lost_one_fighting(athletes, medals_of):
+    a = athletes
+    specs = {
+        (1, 0): bye(a[0]),
+        (1, 1): forfeit(a[1], a[2], a[2]),
+        (2, 0): fought(a[0], a[1], a[0]),
+    }
+
+    assert medals_of(4, specs) == ((a[0], a[1], a[2]), False)
+
+
 def test_two_enabled_athletes_in_the_same_half_of_a_bracket_of_eight_get_gold_and_silver(athletes, medals_of):  # caso 6
     a = athletes
     specs = {
@@ -198,7 +209,7 @@ def test_a_champion_who_won_only_by_a_withdrawal_is_not_without_fight(athletes, 
         (2, 0): automatic_walkover(a[0], None, a[0]),
     }
 
-    assert medals_of(4, specs) == ((a[0], None, None), False)
+    assert medals_of(4, specs) == ((a[0], None, a[1]), False)  # quien se retiró en semis lleva bronce
 
 
 def test_a_bracket_where_everyone_is_disqualified_has_no_medals(athletes, medals_of):  # caso 9

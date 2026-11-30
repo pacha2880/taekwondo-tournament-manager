@@ -264,7 +264,8 @@ class CategoryPodiumRead(BaseModel):
     )
     bronze: PodiumAthleteRead | None = Field(
         description="Único bronce: quien perdió peleando con el campeón en su semifinal, si no es la plata; si no, quien "
-        "perdió peleando la otra semifinal. Quien se retira en una semifinal y los descalificados no llevan medalla. Es "
+        "perdió peleando la otra semifinal; si nadie perdió peleando una semifinal, quien se retiró en una. Los descalificados "
+        "no llevan medalla. Es "
         "nulo si no hay semifinal, no se define o no hay nadie que cumpla."
     )
     without_fight: bool = Field(
