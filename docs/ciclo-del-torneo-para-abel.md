@@ -40,7 +40,8 @@ Cada torneo pasa por 5 momentos, siempre en este orden y sin volver atrás:
   avanza sin pelear.
 - Si todos los competidores de una categoría quedan descalificados, esa categoría no tiene ganador.
 - **Sin pelea:** el que quedó solo en su categoría (el único inscrito, o el único que quedó cuando los demás fueron
-  descalificados en el pesaje) es campeón sin pelear. Si su rival pasó el pesaje pero no se presentó a pelear, no
+  descalificados en el pesaje) es campeón sin pelear. En puntos, el que ganó una llave suma 7 como oro; solo el único
+  inscrito de su categoría suma el punto de «sin pelea». Si su rival pasó el pesaje pero no se presentó a pelear, no
   cuenta como «sin pelea»: es un campeón normal.
 - **Festival:** el sistema muestra la lista de varones y la de damas. Los combates se organizan en persona y no se
   registran. Todos llevan medalla de oro en el evento (no salen en el podio de la API; cada niño suma sus puntos al ranking).

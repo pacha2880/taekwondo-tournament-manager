@@ -10,7 +10,7 @@ minor. Las reglas de las migraciones de base de datos están en
 
 ## [Unreleased]
 
-## [0.10.0] - 2026-11-29
+## [0.10.0] - 2026-11-30
 
 Podios, ranking de clubes y llaves de exhibición. Aditivo, salvo que en el OpenAPI el `category_id` de `BracketRead` pasa a `int | null`.
 

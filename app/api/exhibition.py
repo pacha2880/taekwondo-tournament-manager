@@ -28,8 +28,9 @@ def get_exhibition_bracket_or_404(db: Session, bracket_id: int, is_admin: bool) 
     response_model=list[ExhibitionCandidateRead],
     dependencies=ADMIN_ONLY,
     summary="Candidatos a una llave de exhibición",
-    description="Devuelve los campeones sin pelea del torneo (el único inscrito habilitado de una categoría, o el único "
-    "habilitado de su llave por descalificados; quien ganó por el retiro de su rival no lo es), de los que sale cada llave de exhibición. Festival nunca. Cada uno trae su categoría y "
+    description="Devuelve los campeones sin pelea del torneo, de los que sale cada llave de exhibición: el único inscrito "
+    "habilitado de una categoría sin llave, o el campeón de una llave cuyas victorias fueron todas pases directos o "
+    "walkovers automáticos (quien ganó por el retiro de su rival no lo es). Festival nunca. Cada uno trae su categoría y "
     "`exhibition_brackets`: en cuántas llaves de exhibición del torneo está. Un atleta campeón sin pelea en dos "
     "categorías aparece dos veces. Solo con el torneo en curso o finalizado. Requiere token.",
     responses=errors({404: "El torneo no existe.", 409: "El torneo todavía no empezó."}, auth=True),

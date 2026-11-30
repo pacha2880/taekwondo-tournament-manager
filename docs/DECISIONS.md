@@ -820,3 +820,6 @@ que perdió peleando la otra semifinal. Un descalificado del pesaje nunca lleva 
 **«Sin pelea» no incluye ganar por retiro.** El campeón al que un rival no se presentó sí tenía un rival real: no es
 candidato a exhibición. Lo es quien solo ganó por pases directos o walkovers automáticos (descalificados o cascada).
 Por eso `Match.forfeited_athlete_id` es lo que distingue un retiro de un walkover automático en `category_medals`.
+
+**La exhibición sigue sin sumar.** Ahora el campeón de una llave por descalificados ya suma 7 como oro: la exhibición es
+para que pelee, no un segundo resultado, y sumarla premiaría dos veces la misma categoría.
