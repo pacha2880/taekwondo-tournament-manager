@@ -209,7 +209,7 @@ def test_a_champion_who_won_only_by_a_withdrawal_is_not_without_fight(athletes, 
         (2, 0): automatic_walkover(a[0], None, a[0]),
     }
 
-    assert medals_of(4, specs) == ((a[0], None, a[1]), False)  # quien se retiró en semis lleva bronce
+    assert medals_of(4, specs) == ((a[0], a[1], None), False)  # sin rival en la final: el que se retiró en la semi del campeón es plata
 
 
 def test_a_bracket_where_everyone_is_disqualified_has_no_medals(athletes, medals_of):  # caso 9

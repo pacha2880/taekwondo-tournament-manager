@@ -171,8 +171,8 @@ evento todos llevan medalla de oro); cada niño suma `points_festival` al rankin
   rival); «perdió peleando» es ser el lado perdedor de un combate `finished`. Oro, el ganador de la final (`finished` o
   `walkover`). Si la final es `no_contest` o no terminó, no hay medallas.
 - **Plata**: si la final se peleó, quien la perdió; si fue por **retiro**, el finalista que se retiró (llegó a la
-  final, así que conserva la plata); si fue un walkover automático (no llegó rival), quien perdió peleando con el
-  campeón en su semifinal, o `null` si no hubo. En una llave de 2 no hay semifinal: la plata es el otro finalista si
+  final, así que conserva la plata); si fue un walkover automático (no llegó rival), quien perdió con el
+  campeón en su semifinal (peleando o porque se retiró), o `null` si no hubo. En una llave de 2 no hay semifinal: la plata es el otro finalista si
   hubo final peleada o retiro, y `null` si el rival estaba descalificado.
 - **Un solo bronce** (llaves de 4 o más): quien perdió peleando con el campeón en su semifinal, si no es ya la plata; si
   no (pase directo, rival descalificado o retiro en esa semifinal), quien perdió peleando la otra semifinal, si no es la

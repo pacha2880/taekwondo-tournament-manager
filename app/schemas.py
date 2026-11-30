@@ -260,7 +260,7 @@ class CategoryPodiumRead(BaseModel):
     gold: PodiumAthleteRead | None = Field(description="Campeón de la categoría. Es nulo mientras no se define.")
     silver: PodiumAthleteRead | None = Field(
         description="Quien perdió la final; si su rival se retiró, quien se retiró conserva la plata. Si no llegó rival a "
-        "la final, quien perdió peleando con el campeón en su semifinal. Es nulo mientras no se define o si no hubo nadie."
+        "la final, quien perdió con el campeón en su semifinal (peleando o porque se retiró). Es nulo mientras no se define o si no hubo nadie."
     )
     bronze: PodiumAthleteRead | None = Field(
         description="Único bronce: quien perdió peleando con el campeón en su semifinal, si no es la plata; si no, quien "
