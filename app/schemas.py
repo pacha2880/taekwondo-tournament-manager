@@ -172,7 +172,7 @@ class TournamentPoints(BaseModel):
     points_silver: PointsField = Field(description="Puntos del ranking por cada plata. Por defecto 3.")
     points_bronze: PointsField = Field(description="Puntos del ranking por cada bronce. Por defecto 1.")
     points_without_fight: PointsField = Field(
-        description="Puntos del ranking por cada campeón sin pelea (no suma como oro). Por defecto 1."
+        description="Puntos del ranking por cada único inscrito de una categoría sin llave (no suma como oro). Por defecto 1."
     )
     points_festival: PointsField = Field(
         description="Puntos del ranking por cada niño inscrito en una categoría Festival. Por defecto 7."
@@ -193,7 +193,7 @@ class TournamentUpdate(BaseModel):
     )
     points_without_fight: PointsField | None = Field(
         default=None,
-        description="Nuevos puntos por campeón sin pelea, de 0 a 1000. Solo en `draft`. Si no se envía, no cambia.",
+        description="Nuevos puntos por único inscrito sin llave, de 0 a 1000. Solo en `draft`. Si no se envía, no cambia.",
     )
     points_festival: PointsField | None = Field(
         default=None,
@@ -259,17 +259,18 @@ class CategoryPodiumRead(BaseModel):
     )
     gold: PodiumAthleteRead | None = Field(description="Campeón de la categoría. Es nulo mientras no se define.")
     silver: PodiumAthleteRead | None = Field(
-        description="Quien perdió peleando la final. Si la final se ganó sin pelear (`walkover`), quien perdió peleando "
-        "la semifinal del campeón. Es nulo mientras no se define o si no hubo nadie que perdiera peleando."
+        description="Quien perdió la final; si su rival se retiró, quien se retiró conserva la plata. Si no llegó rival a "
+        "la final, quien perdió peleando con el campeón en su semifinal. Es nulo mientras no se define o si no hubo nadie."
     )
     bronze: PodiumAthleteRead | None = Field(
-        description="Único bronce: quien perdió peleando la semifinal del campeón, si no quedó como plata; si no, quien "
-        "perdió peleando la otra semifinal. Quien no peleó (se retiró o no llegó) no lleva medalla. Es nulo si no hay "
-        "semifinal, no se define o no hay nadie que cumpla."
+        description="Único bronce: quien perdió peleando con el campeón en su semifinal, si no es la plata; si no, quien "
+        "perdió peleando la otra semifinal. Quien se retira en una semifinal y los descalificados no llevan medalla. Es "
+        "nulo si no hay semifinal, no se define o no hay nadie que cumpla."
     )
     without_fight: bool = Field(
-        description="`true` si el oro es un campeón sin pelea: no ganó ningún combate peleando (único inscrito "
-        "habilitado, o único habilitado de su llave)."
+        description="`true` si el oro es el único inscrito habilitado de una categoría sin llave, o el campeón de una "
+        "llave cuyas victorias fueron todas pases directos o walkovers automáticos (ni peleó ni ganó por retiro). "
+        "Define quién es candidato a exhibición."
     )
 
 
@@ -277,10 +278,10 @@ class ClubRankingRead(BaseModel):
     club_id: int = Field(description="Id del club.")
     club_name: str = Field(description="Nombre del club.", examples=["Dojang Central"])
     points: int = Field(description="Puntos del club, con la tabla de puntos del torneo (`points_*`).")
-    gold: int = Field(description="Oros del club, sin contar a los campeones sin pelea.")
+    gold: int = Field(description="Oros del club: campeones de una llave, aunque hayan ganado por descalificados.")
     silver: int = Field(description="Platas del club.")
     bronze: int = Field(description="Bronces del club.")
-    without_fight: int = Field(description="Campeones sin pelea del club (no cuentan como oro).")
+    without_fight: int = Field(description="Únicos inscritos del club en una categoría sin llave (no cuentan como oro).")
     festival: int = Field(description="Niños del club inscritos en categorías Festival.")
 
 

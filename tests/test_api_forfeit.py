@@ -30,11 +30,6 @@ def _get(client, match):
     return client.get(f"/api/v1/matches/{match['id']}").json()
 
 
-def _podium(client, category):
-    podiums = client.get(f"/api/v1/tournaments/{category['tournament_id']}/podiums").json()
-    podium = next(p for p in podiums if p["category_id"] == category["id"])
-    return [podium[medal] and podium[medal]["id"] for medal in ("gold", "silver", "bronze")]
-
 
 def _without_both_sides(db_session, match):
     """Deja el combate como un `no_contest` (como si sus dos lados hubieran quedado descalificados)."""
@@ -198,44 +193,3 @@ def test_forfeit_works_in_an_exhibition_bracket(client, db_session, tournament, 
     assert (resp.json()["status"], resp.json()["winner_id"]) == ("walkover", blue)
     assert client.delete(f"/api/v1/matches/{first.id}/forfeit").json()["status"] == "pending"
 
-
-def test_who_forfeits_the_final_gets_no_medal(client, category, started, score_rounds):
-    [semifinals, [final]] = started(4)
-    for semifinal in semifinals:
-        score_rounds(client, semifinal["id"], (10, 5), (10, 5))  # gana el rojo
-    final = _get(client, final)
-
-    _forfeit(client, final, final["athlete_blue_id"])
-
-    # Oro: el rojo de la final; plata: quien perdió con él peleando; bronce: quien perdió la otra semifinal.
-    assert _podium(client, category) == [
-        final["athlete_red_id"],
-        semifinals[0]["athlete_blue_id"],
-        semifinals[1]["athlete_blue_id"],
-    ]
-
-
-def test_who_forfeits_a_semifinal_against_the_champion_gets_no_medal(client, category, started, score_rounds):
-    [semifinals, [final]] = started(4)
-    _forfeit(client, semifinals[0], semifinals[0]["athlete_red_id"])
-    score_rounds(client, semifinals[1]["id"], (10, 5), (10, 5))
-    score_rounds(client, final["id"], (10, 5), (10, 5))  # gana el rojo: el que avanzó de la primera semifinal
-
-    # Oro: el que ganó sin pelear; plata: quien perdió la final; bronce: quien perdió la otra semifinal.
-    assert _podium(client, category) == [
-        semifinals[0]["athlete_blue_id"],
-        semifinals[1]["athlete_red_id"],
-        semifinals[1]["athlete_blue_id"],
-    ]
-
-
-def test_a_champion_whose_only_rival_forfeits_is_without_fight_in_podium_and_ranking(client, category, started):
-    [[final]] = started(2)
-
-    _forfeit(client, final, final["athlete_red_id"])
-
-    podiums = client.get(f"/api/v1/tournaments/{category['tournament_id']}/podiums").json()
-    podium = next(p for p in podiums if p["category_id"] == category["id"])
-    assert (podium["gold"]["id"], podium["silver"], podium["without_fight"]) == (final["athlete_blue_id"], None, True)
-    [club] = client.get(f"/api/v1/tournaments/{category['tournament_id']}/ranking").json()
-    assert (club["points"], club["gold"], club["silver"], club["without_fight"]) == (1, 0, 0, 1)

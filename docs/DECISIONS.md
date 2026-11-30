@@ -42,7 +42,8 @@ actualiza el estado acá.
 | 2026-11-25 | [Las categorías se distinguen por su grupo; `belt_group` sale de la API (0.8.1)](#2026-11-25--las-categorías-se-distinguen-por-su-grupo-belt_group-sale-de-la-api-081) | Reemplazada en parte por 2026-11-26: la columna `belt_group` ya se borró y no hay categorías históricas |
 | 2026-11-26 | [Bases vaciadas y fuera el soporte de datos viejos](#2026-11-26--bases-vaciadas-y-fuera-el-soporte-de-datos-viejos) | Vigente |
 | 2026-11-26 | [Ciclo del torneo de la 0.9.0: un solo camino, fecha límite y peso oficial en la inscripción](#2026-11-26--ciclo-del-torneo-de-la-090-un-solo-camino-fecha-límite-y-peso-oficial-en-la-inscripción) | Vigente |
-| 2026-11-29 | [Podio, ranking, exhibición y retiro de la 0.10.0](#2026-11-29--podio-ranking-exhibición-y-retiro-de-la-0100) | Vigente |
+| 2026-11-29 | [Podio, ranking, exhibición y retiro de la 0.10.0](#2026-11-29--podio-ranking-exhibición-y-retiro-de-la-0100) | Reemplazada en parte por 2026-11-30 (medallas y sin pelea) |
+| 2026-11-30 | [Medallas con retiros y descalificados (0.10.0)](#2026-11-30--medallas-con-retiros-y-descalificados-0100) | Vigente |
 
 ## 2026-09-11 — Render + Neon en vez de Railway/Fly.io/Render-Postgres
 
@@ -800,3 +801,22 @@ vale lo mismo que un oro. En el ranking, los oros son los de `without_fight == f
 **`brackets.category_id` opcional es una excepción a «las migraciones solo agregan».** Es lo que permite una llave
 sin categoría, pero el código ≤ 0.9.0 no sabe leer esas llaves: para volver a ese tag hay que correr el downgrade de
 `d4b7e2a9c561`, que las borra. Ver `.claude/rules/migraciones.md`.
+
+## 2026-11-30 — Medallas con retiros y descalificados (0.10.0)
+
+Decisión del usuario, consultada con el organizador, antes de liberar la 0.10.0. Reemplaza lo de 2026-11-29 sobre
+quién lleva medalla, qué es «sin pelea» y cómo puntúa; el resto de aquella entrada sigue. Spec en `docs/API.md`
+(Podios, Ranking de clubes). Lo no obvio:
+
+**Con llave, los descalificados no cambian los puntos.** El campeón de una llave suma `points_gold` aunque todas sus
+victorias hayan sido por descalificados: llegó a ser campeón de una llave. Solo el único inscrito de una categoría sin
+llave suma `points_without_fight`. Antes «sin pelea» decidía el ranking; ahora solo decide quién es candidato a
+exhibición, y el ranking mira si la categoría tiene llave.
+
+**El retiro en la final conserva la plata.** El finalista que no se presenta a la final llegó a ella peleando; quitarle
+la plata premiaba a quien no estaba. En una semifinal, en cambio, quien se retira no lleva bronce: la medalla pasa al
+que perdió peleando la otra semifinal. Un descalificado del pesaje nunca lleva medalla ni llega a la final.
+
+**«Sin pelea» no incluye ganar por retiro.** El campeón al que un rival no se presentó sí tenía un rival real: no es
+candidato a exhibición. Lo es quien solo ganó por pases directos o walkovers automáticos (descalificados o cascada).
+Por eso `Match.forfeited_athlete_id` es lo que distingue un retiro de un walkover automático en `category_medals`.

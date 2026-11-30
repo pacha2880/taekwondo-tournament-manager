@@ -22,25 +22,28 @@ def _fought_loser(match: Match) -> int | None:
 
 
 def _bracket_medals(bracket: Bracket) -> Medals:
-    """Solo lleva medalla quien peleó: el que se retira o no llega no suma, y la medalla pasa a quien sí peleó."""
+    """El retiro en la final conserva la plata; en una semifinal no da bronce. Quien queda descalificado nunca llega."""
     final = max(bracket.matches, key=lambda m: m.round_number)
     if final.status not in (MatchStatus.FINISHED, MatchStatus.WALKOVER):
         return NO_MEDALS  # sin terminar, o `no_contest`: sin campeón
     gold = final.winner_id
+    silver = final.forfeited_athlete_id or _fought_loser(final)
     if bracket.size < 4:
-        return gold, _fought_loser(final), None
+        return gold, silver, None
     semifinals = [m for m in bracket.matches if m.next_match_id == final.id]
     own = next(m for m in semifinals if m.winner_id == gold)
     other = next(m for m in semifinals if m.winner_id != gold)
-    # Con la final `walkover`, la final real fue la semifinal del campeón.
-    silver = _fought_loser(final) or _fought_loser(own)
+    # Si no llegó rival a la final, la plata es quien perdió peleando con el campeón en su semifinal.
+    silver = silver or _fought_loser(own)
     bronze = next((a for a in (_fought_loser(own), _fought_loser(other)) if a not in (None, silver)), None)
     return gold, silver, bronze
 
 
-def _fought_a_match(bracket: Bracket, athlete_id: int) -> bool:
+def _had_a_real_rival(bracket: Bracket, athlete_id: int) -> bool:
+    """Peleó un combate o ganó uno porque su rival se retiró; los byes y los walkovers automáticos no cuentan."""
     return any(
-        m.status == MatchStatus.FINISHED and athlete_id in (m.athlete_red_id, m.athlete_blue_id)
+        athlete_id in (m.athlete_red_id, m.athlete_blue_id)
+        and (m.status == MatchStatus.FINISHED or m.forfeited_athlete_id is not None)
         for m in bracket.matches
     )
 
@@ -54,7 +57,7 @@ def _category_medals(category: Category) -> tuple[Medals, bool]:
         return ((cleared[0].athlete_id, None, None) if only_one else NO_MEDALS), only_one
     medals = _bracket_medals(bracket)
     gold = medals[0]
-    return medals, gold is not None and not _fought_a_match(bracket, gold)
+    return medals, gold is not None and not _had_a_real_rival(bracket, gold)
 
 
 class CategoryMedals(NamedTuple):
@@ -141,10 +144,11 @@ def club_ranking(db: Session, tournament: Tournament) -> list[ClubRankingRead]:
     """Ranking de clubes con los puntos del torneo, calculado al pedirlo. Solo clubes con algún punto, medalla o niño de Festival."""
     categories = _load_categories(db, tournament)
     festival_athletes = [r.athlete_id for c in categories if c.is_festival for r in c.registrations]
+    # Sin llave, el único inscrito suma «sin pelea»; el campeón de una llave siempre suma oro.
     medals = [
         (kind, athlete_id)
         for r in category_medals(categories)
-        for kind, athlete_id in zip(("without_fight" if r.without_fight else "gold", "silver", "bronze"), r.medals)
+        for kind, athlete_id in zip(("gold" if r.category.bracket else "without_fight", "silver", "bronze"), r.medals)
         if athlete_id is not None
     ]
     club_of = dict(

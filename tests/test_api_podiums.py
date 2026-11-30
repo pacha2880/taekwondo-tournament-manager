@@ -1,4 +1,4 @@
-"""Podios: oro, plata y un solo bronce por categoría con competencia, y campeón sin pelea."""
+"""Podios: oro, plata y un solo bronce por categoría con competencia; retiros, descalificados y campeón sin pelea."""
 
 import pytest
 
@@ -32,115 +32,216 @@ def podium(client, category, tournament):
 
 
 @pytest.fixture()
-def play_round(client, category, score_rounds):
-    """Juega los combates listos de una ronda; en cada uno gana el lado `winner_side` (`red` o `blue`)."""
+def matches(client, category):
+    return lambda: client.get(f"/api/v1/categories/{category['id']}/bracket").json()["matches"]
 
-    def _play(round_number, winner_side="red"):
-        matches = client.get(f"/api/v1/categories/{category['id']}/bracket").json()["matches"]
-        for match in matches:
-            ready = match["athlete_red_id"] and match["athlete_blue_id"] and match["status"] == "pending"
-            if match["round_number"] == round_number and ready:
-                scores = [(10, 0)] * 2 if winner_side == "red" else [(0, 10)] * 2
-                score_rounds(client, match["id"], *scores)
-        return client.get(f"/api/v1/categories/{category['id']}/bracket").json()["matches"]
+
+@pytest.fixture()
+def play(client, matches, score_rounds):
+    """Juega el combate `match` (de `matches()`) con dos rounds para `winner_id`."""
+
+    def _play(match, winner_id):
+        scores = [(10, 0)] * 2 if match["athlete_red_id"] == winner_id else [(0, 10)] * 2
+        assert score_rounds(client, match["id"], *scores)[-1].status_code == 201
 
     return _play
 
 
-def _ids(podium):
-    return [podium[medal] and podium[medal]["id"] for medal in ("gold", "silver", "bronze")]
+@pytest.fixture()
+def play_round(matches, play):
+    """Juega los combates listos de una ronda; en cada uno gana el lado rojo."""
+
+    def _play_round(round_number):
+        for match in matches():
+            ready = match["athlete_red_id"] and match["athlete_blue_id"] and match["status"] == "pending"
+            if match["round_number"] == round_number and ready:
+                play(match, match["athlete_red_id"])
+
+    return _play_round
 
 
-def _loser_of_semifinal_won_by(matches, champion_id):
-    semifinal = next(m for m in matches if m["round_number"] == 1 and m["winner_id"] == champion_id)
-    return next(a for a in (semifinal["athlete_red_id"], semifinal["athlete_blue_id"]) if a != champion_id)
+@pytest.fixture()
+def forfeit(client):
+    def _forfeit(match, athlete_id):
+        assert client.post(f"/api/v1/matches/{match['id']}/forfeit", json={"athlete_id": athlete_id}).status_code == 200
+
+    return _forfeit
 
 
-def test_the_only_cleared_registrant_is_champion_without_a_fight(start_with, podium):
+@pytest.fixture()
+def results(client, podium, tournament):
+    """(ids de oro, plata y bronce, `without_fight`, (puntos, oros, platas, bronces, sin pelea) del ranking, candidatos
+    a exhibición): todo lo que cambia con la regla de medallas. Hay un solo club."""
+
+    def _results():
+        found = podium()
+        ranking = client.get(f"/api/v1/tournaments/{tournament['id']}/ranking").json()
+        candidates = client.get(f"/api/v1/tournaments/{tournament['id']}/exhibition-candidates").json()
+        points = [(c["points"], c["gold"], c["silver"], c["bronze"], c["without_fight"]) for c in ranking]
+        return (
+            [found[medal] and found[medal]["id"] for medal in ("gold", "silver", "bronze")],
+            found["without_fight"],
+            points,
+            [c["id"] for c in candidates],
+        )
+
+    return _results
+
+
+def test_the_podium_athletes_have_name_and_club(start_with, podium):
     [athlete_id] = start_with(1)
 
-    result = podium()
-
-    assert _ids(result) == [athlete_id, None, None]
-    assert result["without_fight"] is True
-    assert result["gold"].keys() == {"id", "name", "club_id", "club_name"}
+    assert podium()["gold"].keys() == {"id", "name", "club_id", "club_name"}
+    assert podium()["gold"]["id"] == athlete_id
 
 
-def test_the_only_registrant_disqualified_has_no_podium(start_with, podium):
-    start_with(1, disqualified=[0])
-
-    result = podium()
-
-    assert _ids(result) == [None, None, None]
-    assert result["without_fight"] is False
-
-
-def test_a_played_bracket_of_two_has_gold_and_silver_and_no_bronze(start_with, play_round, podium):
+def test_a_played_bracket_of_two_has_gold_and_silver_and_no_bronze(start_with, play_round, matches, results):
     start_with(2)
-    [final] = play_round(1)
+    play_round(1)
+    [final] = matches()
 
-    result = podium()
-
-    loser = final["athlete_blue_id"]
-    assert _ids(result) == [final["winner_id"], loser, None]
-    assert result["without_fight"] is False
+    # Un campeón que peleó suma como oro y no es candidato a exhibición.
+    assert results() == ([final["winner_id"], final["athlete_blue_id"], None], False, [(10, 1, 1, 0, 0)], [])
 
 
-def test_the_podium_is_empty_until_the_final_is_played(start_with, play_round, podium):
+def test_the_podium_is_empty_until_the_final_is_played(start_with, play_round, results):
     start_with(4)
     play_round(1)
 
-    assert _ids(podium()) == [None, None, None]
+    assert results() == ([None, None, None], False, [], [])
 
 
 @pytest.mark.parametrize("final_winner", ["red", "blue"])
 def test_the_bronze_of_a_bracket_of_four_is_who_lost_to_the_champion_in_the_semifinal(
-    start_with, play_round, podium, final_winner
+    start_with, play_round, matches, play, results, final_winner
 ):
     start_with(4)
     play_round(1)
-    matches = play_round(2, final_winner)
-    final = next(m for m in matches if m["round_number"] == 2)
+    final = next(m for m in matches() if m["round_number"] == 2)
+    champion = final[f"athlete_{final_winner}_id"]
+    play(final, champion)
 
-    gold, silver, bronze = _ids(podium())
+    ids, without_fight, ranking, candidates = results()
 
-    assert gold == final["winner_id"]
-    assert silver == next(a for a in (final["athlete_red_id"], final["athlete_blue_id"]) if a != gold)
-    assert bronze == _loser_of_semifinal_won_by(matches, gold)
-    assert len({gold, silver, bronze}) == 3
-
-
-@pytest.mark.parametrize("final_winner", ["red", "blue"])
-def test_in_a_bracket_of_three_the_bronze_is_who_lost_the_only_semifinal_fought(
-    start_with, play_round, podium, final_winner
-):
-    start_with(3)
-    matches = play_round(1)
-    [fought] = [m for m in matches if m["round_number"] == 1 and m["status"] == "finished"]
-    matches = play_round(2, final_winner)
-
-    gold, silver, bronze = _ids(podium())
-
-    assert bronze == next(a for a in (fought["athlete_red_id"], fought["athlete_blue_id"]) if a != fought["winner_id"])
-    assert None not in (gold, silver, bronze) and len({gold, silver, bronze}) == 3
+    semifinal = next(m for m in matches() if m["round_number"] == 1 and m["winner_id"] == champion)
+    runner_up = next(a for a in (final["athlete_red_id"], final["athlete_blue_id"]) if a != champion)
+    loser = next(a for a in (semifinal["athlete_red_id"], semifinal["athlete_blue_id"]) if a != champion)
+    assert ids == [champion, runner_up, loser]
+    assert (without_fight, ranking, candidates) == (False, [(11, 1, 1, 1, 0)], [])
 
 
-def test_the_last_enabled_athlete_of_a_bracket_is_champion_without_a_fight(start_with, podium):
+def test_a_withdrawal_in_the_final_keeps_the_silver_and_the_bronze_is_who_lost_to_the_champion(
+    start_with, play_round, matches, forfeit, results
+):  # caso 1
+    start_with(4)
+    play_round(1)
+    final = next(m for m in matches() if m["round_number"] == 2)
+
+    forfeit(final, final["athlete_blue_id"])
+
+    semifinals = [m for m in matches() if m["round_number"] == 1]
+    ids, without_fight, ranking, candidates = results()
+    assert ids == [final["athlete_red_id"], final["athlete_blue_id"], semifinals[0]["athlete_blue_id"]]
+    assert (without_fight, ranking, candidates) == (False, [(11, 1, 1, 1, 0)], [])
+
+
+def test_a_withdrawal_in_the_only_fight_gives_gold_and_silver_and_the_champion_is_not_a_candidate(
+    start_with, matches, forfeit, results
+):  # caso 2
+    start_with(2)
+    [final] = matches()
+
+    forfeit(final, final["athlete_blue_id"])
+
+    assert results() == (
+        [final["athlete_red_id"], final["athlete_blue_id"], None],
+        False,
+        [(10, 1, 1, 0, 0)],
+        [],
+    )
+
+
+def test_a_disqualified_rival_gives_gold_that_scores_as_gold_and_is_an_exhibition_candidate(start_with, results):
+    athlete_ids = start_with(2, disqualified=[1])  # caso 3
+
+    assert results() == ([athlete_ids[0], None, None], True, [(7, 1, 0, 0, 0)], [athlete_ids[0]])
+
+
+def test_the_disqualified_champion_by_walkovers_of_a_bracket_of_four_is_gold_and_candidate(start_with, results):
     athlete_ids = start_with(4, disqualified=[1, 2, 3])
 
-    result = podium()
-
-    assert _ids(result) == [athlete_ids[0], None, None]
-    assert result["without_fight"] is True
+    assert results() == ([athlete_ids[0], None, None], True, [(7, 1, 0, 0, 0)], [athlete_ids[0]])
 
 
-def test_a_bracket_where_everyone_is_disqualified_has_no_podium(start_with, podium):
-    start_with(4, disqualified=[0, 1, 2, 3])
+def test_a_disqualified_semifinal_rival_gives_the_silver_to_the_finalist_and_the_bronze_to_the_other_semifinal(
+    start_with, play_round, matches, play, results
+):  # caso 4
+    start_with(4, disqualified=[3])
+    [walkover] = [m for m in matches() if m["status"] == "walkover"]
+    champion = walkover["winner_id"]
+    play_round(1)
+    final = next(m for m in matches() if m["round_number"] == 2)
+    play(final, champion)
 
-    result = podium()
+    other_semifinal = next(m for m in matches() if m["round_number"] == 1 and m["status"] == "finished")
+    ids, without_fight, ranking, _ = results()
+    assert ids == [champion, other_semifinal["winner_id"], next(
+        a for a in (other_semifinal["athlete_red_id"], other_semifinal["athlete_blue_id"]) if a != other_semifinal["winner_id"]
+    )]
+    assert (without_fight, ranking) == (False, [(11, 1, 1, 1, 0)])
 
-    assert _ids(result) == [None, None, None]
-    assert result["without_fight"] is False
+
+def test_a_withdrawal_in_the_semifinal_against_the_champion_gives_no_medal_and_the_bronze_to_the_other_semifinal(
+    start_with, play_round, matches, play, forfeit, results
+):  # caso 5
+    start_with(4)
+    first, second = (m for m in matches() if m["round_number"] == 1)
+    forfeit(first, first["athlete_red_id"])
+    champion = first["athlete_blue_id"]
+    play(second, second["athlete_red_id"])
+    final = next(m for m in matches() if m["round_number"] == 2)
+    play(final, champion)
+
+    ids, without_fight, ranking, candidates = results()
+
+    assert ids == [champion, second["athlete_red_id"], second["athlete_blue_id"]]
+    assert first["athlete_red_id"] not in ids
+    assert (without_fight, ranking, candidates) == (False, [(11, 1, 1, 1, 0)], [])
+
+
+def test_a_bracket_of_three_gives_the_bronze_to_who_lost_the_other_semifinal(
+    start_with, matches, play, results
+):  # caso 8
+    start_with(3)
+    [bye] = [m for m in matches() if m["status"] == "bye"]
+    [semifinal] = [m for m in matches() if m["round_number"] == 1 and m["status"] == "pending"]
+    champion = bye["winner_id"]
+    play(semifinal, semifinal["athlete_red_id"])
+    final = next(m for m in matches() if m["round_number"] == 2)
+    play(final, champion)
+
+    ids, without_fight, ranking, candidates = results()
+
+    assert ids == [champion, semifinal["athlete_red_id"], semifinal["athlete_blue_id"]]
+    assert (without_fight, ranking, candidates) == (False, [(11, 1, 1, 1, 0)], [])
+
+
+def test_the_only_enabled_registrant_is_champion_without_a_bracket_and_scores_one_point(start_with, results):
+    [athlete_id] = start_with(1)  # caso 7
+
+    assert results() == ([athlete_id, None, None], True, [(1, 0, 0, 0, 1)], [athlete_id])
+
+
+def test_the_only_registrant_disqualified_has_no_podium_and_scores_nothing(start_with, results):
+    start_with(1, disqualified=[0])  # caso 7
+
+    assert results() == ([None, None, None], False, [], [])
+
+
+def test_a_bracket_where_everyone_is_disqualified_has_no_podium_and_scores_nothing(start_with, results):
+    start_with(4, disqualified=[0, 1, 2, 3])  # caso 9
+
+    assert results() == ([None, None, None], False, [], [])
 
 
 def test_festival_categories_have_no_podium(client, tournament, start_with, podium):

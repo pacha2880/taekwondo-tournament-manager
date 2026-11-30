@@ -154,7 +154,8 @@ las llaves de exhibición. Responde el combate ya actualizado.
   (`409` «Este combate no tiene un retiro para deshacer»; un W.O. automático no se deshace) y si el combate siguiente
   sigue `pending` y sin rounds (`409` si el ganador ya avanzó y peleó, o si el siguiente se resolvió solo: por ejemplo,
   un `walkover` en cascada porque el otro lado era `no_contest`; ese caso no se puede deshacer por la API).
-- **Medallas**: quien se retira no lleva medalla (ver Podios): la medalla pasa a quien sí peleó.
+- **Medallas** (ver Podios): quien se retira en la final conserva la plata; quien se retira en una semifinal no lleva
+  bronce. Un campeón que ganó por retiro de su rival no es «sin pelea».
 
 ## Podios
 
@@ -164,18 +165,24 @@ orden de `GET /categories`. Cada entrada trae `category_id`, `category_name`, `g
 `club_id`, `club_name` del atleta, o `null` mientras no se define) y `without_fight`. Festival no entra al podio (en el
 evento todos llevan medalla de oro); cada niño suma `points_festival` al ranking.
 
-- **Con llave**: el podio se define al terminar la final; antes, todo `null`. **Solo lleva medalla quien peleó**: quien
-  se retiró o no llegó (descalificado, `no_show`, retiro) no suma, y la medalla pasa a quien sí peleó. «Perdió peleando»
-  es ser el lado perdedor de un combate `finished`. Oro, el ganador de la final (`finished` o `walkover`). Si la final es
-  `no_contest`, no hay campeón.
-- **Plata**: quien perdió peleando la final. Si la final fue `walkover`, quien perdió peleando la semifinal del campeón
-  (esa fue la final real); si tampoco hubo, `null`.
-- **Un solo bronce** (llaves de 4 o más): quien perdió peleando la semifinal del campeón, si no quedó como plata; si no,
-  quien perdió peleando la otra semifinal; si tampoco hubo, `null`. No hay combate por el bronce.
-- **Sin llave** (un solo inscrito): si está habilitado (`cleared`), es oro; si no, todo `null`.
-- `without_fight` es `true` si el oro no ganó ningún combate peleando: único inscrito habilitado, o único habilitado de
-  una llave cuyos demás inscritos quedaron descalificados. Un descalificado o `no_show` nunca lleva medalla. Un campeón cuyos
-  rivales se retiraron todos sigue siendo «sin pelea», porque no peleó ningún combate.
+- **Con llave**: el podio se define al terminar la final; antes, todo `null`. Vocabulario: «descalificado» es
+  `disqualified` o `no_show` del pesaje; «retiro» es un combate `walkover` con `forfeited_athlete_id` (pasó el pesaje
+  pero no se presentó); «walkover automático» es el que no tiene `forfeited_athlete_id` (rival descalificado o sin
+  rival); «perdió peleando» es ser el lado perdedor de un combate `finished`. Oro, el ganador de la final (`finished` o
+  `walkover`). Si la final es `no_contest` o no terminó, no hay medallas.
+- **Plata**: si la final se peleó, quien la perdió; si fue por **retiro**, el finalista que se retiró (llegó a la
+  final, así que conserva la plata); si fue un walkover automático (no llegó rival), quien perdió peleando con el
+  campeón en su semifinal, o `null` si no hubo. En una llave de 2 no hay semifinal: la plata es el otro finalista si
+  hubo final peleada o retiro, y `null` si el rival estaba descalificado.
+- **Un solo bronce** (llaves de 4 o más): quien perdió peleando con el campeón en su semifinal, si no es ya la plata; si
+  no (pase directo, rival descalificado o retiro en esa semifinal), quien perdió peleando la otra semifinal, si no es la
+  plata; si tampoco hubo, `null`. No hay combate por el bronce. Quien se retira en una semifinal no lleva bronce.
+- **Nunca llevan medalla** los descalificados ni quien se retiró antes de la final.
+- **Sin llave** (un solo inscrito): si está habilitado, es oro; si está descalificado, todo `null`.
+- `without_fight` es `true` si el oro es (a) el único inscrito habilitado de una categoría sin llave, o (b) el campeón
+  de una llave que no peleó ningún combate `finished` y no ganó ninguno por retiro: todas sus victorias fueron pases
+  directos o walkovers automáticos. Si su rival se retiró en la pelea, **no** es «sin pelea». Es lo que define quién es
+  candidato a exhibición.
 
 ## Ranking de clubes
 
@@ -185,9 +192,11 @@ finalizar queda el definitivo. Devuelve una entrada por club con algún punto, m
 `points` y las cantidades `gold`, `silver`, `bronze`, `without_fight` y `festival`. Orden: `points`, después `gold`,
 `silver`, `bronze` y nombre del club.
 
-- Cada oro (con pelea), plata y bronce de los podios suma los puntos de su medalla al club del atleta. Un campeón sin
-  pelea suma `points_without_fight` y **no** cuenta como oro. Cada niño inscrito en una categoría Festival suma
-  `points_festival` a su club. Las medallas que todavía no se definen no suman; sin campeón, nadie suma.
+- Cada oro, plata y bronce de los podios suma los puntos de su medalla al club del atleta. El campeón de una llave suma
+  `points_gold` y cuenta como oro aunque su podio tenga `without_fight` verdadero (por descalificados): los puntos son
+  los normales. Solo el único inscrito de una categoría sin llave suma `points_without_fight` y cuenta en
+  `without_fight`, no como oro. Cada niño inscrito en una categoría Festival suma `points_festival` a su club. Las
+  medallas que todavía no se definen no suman; sin campeón, nadie suma.
 - **Puntos del torneo**: `points_gold` (7), `points_silver` (3), `points_bronze` (1), `points_without_fight` (1) y
   `points_festival` (7) vienen en todo `Tournament`. Se cambian con `PATCH /tournaments/{id}` (enteros de 0 a 1000, nunca
   `null`) y solo con el torneo en `draft`: en otro estado responde `409`. No se piden al crear el torneo.
@@ -203,6 +212,8 @@ con `GET /matches/{id}`, como siempre.
 - `GET /tournaments/{id}/exhibition-candidates` (token): los campeones sin pelea, con `id`, `name`, `club_id`,
   `club_name`, `category_id`, `category_name` y `exhibition_brackets` (en cuántas llaves de exhibición del torneo está).
   Festival nunca. Un atleta campeón sin pelea en dos categorías aparece dos veces. `409` antes de que empiece el torneo.
+  Es candidato quien tiene `without_fight` verdadero en el podio: el único inscrito sin llave, o el campeón de una
+  llave por descalificados (aunque ya sumó como oro). Quien ganó por el retiro de su rival no lo es.
 - `POST /tournaments/{id}/exhibition-brackets` (token): `athlete_ids` (2 o más, sin repetir; `422` si no) y `name`
   opcional (1 a 60 caracteres; por defecto «Exhibición N»). Responde `201` con la llave, sorteada separando clubes y con
   pases directos. `422` con los nombres de quienes no son candidatos. Solo con el torneo `in_progress` (`409`). Un atleta

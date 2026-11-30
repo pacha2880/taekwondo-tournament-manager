@@ -79,7 +79,7 @@ def create_round_score(match_id: Int4, payload: RoundScoreCreate, db: Session = 
     dependencies=ADMIN_ONLY,
     summary="Registrar que un atleta no se presenta a su combate",
     description="Para cuando un atleta no se presenta (o se retira) antes de pelear. Solo con el torneo en curso, y con el combate pendiente, con sus dos atletas definidos y sin rounds cargados (409). Se envía el `athlete_id` del que no se presenta; si no es uno de los dos lados del combate, responde 422. "
-    "El combate pasa a `walkover`, gana el otro atleta y avanza a la siguiente ronda; `forfeited_athlete_id` dice quién no se presentó. Funciona también en las llaves de exhibición. En los podios, quien no se presenta no lleva medalla. Para corregir un error, `DELETE` en la misma ruta. Requiere token.",
+    "El combate pasa a `walkover`, gana el otro atleta y avanza a la siguiente ronda; `forfeited_athlete_id` dice quién no se presentó. Funciona también en las llaves de exhibición. En los podios, quien se retira en la final conserva la plata y quien se retira en una semifinal no lleva bronce. Para corregir un error, `DELETE` en la misma ruta. Requiere token.",
     responses=errors({404: "El combate no existe.", 409: "El torneo no está en curso, el combate no está pendiente, todavía no tiene a sus dos atletas definidos o ya tiene rounds cargados."}, auth=True),
 )
 def forfeit_match(match_id: Int4, payload: ForfeitCreate, db: Session = Depends(get_db)):

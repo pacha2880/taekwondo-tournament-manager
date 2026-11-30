@@ -107,7 +107,7 @@ def get_tournament(tournament_id: Int4, is_admin: bool = Depends(is_admin_reques
     "orden de `GET /categories`; cada entrada trae `category_id` y `category_name`. Festival no entra al podio (en el "
     "evento todos llevan oro) y cada niño suma `points_festival` al ranking. "
     "Es público, sin token. Cada medalla es el atleta (id, nombre y club) o `null` mientras no se define: el podio "
-    "se define al terminar la final. `without_fight` es `true` si el oro es un campeón sin pelea. Un torneo en "
+    "se define al terminar la final. `without_fight` es `true` si el oro es un campeón sin pelea (ver `docs/API.md`). Un torneo en "
     "preparación (`draft`) responde 404; antes de empezar (`registration_open`, `weigh_in`) responde 409.",
     responses=errors({404: "El torneo no existe (o está en preparación).", 409: "El torneo todavía no empezó."}),
 )
@@ -122,9 +122,9 @@ def list_tournament_podiums(tournament_id: Int4, db: Session = Depends(get_db)):
     response_model=list[ClubRankingRead],
     summary="Ranking de clubes de un torneo",
     description="Devuelve el ranking de clubes, calculado al pedirlo con los puntos del torneo (`points_gold`, "
-    "`points_silver`, `points_bronze`, `points_without_fight`, `points_festival`). Es público, sin token. Cada oro "
-    "(con pelea), plata y bronce suma los puntos de su medalla al club del atleta; un campeón sin pelea suma "
-    "`points_without_fight` y no cuenta como oro; cada niño inscrito en una categoría Festival suma "
+    "`points_silver`, `points_bronze`, `points_without_fight`, `points_festival`). Es público, sin token. Cada oro, "
+    "plata y bronce suma los puntos de su medalla al club del atleta; solo el único inscrito de una categoría sin "
+    "llave suma `points_without_fight` y no cuenta como oro; cada niño inscrito en una categoría Festival suma "
     "`points_festival`. Sin campeón nadie suma, y las medallas que todavía no se definen no suman: el ranking crece "
     "con el torneo y al finalizar queda el definitivo. Solo trae los clubes con algún punto, medalla o niño de Festival, ordenados por "
     "`points`, después oros, platas, bronces y nombre del club. Un torneo en preparación (`draft`) responde 404; "
