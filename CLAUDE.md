@@ -8,6 +8,7 @@ están en `.claude/rules/` y se cargan solas al tocar esos archivos.
 ## Verificación de cada cambio
 
 `.venv/bin/pytest -q` contra SQLite, siempre y con toda la suite. Nada más en el día a día. Al terminar un sub-paso, seguir el skill `documentar-cambio`.
+Cada bloque del backlog se implementa con la skill `implementar-bloque`.
 
 - Postgres lo corre el CI en el PR `dev` → `main` (job `pytest-postgres`, requerido para mergear). En local
   solo como respaldo de `/release`.
@@ -66,9 +67,8 @@ están en `.claude/rules/` y se cargan solas al tocar esos archivos.
 
 ## Git
 
-- **Commitear, pushear o taggear solo ante una orden directa y actual** ("commiteá", "hacé el commit").
-  Frases sobre cómo organizar el trabajo ("un commit por cada uno", "procedamos") no son una orden:
-  implementar, verificar, dejar todo sin stagear y preguntar. Cómo commitear: skill `commit`.
+- Commitear y pushear a `dev` no necesita orden del usuario: se hace al cerrar cada sub-paso verificado, con la
+  skill `commit`.
 - Trabajar en `dev`; a `main` se llega solo con el PR que abre y mergea el usuario (el merge es el deploy).
 - Tags `vX.Y.Z`: los crea el usuario; nunca mover ni borrar uno publicado. Procedimiento: `/release`.
 
