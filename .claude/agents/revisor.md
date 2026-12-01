@@ -40,6 +40,9 @@ Antes de opinar, leé las reglas del proyecto; **no las repitas de memoria**, ap
    docstrings que salen en `/docs`), quién depende de lo viejo o no contempla lo nuevo.
 6. **Documentos que contradicen el cambio**: `CLAUDE.md`, `.claude/`, `README.md`, `docs/BACKLOG.md` (ítems `[x]` que
    todavía dicen que falta) y el estado en el índice de `docs/DECISIONS.md`.
+7. **Tabla de casos**: si el bloque que se implementó tiene tabla en `docs/BACKLOG.md`, cada fila tiene su test
+   (`test_caso_N_...`) y el test afirma exactamente el resultado de la fila. Una fila sin test, o un test que
+   afirma otra cosa, es **Bloquea**.
 
 No reportes estilo ni gustos, ni cosas que los tests ya atrapan (por ejemplo `tests/test_api_docs.py`).
 

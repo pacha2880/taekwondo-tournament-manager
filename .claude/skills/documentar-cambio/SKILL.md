@@ -19,4 +19,4 @@ description: Checklist al terminar un sub-paso de código (feature, fix, cambio 
    - Regla de una carpeta: en `.claude/rules/`.
    - `CLAUDE.md`: **solo** si es algo que Claude no puede sacar del repo, sirve en casi todas las
      sesiones y ya hubo que corregirlo. CLAUDE.md no es un registro de cambios.
-3. **Parar**: dejar todo sin stagear, resumir por archivo y preguntar si commitear.
+3. **Cerrar**: resumir por archivo y commitear con la skill `commit`.
