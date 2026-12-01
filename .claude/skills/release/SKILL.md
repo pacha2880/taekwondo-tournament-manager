@@ -66,8 +66,7 @@ DATABASE_URL="postgresql+psycopg://taekwondo:taekwondo@localhost:5432/taekwondo_
 
 ## 5. Commit
 
-Mostrar el diff y **pedir permiso** antes de `git commit -m "chore: versión X.Y.Z"`. Push a
-`origin dev` solo si el usuario lo pide.
+Mostrar el diff, `git commit -m "chore: versión X.Y.Z"` y push a `origin dev`.
 
 ## 6. Mensaje final
 

@@ -6,7 +6,7 @@ description: Decide qué es lo siguiente que hay que implementar — lee el back
 # Siguiente paso
 
 El resultado es **el spec de la próxima versión completa**, acordado con el usuario y guardado en `docs/BACKLOG.md`.
-La unidad es la versión, no el ítem suelto. Esta skill no programa, no commitea y no arranca la implementación:
+La unidad es la versión, no el ítem suelto. Esta skill no programa y no arranca la implementación:
 termina en el spec y espera la confirmación del usuario.
 
 ## 1. Leer (solo esto, en paralelo)
@@ -49,8 +49,14 @@ En alto nivel, sin detalles de implementación:
 - qué es incompatible y qué hay que acordar con Kike antes;
 - 2 o 3 bloques grandes en orden, cada uno implementable de una vez.
 
+Cada regla de negocio nueva o cambiada lleva una **tabla de casos** numerada, `# | Situación | Resultado esperado`,
+que incluya los bordes que apliquen: 0 o 1 inscrito, descalificados, retiro, bye, todos descalificados. Es lo que
+después se convierte en tests antes de implementar (skill `implementar-bloque`), así que cada fila tiene que poder
+afirmarse tal cual. El usuario aprueba cada tabla dentro de la tanda de preguntas. Los cambios sin regla de negocio
+(un CRUD simple) no llevan tabla.
+
 ## 6. Guardar y parar
 
-Con las respuestas del usuario, escribir el spec en el ítem de la versión en `docs/BACKLOG.md` (y el porqué de cada
-decisión no obvia en `docs/DECISIONS.md`). Dejar los cambios sin commitear, mostrar el resumen y terminar. La
+Con las respuestas del usuario, escribir el spec en el ítem de la versión en `docs/BACKLOG.md`, con cada tabla de
+casos bajo su bloque (y el porqué de cada decisión no obvia en `docs/DECISIONS.md`). Commitear el spec aparte (`docs:`, skill `commit`), mostrar el resumen y terminar. La
 implementación es otro flujo y la arranca el usuario.

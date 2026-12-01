@@ -21,6 +21,10 @@ están hechas las cosas parecidas y seguí ese estilo.
 - Tests: `.venv/bin/pytest -q`, SQLite y toda la suite, al terminar. Nunca con `DATABASE_URL` de Postgres ni contra la
   base `taekwondo`.
 - Tests primero donde más rinde:
+  - **Bloque con tabla de casos** en `docs/BACKLOG.md`: primero un test por fila, con el número en el nombre
+    (`test_caso_2_final_por_retiro`); correrlos y ver que fallan; recién después implementar hasta que pasen. Si una
+    fila es imposible o choca con otra, pará y reportalo: nunca cambies la tabla ni inventes una regla que no esté
+    en ella.
   - **Bug:** primero un test que lo reproduzca; correrlo y ver que falla por el motivo correcto; recién ahí arreglar.
   - **Regla de negocio nueva** (inscripción, pesaje, llaves, estados del torneo): el test va antes que el código.
   - **El resto:** el test en el mismo cambio, sin orden obligatorio.
