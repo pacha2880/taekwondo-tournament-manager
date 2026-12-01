@@ -12,7 +12,7 @@ están en `.claude/rules/` y se cargan solas al tocar esos archivos.
 - Postgres lo corre el CI en el PR `dev` → `main` (job `pytest-postgres`, requerido para mergear). En local
   solo como respaldo de `/release`.
 - **Si se corre Postgres en local, siempre contra la base `taekwondo_test`, nunca `taekwondo`**: la suite
-  hace `drop_all` y ya borró una vez los datos de desarrollo (un hook lo bloquea; ver `README.md`).
+  hace `drop_all` y ya borró una vez los datos de desarrollo (lo bloquea `.claude/hooks/bloquear-pytest-base-dev.sh`).
 - Las migraciones las valida el servicio `dev` de Render, que las corre contra Neon en cada push a `dev`.
 
 ## Contexto que no está en el repo
@@ -28,7 +28,9 @@ están en `.claude/rules/` y se cargan solas al tocar esos archivos.
 ## Reusar, no duplicar
 
 - Nombres de atletas de una llave o combate, y si cada lado está descalificado: `fill_athlete_details` (`app/services/brackets.py`).
+- Una llave de exhibición tiene `category_id` nulo: usar `bracket.tournament_id`/`bracket.tournament` y `bracket.rounds_to_win`, nunca `bracket.category.tournament`.
 - Regla de encaje de un atleta en una categoría (género, peso, edad, grado): `category_mismatch` (`app/services/eligibility.py`).
+- Medallas de cada categoría que no es Festival (`category`, `medals` con los ids de oro, plata y bronce, y `without_fight`): `category_medals` (`app/services/results.py`); `list_podiums` y `club_ranking` parten de ahí.
 - Reglas de estado del torneo: `app/api/lifecycle.py`. El estado cambia solo con las acciones `POST .../open-registration`,
   `.../close-registration`, `.../start` y `.../finish`, nunca con `PATCH`. `weigh_in` no se guarda: lo calcula
   `current_status` (`app/models.py`) al vencer la fecha límite; leer `tournament.status` ya lo aplica, escribir va a
@@ -57,6 +59,8 @@ están en `.claude/rules/` y se cargan solas al tocar esos archivos.
   club es un atributo fijo del atleta, no algo que se elija por torneo/inscripción.
 - `RoundScore` no tiene penalizaciones todavía; si se agregan, es aditivo (columnas nuevas),
   no un rediseño.
+- Podio y ranking solo recorren llaves de categoría (la exhibición no suma) y Festival no entra al podio. Los puntos
+  del ranking salen del torneo (`points_*`): no hardcodear 7/3/1/1/7.
 - Una regla de negocio se extrae en cuanto aparece la segunda copia. Nunca renombrar algo ya publicado
   en la API.
 

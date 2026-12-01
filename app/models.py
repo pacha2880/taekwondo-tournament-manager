@@ -57,7 +57,8 @@ class Grade(str, enum.Enum):
 class MatchStatus(str, enum.Enum):
     """Estado del combate: `pending` (pendiente: por jugar o esperando a sus atletas), `bye` (pase directo:
     el atleta avanza sin pelear), `finished` (terminado: ya tiene ganador), `walkover` (ganado sin pelear: un lado
-    quedó descalificado, o su rival vino de un combate sin ganador; gana el otro y avanza) y `no_contest` (sin
+    quedó descalificado, su rival vino de un combate sin ganador, o el rival no se presentó y el admin registró su
+    retiro, en cuyo caso `Match.forfeited_athlete_id` dice quién; gana el otro y avanza) y `no_contest` (sin
     combate: los dos lados quedaron descalificados o sin atleta; no hay ganador y nadie avanza)."""
 
     PENDING = "pending"
@@ -134,6 +135,12 @@ class Tournament(Base):
         "status", Enum(TournamentStatus), nullable=False, default=TournamentStatus.DRAFT
     )
     registration_deadline: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    # Puntos del ranking de clubes (ver docs/DECISIONS.md, 2026-11-29); se cambian solo en `draft`.
+    points_gold: Mapped[int] = mapped_column(Integer, nullable=False, default=7, server_default="7")
+    points_silver: Mapped[int] = mapped_column(Integer, nullable=False, default=3, server_default="3")
+    points_bronze: Mapped[int] = mapped_column(Integer, nullable=False, default=1, server_default="1")
+    points_without_fight: Mapped[int] = mapped_column(Integer, nullable=False, default=1, server_default="1")
+    points_festival: Mapped[int] = mapped_column(Integer, nullable=False, default=7, server_default="7")
 
     categories: Mapped[list["Category"]] = relationship(
         back_populates="tournament", cascade="all, delete-orphan"
@@ -144,6 +151,12 @@ class Tournament(Base):
     age_divisions: Mapped[list["AgeDivision"]] = relationship(
         back_populates="tournament", cascade="all, delete-orphan", order_by="AgeDivision.position"
     )
+    # Todas las llaves del torneo, las de categoría y las de exhibición (sin delete-orphan: una llave también cuelga de su categoría).
+    brackets: Mapped[list["Bracket"]] = relationship(back_populates="tournament", cascade="all")
+
+    @property
+    def exhibition_brackets(self) -> list["Bracket"]:
+        return [bracket for bracket in self.brackets if bracket.category_id is None]
 
     @property
     def status(self) -> TournamentStatus:
@@ -267,20 +280,33 @@ class Registration(Base):
     category: Mapped["Category"] = relationship(back_populates="registrations")
 
 
+# Las llaves de exhibición no tienen categoría ni reglas propias: se gana con 2 rounds.
+EXHIBITION_ROUNDS_TO_WIN = 2
+
+
 class Bracket(Base):
+    """Llave de una categoría o, sin categoría, de exhibición (`name` la identifica)."""
+
     __tablename__ = "brackets"
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    category_id: Mapped[int] = mapped_column(
-        ForeignKey("categories.id"), unique=True, nullable=False
-    )
+    category_id: Mapped[int | None] = mapped_column(ForeignKey("categories.id"), unique=True, nullable=True)
+    # Nullable en la base solo porque las migraciones de 0.x únicamente agregan columnas opcionales; el código siempre
+    # la llena y la migración completa las llaves existentes.
+    tournament_id: Mapped[int] = mapped_column(ForeignKey("tournaments.id"), nullable=True)
+    name: Mapped[str | None] = mapped_column(String(60), nullable=True)
     size: Mapped[int] = mapped_column(Integer, nullable=False)
     generated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
 
-    category: Mapped["Category"] = relationship(back_populates="bracket")
+    category: Mapped["Category | None"] = relationship(back_populates="bracket")
+    tournament: Mapped["Tournament"] = relationship(back_populates="brackets")
     matches: Mapped[list["Match"]] = relationship(
         back_populates="bracket", cascade="all, delete-orphan"
     )
+
+    @property
+    def rounds_to_win(self) -> int:
+        return self.category.rounds_to_win if self.category else EXHIBITION_ROUNDS_TO_WIN
 
 
 class Match(Base):
@@ -295,6 +321,7 @@ class Match(Base):
     athlete_blue_id: Mapped[int | None] = mapped_column(ForeignKey("athletes.id"), nullable=True)
     winner_id: Mapped[int | None] = mapped_column(ForeignKey("athletes.id"), nullable=True)
     next_match_id: Mapped[int | None] = mapped_column(ForeignKey("matches.id"), nullable=True)
+    forfeited_athlete_id: Mapped[int | None] = mapped_column(ForeignKey("athletes.id"), nullable=True)
     status: Mapped[MatchStatus] = mapped_column(
         Enum(MatchStatus), nullable=False, default=MatchStatus.PENDING
     )

@@ -1,7 +1,7 @@
 from fastapi import HTTPException
 
 from app import clock
-from app.models import FINAL_MATCH_STATUSES, Category, Tournament, TournamentStatus
+from app.models import FINAL_MATCH_STATUSES, Bracket, Tournament, TournamentStatus
 
 
 # Un torneo en preparación solo lo ve el admin. La misma regla en Python y como condición SQL para las listas.
@@ -31,14 +31,37 @@ def require_tournament_status(
         raise HTTPException(status_code=409, detail=detail)
 
 
-def _has_matches_to_play(category: Category) -> bool:
-    return category.bracket is not None and any(
-        match.status not in FINAL_MATCH_STATUSES for match in category.bracket.matches
+def require_results_known(tournament: Tournament) -> None:
+    require_tournament_status(
+        tournament,
+        (TournamentStatus.IN_PROGRESS, TournamentStatus.FINISHED),
+        "Los resultados se conocen desde que empieza el torneo",
     )
 
 
+def _has_matches_to_play(bracket: Bracket | None) -> bool:
+    return bracket is not None and any(match.status not in FINAL_MATCH_STATUSES for match in bracket.matches)
+
+
 def require_all_matches_played(tournament: Tournament) -> None:
-    pending = [c for c in tournament.categories if _has_matches_to_play(c)]
+    pending = [c.name for c in tournament.categories if _has_matches_to_play(c.bracket)]
+    pending += [bracket.name for bracket in tournament.exhibition_brackets if _has_matches_to_play(bracket)]
     if pending:
-        names = ", ".join(c.name for c in pending)
+        names = ", ".join(pending)
         raise HTTPException(status_code=409, detail=f"Quedan combates por jugar en: {names}")
+
+
+def require_in_progress_for_exhibition(tournament: Tournament) -> None:
+    require_tournament_status(
+        tournament,
+        TournamentStatus.IN_PROGRESS,
+        "Las llaves de exhibición solo se arman y se borran con el torneo en curso",
+    )
+
+
+def require_draft_for_ranking_points(tournament: Tournament) -> None:
+    require_tournament_status(
+        tournament,
+        TournamentStatus.DRAFT,
+        "Los puntos del ranking solo se cambian con el torneo en preparación",
+    )

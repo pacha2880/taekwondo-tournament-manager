@@ -2,7 +2,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.models import Match, MatchStatus, RoundScore
-from app.services.brackets import advance_winner, resolve_pending_walkovers
+from app.services.brackets import advance_winner, place_in_next_match, resolve_pending_walkovers
 
 
 class MatchNotReady(Exception):
@@ -35,7 +35,7 @@ def _rounds_won(db: Session, match_id: int, athlete_id: int) -> int:
 
 def record_round(db: Session, match: Match, round_number: int, red_points: int, blue_points: int) -> RoundScore:
     """Registra un round (no puede empatar). El combate pasa a FINISHED, y el ganador avanza,
-    recién al llegar a `category.rounds_to_win` rounds ganados.
+    recién al llegar a `bracket.rounds_to_win` rounds ganados.
 
     `round_number` tiene que ser el siguiente: así un reenvío (la respuesta se perdió por mala señal) se rechaza
     en vez de guardarse como el round siguiente."""
@@ -62,7 +62,7 @@ def record_round(db: Session, match: Match, round_number: int, red_points: int, 
     db.add(round_score)
     db.flush()
 
-    rounds_to_win = match.bracket.category.rounds_to_win
+    rounds_to_win = match.bracket.rounds_to_win
     red_wins = _rounds_won(db, match.id, match.athlete_red_id)
     blue_wins = _rounds_won(db, match.id, match.athlete_blue_id)
     if red_wins >= rounds_to_win or blue_wins >= rounds_to_win:
@@ -74,3 +74,47 @@ def record_round(db: Session, match: Match, round_number: int, red_points: int, 
     db.commit()
     db.refresh(round_score)
     return round_score
+
+
+class ForfeitNotAllowed(Exception):
+    pass
+
+
+class AthleteNotInMatch(Exception):
+    pass
+
+
+def record_forfeit(db: Session, match: Match, athlete_id: int) -> None:
+    """El atleta no se presenta: el combate pasa a WALKOVER, gana el otro y avanza. Solo un combate pendiente, con
+    sus dos atletas y sin rounds cargados."""
+    if match.status != MatchStatus.PENDING:
+        raise ForfeitNotAllowed("Solo se puede registrar el retiro en un combate pendiente")
+    if match.athlete_red_id is None or match.athlete_blue_id is None:
+        raise ForfeitNotAllowed("El combate todavía no tiene ambos atletas definidos")
+    if match.round_scores:
+        raise ForfeitNotAllowed("El combate ya tiene rounds cargados: no se puede registrar un retiro")
+    if athlete_id not in (match.athlete_red_id, match.athlete_blue_id):
+        raise AthleteNotInMatch("El atleta no es uno de los dos lados del combate")
+
+    match.status = MatchStatus.WALKOVER
+    match.forfeited_athlete_id = athlete_id
+    match.winner_id = match.athlete_blue_id if athlete_id == match.athlete_red_id else match.athlete_red_id
+    advance_winner(db, match)
+    resolve_pending_walkovers(db, match.bracket_id)
+    db.commit()
+
+
+def revert_forfeit(db: Session, match: Match) -> None:
+    """Deshace un retiro: el combate vuelve a PENDING y el ganador sale del combate siguiente, que tiene que seguir
+    pendiente y sin rounds."""
+    if match.status != MatchStatus.WALKOVER or match.forfeited_athlete_id is None:
+        raise ForfeitNotAllowed("Este combate no tiene un retiro para deshacer")
+    next_match = db.get(Match, match.next_match_id) if match.next_match_id else None
+    if next_match and (next_match.status != MatchStatus.PENDING or next_match.round_scores):
+        raise ForfeitNotAllowed("El ganador ya avanzó y su siguiente combate ya se resolvió o tiene rounds: no se puede deshacer el retiro")
+
+    place_in_next_match(db, match, None)
+    match.status = MatchStatus.PENDING
+    match.winner_id = None
+    match.forfeited_athlete_id = None
+    db.commit()

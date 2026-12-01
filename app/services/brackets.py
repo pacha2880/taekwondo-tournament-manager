@@ -12,7 +12,7 @@ from typing import NamedTuple
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.models import FINAL_MATCH_STATUSES, Athlete, Bracket, Category, Match, MatchStatus, Registration, WeighInStatus
+from app.models import FINAL_MATCH_STATUSES, Athlete, Bracket, Category, Match, MatchStatus, Registration, Tournament, WeighInStatus
 
 DISQUALIFIED_STATUSES = (WeighInStatus.DISQUALIFIED, WeighInStatus.NO_SHOW)
 
@@ -158,21 +158,26 @@ def resolve_athlete_names(db: Session, matches: list[Match]) -> dict[int, str]:
     return {a.id: a.name for a in db.scalars(select(Athlete).where(Athlete.id.in_(athlete_ids)))}
 
 
+def place_in_next_match(db: Session, match: Match, athlete_id: int | None) -> None:
+    """Pone a `athlete_id` (o vacía el lado, con `None`) en el slot que le corresponde a `match` en la siguiente ronda:
+    el slot par es el lado rojo y el impar el azul."""
+    if match.next_match_id is None:
+        return
+    next_match = db.get(Match, match.next_match_id)
+    if match.slot % 2 == 0:
+        next_match.athlete_red_id = athlete_id
+    else:
+        next_match.athlete_blue_id = athlete_id
+
+
 def advance_winner(db: Session, match: Match) -> None:
     """Propaga el ganador de `match` al slot que le corresponde en la siguiente ronda.
 
     Reusada por el servicio de resultados cuando un combate real termina, y por
     `generate_bracket` y `resolve_pending_walkovers` para los combates que no se pelean.
     """
-    if match.next_match_id is None or match.winner_id is None:
-        return
-    next_match = db.get(Match, match.next_match_id)
-    if next_match is None:
-        return
-    if match.slot % 2 == 0:
-        next_match.athlete_red_id = match.winner_id
-    else:
-        next_match.athlete_blue_id = match.winner_id
+    if match.winner_id is not None:
+        place_in_next_match(db, match, match.winner_id)
 
 
 def resolve_pending_walkovers(db: Session, bracket_id: int) -> None:
@@ -212,10 +217,11 @@ def disqualified_athlete_ids(db: Session, category_id: int) -> set[int]:
     )
 
 
-def fill_athlete_details(db: Session, category_id: int, match_reads: list) -> None:
-    """Completa en los `MatchRead` los nombres de los atletas y si cada lado está descalificado."""
+def fill_athlete_details(db: Session, category_id: int | None, match_reads: list) -> None:
+    """Completa en los `MatchRead` los nombres de los atletas y si cada lado está descalificado. Sin categoría
+    (exhibición) nadie está descalificado: solo entran campeones."""
     names = resolve_athlete_names(db, match_reads)
-    disqualified = disqualified_athlete_ids(db, category_id)
+    disqualified = disqualified_athlete_ids(db, category_id) if category_id is not None else set()
     for match_read in match_reads:
         match_read.athlete_red_name = names.get(match_read.athlete_red_id)
         match_read.athlete_blue_name = names.get(match_read.athlete_blue_id)
@@ -225,7 +231,7 @@ def fill_athlete_details(db: Session, category_id: int, match_reads: list) -> No
 
 
 def generate_bracket(db: Session, category: Category, rng: random.Random | None = None) -> Bracket:
-    """Sortea la llave y resuelve la primera ronda y su cascada. Hace flush, no commit: lo hace quien llama."""
+    """Sortea la llave de la categoría con sus inscritos. Hace flush, no commit: lo hace quien llama."""
     participants = [
         Participant(athlete_id, club_id, status in DISQUALIFIED_STATUSES)
         for athlete_id, club_id, status in db.execute(
@@ -234,12 +240,36 @@ def generate_bracket(db: Session, category: Category, rng: random.Random | None 
             .where(Registration.category_id == category.id)
         )
     ]
+    return _build_bracket(db, participants, rng, tournament_id=category.tournament_id, category_id=category.id)
+
+
+def generate_exhibition_bracket(
+    db: Session, tournament: Tournament, athlete_ids: list[int], name: str | None, rng: random.Random | None = None
+) -> Bracket:
+    """Sortea una llave de exhibición (sin categoría) con esos atletas, separando clubes como las demás. Sin `name`,
+    se llama «Exhibición N». Hace flush, no commit: lo hace quien llama."""
+    participants = [
+        Participant(athlete_id, club_id, False)
+        for athlete_id, club_id in db.execute(select(Athlete.id, Athlete.club_id).where(Athlete.id.in_(athlete_ids)))
+    ]
+    if not name:
+        taken = {bracket.name for bracket in tournament.exhibition_brackets}
+        number = len(taken) + 1
+        while f"Exhibición {number}" in taken:
+            number += 1
+        name = f"Exhibición {number}"
+    return _build_bracket(db, participants, rng, tournament_id=tournament.id, name=name)
+
+
+def _build_bracket(db: Session, participants: list[Participant], rng: random.Random | None, **owner) -> Bracket:
+    """Sortea la llave y resuelve la primera ronda y su cascada. `owner` son las columnas de la llave que la ubican
+    (torneo, y categoría o nombre)."""
     first_round_slots = draw_first_round_slots(participants, rng=rng)
     disqualified = {p.athlete_id for p in participants if p.disqualified}
     size = len(first_round_slots)
     num_rounds = size.bit_length() - 1
 
-    bracket = Bracket(category_id=category.id, size=size)
+    bracket = Bracket(size=size, **owner)
     db.add(bracket)
     db.flush()
 

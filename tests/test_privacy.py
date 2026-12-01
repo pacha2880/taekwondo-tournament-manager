@@ -4,6 +4,7 @@ import re
 
 import pytest
 
+from app.models import Bracket
 from tests.test_api_auth import OPTIONAL_TOKEN_ENDPOINTS, PUBLIC_ENDPOINTS
 
 SENSITIVE_FIELDS = {"birth_date", "weight_kg", "first_weight_kg", "second_weight_kg", "ci", "height_cm"}
@@ -20,15 +21,19 @@ def _keys(value):
 
 
 def test_public_endpoints_never_return_sensitive_athlete_fields(
-    client, anon_client, club, category, register_n_athletes, generate_bracket
+    client, anon_client, club, category, register_n_athletes, generate_bracket, db_session
 ):
     register_n_athletes(client, club, category, 2)
     bracket = generate_bracket(client, category).json()
+    exhibition = Bracket(tournament_id=category["tournament_id"], name="Exhibición 1", size=2)
+    db_session.add(exhibition)
+    db_session.commit()
     path_values = {
         "club_id": club["id"],
         "tournament_id": category["tournament_id"],
         "category_id": category["id"],
         "match_id": bracket["matches"][0]["id"],
+        "bracket_id": exhibition.id,
     }
 
     for method, path in sorted(PUBLIC_ENDPOINTS | OPTIONAL_TOKEN_ENDPOINTS):

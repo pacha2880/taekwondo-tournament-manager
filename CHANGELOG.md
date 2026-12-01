@@ -5,12 +5,29 @@ según [Semantic Versioning](https://semver.org/lang/es/). La versión vive en
 [`app/version.py`](app/version.py) y se muestra en `/health`.
 
 Mientras la versión sea `0.y.z` (desarrollo inicial) la API puede cambiar entre versiones
-minor. Dentro de `0.x`, las migraciones de base de datos solo agregan (columnas nuevas
-opcionales; nunca borrar ni renombrar), para que volver al tag de una versión anterior siga
-funcionando sobre una base ya migrada. Única excepción: la migración que borra las columnas viejas (ver
-`[0.8.2]`), tras la cual no se puede volver a la 0.8.1 o anterior.
+minor. Las reglas de las migraciones de base de datos están en
+[`.claude/rules/migraciones.md`](.claude/rules/migraciones.md).
 
 ## [Unreleased]
+
+## [0.10.0] - 2026-11-30
+
+Podios, ranking de clubes y llaves de exhibición. Aditivo, salvo que en el OpenAPI el `category_id` de `BracketRead` pasa a `int | null`.
+
+### Added
+- `GET /api/v1/tournaments/{id}/podiums`: podio (oro, plata y un bronce) de cada categoría que no es Festival, público desde `in_progress`; `without_fight` marca al campeón sin pelea (el único inscrito habilitado, o el campeón de una llave cuyas victorias fueron todas pases directos o walkovers automáticos; ganar por el retiro del rival no lo es). La plata es quien perdió la final; si el rival se retiró en la final, el que se retiró conserva la plata; si no llegó rival, quien perdió con el campeón en su semifinal (peleando o por retiro). El bronce es uno: quien perdió peleando con el campeón en su semifinal o, si no, quien perdió la otra; si nadie perdió peleando una semifinal, quien se retiró en una; los descalificados no llevan medalla.
+- `GET /api/v1/tournaments/{id}/ranking`: ranking de clubes (puntos, oros, platas, bronces, sin pelea y niños de Festival), público desde `in_progress` y calculado al pedirlo. El campeón de una llave suma `points_gold` aunque sea «sin pelea» por descalificados; solo el único inscrito de una categoría sin llave suma `points_without_fight`. Los puntos viven en el torneo (`points_gold`, `points_silver`, `points_bronze`, `points_without_fight`, `points_festival`; 7, 3, 1, 1 y 7 por defecto): salen en `Tournament` y se editan con `PATCH` solo en `draft` (`409` en otro estado).
+- Llaves de exhibición entre campeones sin pelea: `GET /api/v1/tournaments/{id}/exhibition-candidates`, `POST` y `GET /api/v1/tournaments/{id}/exhibition-brackets`, y `GET`/`DELETE /api/v1/exhibition-brackets/{id}`. Se juegan con `/matches/{id}/rounds` (2 rounds) y no cambian podios ni ranking. `finish` las exige terminadas.
+- `POST /api/v1/matches/{id}/forfeit` (`{"athlete_id": ...}`): el atleta no se presenta a su combate. El combate pasa a `walkover`, gana el otro y avanza; `DELETE` en la misma ruta lo deshace. `MatchRead` suma `forfeited_athlete_id` (el ausente; nulo en un `walkover` automático). El retiro en la final conserva la plata, el retiro en una semifinal da bronce solo si nadie perdió peleando una semifinal, y un campeón que ganó por el retiro de su rival no es «sin pelea».
+- `BracketRead` suma `tournament_id` y `name`; `category_id` pasa a ser nulo en las llaves de exhibición (en el OpenAPI cambia el tipo a `int | null`; las llaves de categoría siempre lo traen).
+
+### Changed
+- El `409` de `/podiums` antes de empezar el torneo dice ahora «Los resultados se conocen desde que empieza el torneo».
+
+### Migración
+- `c3e8a1d47f92` agrega las cinco columnas de puntos a `tournaments` (`NOT NULL` con valor por defecto).
+- `d4b7e2a9c561` agrega `tournament_id` (completado desde la categoría) y `name` a `brackets` y deja `category_id` opcional. Su downgrade borra las llaves de exhibición.
+- `e8f2b6c3a047` agrega `forfeited_athlete_id` (opcional, con FK a `athletes`) a `matches`.
 
 ## [0.9.0] - 2026-11-27
 
@@ -350,7 +367,8 @@ https://taekwondo-tournament-manager.onrender.com.
 - `pool_pre_ping=True` en la conexión a la base de datos: Neon suspende el cómputo por
   inactividad y la primera conexión tras un rato inactivo pudo fallar con un error 500.
 
-[Unreleased]: https://github.com/pacha2880/taekwondo-tournament-manager/compare/v0.9.0...HEAD
+[Unreleased]: https://github.com/pacha2880/taekwondo-tournament-manager/compare/v0.10.0...HEAD
+[0.10.0]: https://github.com/pacha2880/taekwondo-tournament-manager/compare/v0.9.0...v0.10.0
 [0.9.0]: https://github.com/pacha2880/taekwondo-tournament-manager/compare/v0.9.0-alpha.1...v0.9.0
 [0.9.0-alpha.1]: https://github.com/pacha2880/taekwondo-tournament-manager/compare/v0.8.2...v0.9.0-alpha.1
 [0.8.2]: https://github.com/pacha2880/taekwondo-tournament-manager/compare/v0.8.1...v0.8.2

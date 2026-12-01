@@ -30,7 +30,7 @@ Cada torneo pasa por 5 momentos, siempre en este orden y sin volver atrás:
 
 ## 4. En curso
 
-- Al iniciar, **quien no se pesó queda descalificado**, y el sistema muestra la lista de los que no se pesaron.
+- Al iniciar, **quien no se pesó queda como «no se presentó»** (para la llave cuenta como descalificado), y el sistema muestra la lista de los que no se pesaron.
 - Se sortean todas las llaves juntas.
 - En la primera ronda se evita que se enfrenten compañeros del mismo club, salvo que no haya otra opción.
 - Los descalificados aparecen en la llave, marcados. El sorteo intenta que a cada uno le toque contra alguien
@@ -40,9 +40,11 @@ Cada torneo pasa por 5 momentos, siempre en este orden y sin volver atrás:
   avanza sin pelear.
 - Si todos los competidores de una categoría quedan descalificados, esa categoría no tiene ganador.
 - **Sin pelea:** el que quedó solo en su categoría (el único inscrito, o el único que quedó cuando los demás fueron
-  descalificados) es campeón sin pelear.
+  descalificados en el pesaje) es campeón sin pelear. En puntos, el que ganó una llave suma 7 como oro; solo el único
+  inscrito de su categoría suma el punto de «sin pelea». Si su rival pasó el pesaje pero no se presentó a pelear, no
+  cuenta como «sin pelea»: es un campeón normal.
 - **Festival:** el sistema muestra la lista de varones y la de damas. Los combates se organizan en persona y no se
-  registran. Todos llevan medalla de oro.
+  registran. Todos llevan medalla de oro en el evento (no salen en el podio de la API; cada niño suma sus puntos al ranking).
 - **Exhibición:** los que quedaron sin pelea pueden pelear en llaves de exhibición que arma el organizador.
 
 ## 5. Finalizado
@@ -53,8 +55,13 @@ Cada torneo pasa por 5 momentos, siempre en este orden y sin volver atrás:
 ## Medallas y puntos por club
 
 - **Medallas:** oro al ganador de la final, plata al que perdió la final y un solo bronce, para el semifinalista que
-  perdió con el campeón.
-- **Puntos por club:** oro 7, plata 3, bronce 1, y 1 punto por cada competidor que quedó sin pelea.
-- En Festival todos son oro: cada niño suma 7 puntos a su club.
+  perdió peleando con el campeón (si el campeón no peleó su semifinal, el que perdió peleando la otra).
+- **Si alguien no se presenta a pelear:** en la final igual lleva plata (llegó a la final); en una semifinal, el bronce
+  va al que perdió peleando la otra semifinal; si no hubo ninguna semifinal peleada (por ejemplo, con un pase directo),
+  el que se retiró igual lleva bronce. Los descalificados del pesaje nunca llevan medalla.
+- **Puntos por club:** oro 7, plata 3, bronce 1, y 1 punto por cada competidor que estaba solo en su categoría (único
+  inscrito). El campeón de una llave suma 7 aunque sus rivales hayan quedado descalificados en el pesaje (y puede ir
+  a exhibición).
+- En Festival todos son oro: cada niño suma 7 puntos a su club (no aparece en el podio de la API).
 - Las llaves de exhibición no suman.
 - Una categoría sin ganador no da puntos a nadie.

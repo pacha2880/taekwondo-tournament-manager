@@ -12,6 +12,8 @@ PUBLIC_ENDPOINTS = {
     ("GET", "/api/v1/clubs"),
     ("GET", "/api/v1/clubs/{club_id}"),
     ("GET", "/api/v1/matches/{match_id}"),
+    ("GET", "/api/v1/tournaments/{tournament_id}/podiums"),
+    ("GET", "/api/v1/tournaments/{tournament_id}/ranking"),
 }
 # Públicos, pero con token de admin devuelven más (torneos en `draft`, inscritos antes del Pesaje).
 OPTIONAL_TOKEN_ENDPOINTS = {
@@ -22,6 +24,8 @@ OPTIONAL_TOKEN_ENDPOINTS = {
     ("GET", "/api/v1/categories/{category_id}"),
     ("GET", "/api/v1/categories/{category_id}/bracket"),
     ("GET", "/api/v1/categories/{category_id}/registrants"),
+    ("GET", "/api/v1/tournaments/{tournament_id}/exhibition-brackets"),
+    ("GET", "/api/v1/exhibition-brackets/{bracket_id}"),
 }
 
 
@@ -59,7 +63,7 @@ def test_every_api_endpoint_requires_login_unless_explicitly_public_or_optional(
 
 @pytest.mark.parametrize("method,path", sorted(OPTIONAL_TOKEN_ENDPOINTS))
 def test_invalid_token_on_an_optional_token_endpoint_is_401(anon_client, method, path):
-    path = path.format(tournament_id=1, category_id=1)
+    path = path.format(tournament_id=1, category_id=1, bracket_id=1)
 
     resp = anon_client.get(path, headers=_bearer("esto-no-es-un-jwt"))
 
@@ -129,6 +133,8 @@ def test_issued_token_can_be_used_on_a_protected_endpoint(anon_client):
         ("post", "/api/v1/registrations/1/disqualify"),
         ("delete", "/api/v1/registrations/1/weigh-in"),
         ("post", "/api/v1/matches/1/rounds"),
+        ("post", "/api/v1/matches/1/forfeit"),
+        ("delete", "/api/v1/matches/1/forfeit"),
         ("get", "/api/v1/athletes"),
         ("get", "/api/v1/athletes/1"),
         ("get", "/api/v1/registrations"),

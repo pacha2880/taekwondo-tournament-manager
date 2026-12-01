@@ -10,28 +10,9 @@ Lo aceptado y ordenado en versiones. Las versiones ya liberadas están en [`CHAN
   la fila pasa a «Aceptado» y anota la versión. El texto no se copia de un lado al otro.
 - **[`DECISIONS.md`](DECISIONS.md):** el porqué de cada decisión técnica.
 
-Reglas de cada versión: `pytest` en verde (SQLite en local; Postgres lo corre el CI del PR); migraciones solo
-aditivas (única excepción: 2026-11-26, ver `DECISIONS.md`); los cambios incompatibles de la API se juntan en la versión, y cada cambio de la API se le avisa al frontend externo
+Reglas de cada versión: `pytest` en verde (SQLite en local; Postgres lo corre el CI del PR); migraciones según
+[`.claude/rules/migraciones.md`](../.claude/rules/migraciones.md); los cambios incompatibles de la API se juntan en la versión, y cada cambio de la API se le avisa al frontend externo
 en Notion apenas llega a `dev` (después del push; ver la skill `commit`). **Solo API:** la interfaz es el frontend externo.
-
-## 0.10.0 — Llaves de exhibición, campeones y ranking
-
-- [ ] **Sin pelea**: el único inscrito de su categoría, o el único habilitado cuando todos los demás quedaron
-      descalificados, es campeón sin pelea. Si todos quedaron descalificados, no hay campeón.
-- [ ] **Lista de los que quedaron sin pelea**, aparte (los de arriba). Es la lista de candidatos a exhibición.
-      [Notion](https://app.notion.com/p/415fae3be03b81728aefc395fb241292)
-- [ ] **Llaves de exhibición, armadas a mano**, con el torneo en curso: el frontend manda la lista de atletas
-      elegidos, la API valida que puedan entrar y genera una llave más del grupo «Exhibición» (puede haber varias).
-  - Solo entran los que quedaron sin pelea (ver la lista de arriba).
-  - Un atleta puede estar en más de una; la API marca a los que ya tienen pelea en ellas.
-  - Finalizar el torneo exige que estas llaves también estén terminadas.
-- [ ] Podio: oro el ganador de la final, plata el que perdió la final y **un solo bronce**, el semifinalista que
-      perdió con el campeón. No hay combate por el bronce.
-      [Notion](https://app.notion.com/p/415fae3be03b81b088fae8cc4f877e8a)
-- [ ] **Ranking de clubes**, configurable por torneo: oro 7, plata 3, bronce 1 y sin pelea 1 (el único inscrito o el
-      único habilitado). Cada niño de Festival suma como un oro (7). Las llaves de exhibición no suman. Sin campeón
-      (todos descalificados), nadie suma. Reemplaza al ranking que hoy calcula el frontend.
-      [Notion](https://app.notion.com/p/415fae3be03b817fb311feac5e158ed2)
 
 ## 0.11.0 — Cuentas e inscripción pública
 

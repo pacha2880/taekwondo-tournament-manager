@@ -16,11 +16,11 @@ actualiza el estado acá.
 | 2026-09-11 | [Sin tabla oficial de pesos hardcodeada](#2026-09-11--sin-tabla-oficial-de-pesos-hardcodeada) | Reemplazada en parte por 2026-11-16: los pesos salen de la estructura del torneo |
 | 2026-09-11 | [`Club` como entidad propia, obligatoria en `Athlete`](#2026-09-11--club-como-entidad-propia-obligatoria-en-athlete) | Vigente |
 | 2026-09-12 | [Desarrollo dentro de WSL desde el día 0](#2026-09-12--desarrollo-dentro-de-wsl-desde-el-día-0) | Vigente |
-| 2026-09-29 | [Revertir "MatchRead solo ids": agregar nombres de atletas a la API](#2026-09-29--revertir-matchread-solo-ids-agregar-nombres-de-atletas-a-la-api) | Vigente |
+| 2026-09-29 | [Revertir "MatchRead solo ids": agregar nombres de atletas a la API](#2026-09-29--revertir-matchread-solo-ids-agregar-nombres-de-atletas-a-la-api) | Vigente; hoy lo hace `fill_athlete_details` (antes `resolve_athlete_names`, que ahora solo resuelve los nombres) |
 | 2026-10-01 | [Fase 7: `psycopg` (v3) en vez de `psycopg2`, migraciones en el entrypoint](#2026-10-01--fase-7-psycopg-v3-en-vez-de-psycopg2-migraciones-en-el-entrypoint) | Vigente |
 | 2026-10-03 | [Fase 8: preparar la app para Render + Neon](#2026-10-03--fase-8-preparar-la-app-para-render--neon) | Vigente; `APP_ENV` se amplía en 2026-10-17 y `SECRET_KEY` en 2026-10-25 |
 | 2026-10-04 | [Versionado semántico, empezando en 0.1.0](#2026-10-04--versionado-semántico-empezando-en-010) | Vigente, salvo el orden del backlog y «subir el minor en cada release» (hoy, la skill `release`) |
-| 2026-10-15 | [API protegida con login y JWT (0.2.0)](#2026-10-15--api-protegida-con-login-y-jwt-020) | Vigente, salvo el largo de `SECRET_KEY` (2026-10-25) |
+| 2026-10-15 | [API protegida con login y JWT (0.2.0)](#2026-10-15--api-protegida-con-login-y-jwt-020) | Vigente, salvo el largo de `SECRET_KEY` (2026-10-25) y «qué es público»: reemplazado en parte por 2026-11-02 (0.6.0) y 2026-11-26 (0.9.0) |
 | 2026-10-15 | [Se quitan los `.http`; la app avisa si `SECRET_KEY` es corta](#2026-10-15--se-quitan-los-http-la-app-avisa-si-secret_key-es-corta) | Vigente, salvo el aviso de `SECRET_KEY` (2026-10-25) |
 | 2026-10-16 | [API para frontends externos: CORS y documentación (0.3.0)](#2026-10-16--api-para-frontends-externos-cors-y-documentación-030) | Vigente, salvo la lista de métodos de CORS (hoy, `app/cors.py`) |
 | 2026-10-17 | [`APP_ENV=staging`, para que el servicio `dev` pueda aceptar `CORS_ORIGINS=*`](#2026-10-17--app_envstaging-para-que-el-servicio-dev-pueda-aceptar-cors_origins) | Vigente |
@@ -29,8 +29,8 @@ actualiza el estado acá.
 | 2026-10-25 | [Búsqueda de atletas (0.4.0)](#2026-10-25--búsqueda-de-atletas-040) | Vigente |
 | 2026-10-25 | [`SECRET_KEY` corta: de aviso a error](#2026-10-25--secret_key-corta-de-aviso-a-error) | Vigente |
 | 2026-10-26 | [El servidor numera los rounds (0.5.0)](#2026-10-26--el-servidor-numera-los-rounds-050) | Numeración reemplazada en la 0.6.0: el cliente envía `round_number`, que tiene que ser el siguiente. Sigue vigente no corregir rounds |
-| 2026-10-27 | [Ciclo de vida del torneo, parte 1: el estado manda (0.6.0)](#2026-10-27--ciclo-de-vida-del-torneo-parte-1-el-estado-manda-060) | Vigente, salvo `create_category`, que ya no existe (0.8.0) |
-| 2026-10-29 | [Ciclo de vida del torneo, parte 2: llaves y resultados solo en curso (0.6.0)](#2026-10-29--ciclo-de-vida-del-torneo-parte-2-llaves-y-resultados-solo-en-curso-060) | Reemplazada en parte por 2026-11-26: `start` sortea todas las llaves y `POST .../bracket` ya no existe; sigue vigente que los resultados solo se cargan en curso |
+| 2026-10-27 | [Ciclo de vida del torneo, parte 1: el estado manda (0.6.0)](#2026-10-27--ciclo-de-vida-del-torneo-parte-1-el-estado-manda-060) | Vigente, salvo `create_category`, que ya no existe (0.8.0). «Inscripciones solo en `draft`» y «`start` solo desde `draft`»: reemplazadas en parte por 2026-11-26 (se inscribe en `registration_open` y `start` sale del Pesaje) |
+| 2026-10-29 | [Ciclo de vida del torneo, parte 2: llaves y resultados solo en curso (0.6.0)](#2026-10-29--ciclo-de-vida-del-torneo-parte-2-llaves-y-resultados-solo-en-curso-060) | Reemplazada en parte por 2026-11-26: `start` sortea todas las llaves y `create_bracket` (`POST .../bracket`) ya no existe (0.9.0); sigue vigente que los resultados solo se cargan en curso |
 | 2026-11-02 | [Lista pública de inscritos en la API (0.6.0)](#2026-11-02--lista-pública-de-inscritos-en-la-api-060) | Vigente; desde 2026-11-26 suma `weigh_in_status` (nunca los kilos) |
 | 2026-11-10 | [Listados de categorías e inscripciones siempre filtrados](#2026-11-10--listados-de-categorías-e-inscripciones-siempre-filtrados) | Revertida por 2026-11-12 |
 | 2026-11-12 | [Filtros de los listados otra vez opcionales](#2026-11-12--filtros-de-los-listados-otra-vez-opcionales) | Vigente |
@@ -42,6 +42,8 @@ actualiza el estado acá.
 | 2026-11-25 | [Las categorías se distinguen por su grupo; `belt_group` sale de la API (0.8.1)](#2026-11-25--las-categorías-se-distinguen-por-su-grupo-belt_group-sale-de-la-api-081) | Reemplazada en parte por 2026-11-26: la columna `belt_group` ya se borró y no hay categorías históricas |
 | 2026-11-26 | [Bases vaciadas y fuera el soporte de datos viejos](#2026-11-26--bases-vaciadas-y-fuera-el-soporte-de-datos-viejos) | Vigente |
 | 2026-11-26 | [Ciclo del torneo de la 0.9.0: un solo camino, fecha límite y peso oficial en la inscripción](#2026-11-26--ciclo-del-torneo-de-la-090-un-solo-camino-fecha-límite-y-peso-oficial-en-la-inscripción) | Vigente |
+| 2026-11-29 | [Podio, ranking, exhibición y retiro de la 0.10.0](#2026-11-29--podio-ranking-exhibición-y-retiro-de-la-0100) | Reemplazada en parte por 2026-11-30 (medallas y sin pelea) |
+| 2026-11-30 | [Medallas con retiros y descalificados (0.10.0)](#2026-11-30--medallas-con-retiros-y-descalificados-0100) | Vigente |
 
 ## 2026-09-11 — Render + Neon en vez de Railway/Fly.io/Render-Postgres
 
@@ -753,3 +755,75 @@ está (con el torneo en curso las inscripciones ya están cerradas).
 
 **Un torneo ya en curso antes de esta versión, con categorías sin llave, no tiene cómo sortearlas.** No se migra:
 producción está vacía y `dev` se recarga con el seed.
+
+## 2026-11-29 — Podio, ranking, exhibición y retiro de la 0.10.0
+
+Spec en `CHANGELOG.md` (0.10.0) y `docs/API.md`; estuvo en `docs/BACKLOG.md` hasta liberarse. Lo no obvio:
+
+**Bronce sin semifinal real del campeón.** La regla de Abel es «el semifinalista que perdió con el campeón». Si el
+campeón pasó la semifinal por bye o porque su rival quedó descalificado, el bronce es el que perdió peleando la otra
+semifinal (decisión del usuario): así una llave de 3 tiene tres medallas, como se espera en la mesa. Un descalificado o
+el que no se presentó nunca lleva medalla, por la misma razón por la que no gana combates.
+
+**Solo lleva medalla quien peleó (plata y bronce).** Decisión del usuario, que generaliza lo anterior: «perdió peleando»
+es el lado perdedor de un combate `finished`. La plata es quien perdió peleando la final; con la final `walkover`, quien
+perdió peleando la semifinal del campeón (esa fue la final real). El bronce, quien perdió peleando la semifinal del
+campeón si no quedó como plata, o si no, la otra semifinal. Así, si dos habilitados se cruzan en una semifinal de una
+llave de 8 y la otra queda `no_contest`, hay oro y plata y ningún bronce; y quien se retira nunca desplaza a quien peleó.
+Un campeón cuyos rivales se retiraron todos sigue siendo «sin pelea» (no peleó ningún combate).
+
+**El retiro reusa `walkover`, con `Match.forfeited_athlete_id`.** Un atleta que no se presenta es «ganó sin pelear», que
+es lo que ya significa `walkover`: avanza igual, sin rounds, y la cascada con `no_contest` ya funciona. Un estado
+nuevo habría obligado a tocar cada lugar que lee `FINAL_MATCH_STATUSES` y a los clientes, y no se renombra lo publicado.
+La columna nueva distingue el W.O. por retiro (deshacible, con el ausente a la vista) del automático (nulo). Deshacer
+solo se permite si el combate siguiente sigue `pending` y sin rounds: después, el ganador ya peleó y no se puede
+retroceder sin perder resultados.
+
+**Puntos guardados en el torneo, editables solo en `draft`.** Decisión del usuario: cada torneo puede usar otra tabla,
+pero se fija antes de abrir inscripciones, como la estructura de categorías, para que el ranking no cambie de reglas
+con el torneo andando.
+
+**Ranking público y en vivo.** Se calcula al pedirlo (no se guarda) y se muestra desde `in_progress`, sumando cada
+medalla apenas se define. Lo pide la vista pública, y el frontend deja de calcularlo él mismo.
+
+**Las llaves de exhibición se borran solo sin rounds cargados.** Sirve para corregir una llave mal armada; con
+combates jugados ya hay un resultado que se perdería. Sin borrar, una llave equivocada bloquearía `finish` hasta jugarla.
+
+**`tournament_id` en todas las llaves y 2 rounds fijos en exhibición.** Una llave de exhibición es un `Bracket` sin
+categoría, así que el torneo ya no se alcanza por `bracket.category.tournament`: toda llave guarda su `tournament_id`
+(la migración lo completa desde la categoría). Sin categoría no hay `rounds_to_win`: las de exhibición se ganan con 2
+rounds (`Bracket.rounds_to_win`). En la base `tournament_id` queda opcional (el código siempre lo llena) porque las
+migraciones de 0.x solo agregan columnas opcionales.
+
+**El campeón sin pelea suma solo «sin pelea», no oro.** Es el sentido del punto aparte: sin combates ganados, no
+vale lo mismo que un oro. En el ranking, los oros son los de `without_fight == false`.
+
+**`brackets.category_id` opcional es una excepción a «las migraciones solo agregan».** Es lo que permite una llave
+sin categoría, pero el código ≤ 0.9.0 no sabe leer esas llaves: para volver a ese tag hay que correr el downgrade de
+`d4b7e2a9c561`, que las borra. Ver `.claude/rules/migraciones.md`.
+
+## 2026-11-30 — Medallas con retiros y descalificados (0.10.0)
+
+Decisión del usuario, consultada con el organizador, antes de liberar la 0.10.0. Reemplaza lo de 2026-11-29 sobre
+quién lleva medalla, qué es «sin pelea» y cómo puntúa; el resto de aquella entrada sigue. Spec en `docs/API.md`
+(Podios, Ranking de clubes). Lo no obvio:
+
+**Con llave, los descalificados no cambian los puntos.** El campeón de una llave suma `points_gold` aunque todas sus
+victorias hayan sido por descalificados: llegó a ser campeón de una llave. Solo el único inscrito de una categoría sin
+llave suma `points_without_fight`. Antes «sin pelea» decidía el ranking; ahora solo decide quién es candidato a
+exhibición, y el ranking mira si la categoría tiene llave.
+
+**El retiro en la final conserva la plata.** El finalista que no se presenta a la final llegó a ella peleando; quitarle
+la plata premiaba a quien no estaba. En una semifinal, en cambio, quien se retira no lleva bronce: la medalla pasa al
+que perdió peleando la otra semifinal. Un descalificado del pesaje nunca lleva medalla ni llega a la final.
+
+**El retiro en semifinal da bronce si no hay otro.** Si nadie perdió peleando una semifinal (por ejemplo, llave de 3
+con pase directo del campeón y retiro en la otra), el que se retiró lleva bronce: pasó el pesaje, a diferencia de un
+descalificado (decisión del usuario).
+
+**«Sin pelea» no incluye ganar por retiro.** El campeón al que un rival no se presentó sí tenía un rival real: no es
+candidato a exhibición. Lo es quien solo ganó por pases directos o walkovers automáticos (descalificados o cascada).
+Por eso `Match.forfeited_athlete_id` es lo que distingue un retiro de un walkover automático en `category_medals`.
+
+**La exhibición sigue sin sumar.** Ahora el campeón de una llave por descalificados ya suma 7 como oro: la exhibición es
+para que pelee, no un segundo resultado, y sumarla premiaría dos veces la misma categoría.

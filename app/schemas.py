@@ -163,8 +163,42 @@ class TournamentCreate(TournamentBase):
     pass
 
 
+# Puntos del ranking de clubes: se leen siempre, se cambian con `PATCH` solo en `draft` (no se piden al crear).
+PointsField = Annotated[int, Field(ge=0, le=1000)]
+
+
+class TournamentPoints(BaseModel):
+    points_gold: PointsField = Field(description="Puntos del ranking por cada oro (con pelea). Por defecto 7.")
+    points_silver: PointsField = Field(description="Puntos del ranking por cada plata. Por defecto 3.")
+    points_bronze: PointsField = Field(description="Puntos del ranking por cada bronce. Por defecto 1.")
+    points_without_fight: PointsField = Field(
+        description="Puntos del ranking por cada único inscrito de una categoría sin llave (no suma como oro). Por defecto 1."
+    )
+    points_festival: PointsField = Field(
+        description="Puntos del ranking por cada niño inscrito en una categoría Festival. Por defecto 7."
+    )
+
+
 class TournamentUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
+
+    points_gold: PointsField | None = Field(
+        default=None, description="Nuevos puntos por oro, de 0 a 1000. Solo en `draft`. Si no se envía, no cambia."
+    )
+    points_silver: PointsField | None = Field(
+        default=None, description="Nuevos puntos por plata, de 0 a 1000. Solo en `draft`. Si no se envía, no cambia."
+    )
+    points_bronze: PointsField | None = Field(
+        default=None, description="Nuevos puntos por bronce, de 0 a 1000. Solo en `draft`. Si no se envía, no cambia."
+    )
+    points_without_fight: PointsField | None = Field(
+        default=None,
+        description="Nuevos puntos por único inscrito sin llave, de 0 a 1000. Solo en `draft`. Si no se envía, no cambia.",
+    )
+    points_festival: PointsField | None = Field(
+        default=None,
+        description="Nuevos puntos por niño de Festival, de 0 a 1000. Solo en `draft`. Si no se envía, no cambia.",
+    )
 
     name: str | None = Field(default=None, max_length=150, description="Nuevo nombre. Si no se envía, no cambia.")
     date: datetime.date | None = Field(default=None, description="Nueva fecha (`YYYY-MM-DD`). Si no se envía, no cambia.")
@@ -177,7 +211,7 @@ class TournamentUpdate(BaseModel):
     )
 
 
-class TournamentRead(TournamentBase):
+class TournamentRead(TournamentBase, TournamentPoints):
     model_config = ConfigDict(from_attributes=True)
 
     id: int = Field(description="Identificador del torneo.")
@@ -207,6 +241,76 @@ class NotWeighedInRead(BaseModel):
     club: str = Field(description="Nombre del club del atleta.", examples=["Dojang Central"])
     category_id: int = Field(description="Id de la categoría en la que estaba inscrito.")
     category_name: str = Field(description="Nombre completo de la categoría.", examples=["Principiantes · Cadete · Masculino · 37.1–41 kg"])
+
+
+class PodiumAthleteRead(BaseModel):
+    """Atleta de un podio, solo con datos públicos: sin CI, fecha de nacimiento ni peso."""
+
+    id: int = Field(description="Id del atleta.")
+    name: str = Field(description="Nombre del atleta.", examples=["Mateo Quispe Mamani"])
+    club_id: int = Field(description="Id del club del atleta.")
+    club_name: str = Field(description="Nombre del club del atleta.", examples=["Dojang Central"])
+
+
+class CategoryPodiumRead(BaseModel):
+    category_id: int = Field(description="Id de la categoría.")
+    category_name: str = Field(
+        description="Nombre completo de la categoría.", examples=["Principiantes · Cadete · Masculino · 37.1–41 kg"]
+    )
+    gold: PodiumAthleteRead | None = Field(description="Campeón de la categoría. Es nulo mientras no se define.")
+    silver: PodiumAthleteRead | None = Field(
+        description="Quien perdió la final; si su rival se retiró, quien se retiró conserva la plata. Si no llegó rival a "
+        "la final, quien perdió con el campeón en su semifinal (peleando o porque se retiró). Es nulo mientras no se define o si no hubo nadie."
+    )
+    bronze: PodiumAthleteRead | None = Field(
+        description="Único bronce: quien perdió peleando con el campeón en su semifinal, si no es la plata; si no, quien "
+        "perdió peleando la otra semifinal; si nadie perdió peleando una semifinal, quien se retiró en una. Los descalificados "
+        "no llevan medalla. Es "
+        "nulo si no hay semifinal, no se define o no hay nadie que cumpla."
+    )
+    without_fight: bool = Field(
+        description="`true` si el oro es el único inscrito habilitado de una categoría sin llave, o el campeón de una "
+        "llave cuyas victorias fueron todas pases directos o walkovers automáticos (ni peleó ni ganó por retiro). "
+        "Define quién es candidato a exhibición."
+    )
+
+
+class ClubRankingRead(BaseModel):
+    club_id: int = Field(description="Id del club.")
+    club_name: str = Field(description="Nombre del club.", examples=["Dojang Central"])
+    points: int = Field(description="Puntos del club, con la tabla de puntos del torneo (`points_*`).")
+    gold: int = Field(description="Oros del club: campeones de una llave, aunque hayan ganado por descalificados.")
+    silver: int = Field(description="Platas del club.")
+    bronze: int = Field(description="Bronces del club.")
+    without_fight: int = Field(description="Únicos inscritos del club en una categoría sin llave (no cuentan como oro).")
+    festival: int = Field(description="Niños del club inscritos en categorías Festival.")
+
+
+class ExhibitionCandidateRead(PodiumAthleteRead):
+    category_id: int = Field(description="Id de la categoría en la que el atleta es campeón sin pelea.")
+    category_name: str = Field(description="Nombre completo de esa categoría.")
+    exhibition_brackets: int = Field(description="En cuántas llaves de exhibición del torneo está el atleta.")
+
+
+class ExhibitionBracketCreate(BaseModel):
+    athlete_ids: list[Int4Id] = Field(
+        min_length=2,
+        description="Ids de los atletas de la llave: 2 o más, sin repetir. Todos tienen que ser campeones sin pelea del torneo.",
+    )
+    name: str | None = Field(
+        default=None,
+        min_length=1,
+        max_length=60,
+        description="Nombre de la llave. Si no se envía, es «Exhibición N» (N: las llaves de exhibición del torneo más una).",
+        examples=["Exhibición 1"],
+    )
+
+    @field_validator("athlete_ids")
+    @classmethod
+    def check_no_repeated_athletes(cls, value: list[int]) -> list[int]:
+        if len(set(value)) != len(value):
+            raise ValueError("Un atleta no puede repetirse en la llave")
+        return value
 
 
 class TournamentStartRead(TournamentRead):
@@ -411,6 +515,12 @@ class RoundScoreCreate(BaseModel):
     blue_points: Int4 = Field(description="Puntos del lado azul en este round.", examples=[5])
 
 
+class ForfeitCreate(BaseModel):
+    athlete_id: Int4Id = Field(
+        description="Id del atleta que no se presenta al combate: tiene que ser uno de sus dos lados.", examples=[12]
+    )
+
+
 class RoundScoreRead(RoundScoreCreate):
     model_config = ConfigDict(from_attributes=True)
 
@@ -457,10 +567,15 @@ class MatchRead(BaseModel):
     next_match_id: int | None = Field(
         description="Id del combate de la siguiente ronda al que avanza el ganador. Es nulo en la final."
     )
+    forfeited_athlete_id: int | None = Field(
+        default=None,
+        description="Id del atleta que no se presentó al combate, registrado con `POST /matches/{id}/forfeit`. Es nulo "
+        "salvo en un `walkover` por retiro; en un `walkover` automático (rival descalificado o sin rival) también es nulo.",
+    )
     status: MatchStatus = Field(
         description="Estado del combate: `pending` (por jugar o esperando a sus atletas), `bye` (pase directo), "
-        "`finished` (jugado), `walkover` (ganado sin pelear: el rival está descalificado o no tiene atleta; el ganador "
-        "avanza) o `no_contest` (sin combate: nadie para pelear, no hay ganador y nadie avanza)."
+        "`finished` (jugado), `walkover` (ganado sin pelear: el rival está descalificado, no tiene atleta o no se "
+        "presentó; el ganador avanza) o `no_contest` (sin combate: nadie para pelear, no hay ganador y nadie avanza)."
     )
     round_scores: list[RoundScoreRead] = Field(description="Resultado de cada round cargado, en orden.")
 
@@ -469,7 +584,11 @@ class BracketRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: int = Field(description="Identificador de la llave.")
-    category_id: int = Field(description="Id de la categoría a la que pertenece la llave.")
+    category_id: int | None = Field(
+        description="Id de la categoría a la que pertenece la llave. Es nulo en una llave de exhibición."
+    )
+    tournament_id: int = Field(description="Id del torneo al que pertenece la llave.")
+    name: str | None = Field(description="Nombre de la llave. Solo lo tienen las de exhibición; en las de categoría es nulo.")
     size: int = Field(
         description="Cantidad de lugares de la llave: la potencia de 2 igual o mayor al número de inscritos. "
         "Los lugares que sobran se resuelven con pases directos.",
