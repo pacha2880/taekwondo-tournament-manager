@@ -44,6 +44,7 @@ actualiza el estado acá.
 | 2026-11-26 | [Ciclo del torneo de la 0.9.0: un solo camino, fecha límite y peso oficial en la inscripción](#2026-11-26--ciclo-del-torneo-de-la-090-un-solo-camino-fecha-límite-y-peso-oficial-en-la-inscripción) | Vigente |
 | 2026-11-29 | [Podio, ranking, exhibición y retiro de la 0.10.0](#2026-11-29--podio-ranking-exhibición-y-retiro-de-la-0100) | Reemplazada en parte por 2026-11-30 (medallas y sin pelea) |
 | 2026-11-30 | [Medallas con retiros y descalificados (0.10.0)](#2026-11-30--medallas-con-retiros-y-descalificados-0100) | Vigente |
+| 2026-12-01 | [Orden del backlog: el día del evento antes que las cuentas](#2026-12-01--orden-del-backlog-el-día-del-evento-antes-que-las-cuentas) | Vigente |
 
 ## 2026-09-11 — Render + Neon en vez de Railway/Fly.io/Render-Postgres
 
@@ -827,3 +828,40 @@ Por eso `Match.forfeited_athlete_id` es lo que distingue un retiro de un walkove
 
 **La exhibición sigue sin sumar.** Ahora el campeón de una llave por descalificados ya suma 7 como oro: la exhibición es
 para que pelee, no un segundo resultado, y sumarla premiaría dos veces la misma categoría.
+
+## 2026-12-01 — Orden del backlog: el día del evento antes que las cuentas
+
+Refinamiento con críticos, dos propuestas de orden que debatieron, investigación de reglas WT y productos (Smoothcomp,
+JudoManager, MartialMatch) y una docena de repos abiertos (evroon/bracket, CourtHive/TMX, Kendo Tournament Manager,
+Kyorbit, JudoShiai…). Las notas completas quedaron fuera del repo.
+
+**El día del evento va antes que Firebase.** El admin ya carga las inscripciones y eso funciona; lo que no existe es
+operar el gimnasio (áreas, cola, llamado, inspección, hora estimada). Todos los análisis coincidieron, y la próxima
+Copa está a unos 6 meses: hay tiempo para las dos cosas en ese orden.
+
+**Las fases del combate van en un campo aparte de `status`.** `status` dice el resultado y ya es contrato del
+frontend; mezclar «llamado» con `walkover` obligaría a que podio, ranking y `finish` distingan terminado de en curso
+por todos lados. «En combate» lo marca el primer round cargado y «terminado» es el `status` final: solo se guardan
+`called` y `ready`, más una marca de inspeccionado por lado (como la sala de llamado de WT, Art. 10). `ready` se
+cumple solo con los dos lados inspeccionados: no es un paso que alguien marque.
+
+**Sin marcador en vivo ni botón «iniciar combate».** La mesa carga cada round al terminarlo (lo que muestran los
+documentos para Abel). El marcador en vivo que traía la sesión de la pantalla pública se quita al integrarla. Sin
+botón «iniciar», no hay hora real de inicio: la hora estimada se corrige con la hora real de fin.
+
+**La hora estimada se calcula, no se guarda.** Hora de inicio de los combates (un campo del torneo, editable hasta
+iniciarlo, para que las horas se vean desde el sorteo) + duración de los combates anteriores de su área, corregida
+con la hora real de fin del último terminado: así reordenar no la deja vieja. Una sola duración por torneo (10 min;
+WT da 10 a 12 con entrada y salida); por categoría sería YAGNI.
+
+**La cola de un área va por fase de la llave**, no categoría por categoría: primero los combates de la primera fase
+de todas sus categorías, después la siguiente. Así nadie pelea dos combates casi seguidos.
+
+**Roles sin Firebase.** Son pocas personas a las que el admin crea el usuario; una tabla de usuarios con uno o más
+roles, independiente de quién emite el token, hace que Firebase después solo cambie cómo se verifica la identidad.
+
+**Un atleta que ya existe se vincula, no se reclama.** Con las cuentas, si un padre carga un CI que ya está, la API lo
+rechaza y el organizador vincula el atleta a la cuenta. Reclamarlo solo con el CI dejaría que cualquiera que lo sepa
+se apropie de un menor.
+
+**Un round empatado sigue siendo 422.** Decisión del usuario: la mesa carga la diferencia.
