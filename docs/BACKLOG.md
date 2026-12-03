@@ -43,12 +43,17 @@ A eso le suma lo que falta. Todo es aditivo: el `status` del combate no cambia. 
 [Notion](https://app.notion.com/p/424fae3be03b816cb6b4d0d4ac47579e)
 
 - [ ] **Áreas de competición** (nombre y color), flexibles en cualquier estado del torneo: crear, editar y borrar.
-  - Un torneo nuevo arranca con 2 áreas (a confirmar con Abel).
+  - Un torneo nuevo arranca con 2 áreas (Abel: según el campeonato hay 1 a 3; el club suele armar 2).
   - Borrar un área con combates pendientes pasa cada categoría entera al final del área con menos carga, en el
     mismo orden.
   - Un combate en curso impide borrarla (409).
-- [ ] **Reparto automático al iniciar**:
-  - Cada categoría queda entera en un área, equilibrando la cantidad de combates entre áreas.
+- [ ] **Área de cada categoría**, la elige el admin (pedido de Abel: «infantiles en el área 1, mayores en el 2»,
+      sin mover combates de a uno):
+  - La categoría tiene un área. Se asigna de a muchas: por división de edad, por género o categorías sueltas.
+  - Cambiar el área de una categoría con combates pendientes los pasa al final de la nueva área, en el mismo orden.
+- [ ] **Reparto al iniciar**:
+  - Cada categoría pelea entera en su área. Las que no tienen área se reparten solas, equilibrando la cantidad de
+    combates entre áreas.
   - Dentro del área, los combates se ordenan por fase de la llave: los de la primera fase de todas sus categorías,
     después los de la siguiente, hasta las finales (no categoría por categoría).
   - Después el admin mueve combates entre áreas y reordena la cola. Reordenar reemplaza de una vez el orden de un
@@ -57,7 +62,8 @@ A eso le suma lo que falta. Todo es aditivo: el `status` del combate no cambia. 
       (`area_id`); sin él, al final del área con menos carga. El admin la puede mover.
 - [ ] **Fases del combate**, en un campo aparte de `status`:
   1. `pending`: en la cola.
-  2. `called`: llamado a la mesa de inspección. El inspector marca a cada lado (rojo y azul) como inspeccionado.
+  2. `called`: llamado a la mesa de inspección, que es una sola para todas las áreas. El inspector marca a cada lado
+     (rojo y azul) como inspeccionado.
   3. `ready`: se cumple solo cuando los dos lados están inspeccionados; nadie lo marca.
   4. En combate: desde el primer round cargado. No hay botón «iniciar» por ahora.
   5. Terminado: el `status` final.
@@ -93,15 +99,19 @@ Lo que ve Abel está en [`para-abel/mesa-roles-y-correcciones.md`](para-abel/mes
 - [ ] **Roles** con el login actual, sin Firebase. Los usuarios los crea el admin, y se guardan en una tabla de
       usuarios independiente de quién emite el token. Un usuario puede tener varios roles (por ejemplo, inspector y
       pesaje). Cada acción queda con el usuario que la hizo. [Notion](https://app.notion.com/p/415fae3be03b8164b7b5e59d660226c7)
-  - **Mesa:** llamado, rounds y retiros.
-  - **Inspector:** marca a los inspeccionados.
+  - **Mesa de control:** una por área (Abel). Llama a los atletas al área y carga rounds y retiros. El rol no se
+    ata a un área: cualquier mesa de control opera cualquier área y el frontend filtra (YAGNI).
+  - **Inspector:** la mesa de inspección, una sola para todas las áreas. Marca a los inspeccionados.
   - **Pesaje:** solo el pesaje.
-  - El admin puede todo.
+  - **Premiación:** ve el lugar de cada competidor en cuanto queda eliminado (1, 2, 3, 4, 5–8…) y marca que ya
+    recibió lo suyo (medalla o certificado; qué se entrega lo decide la persona). Podio y ranking no cambian.
+  - El admin puede todo. Solo el admin crea torneos.
 - [ ] **Corregir un combate ya cargado** (rounds o ganador), solo el admin, con bitácora (quién, cuándo y el valor
       anterior). Reemplaza a «editar un round».
+  - Hasta 30 minutos después de cargado el resultado (Abel: es el plazo de los reclamos del jefe de Kwan). El plazo
+    es un campo del torneo, 30 min por defecto, editable en `draft`. Pasado el plazo, 409.
   - Si cambia el ganador, la llave se corrige sola mientras el combate siguiente no se haya peleado; si ya se peleó,
     409.
-  - Hasta cuándo se puede corregir: lo responde Abel.
 - [ ] **Lesión o abandono en medio del combate** (hoy el retiro exige cero rounds): los rounds cargados quedan y gana
       el rival. Y **motivo de la victoria** (puntos, retiro, descalificación…; WT, Art. 16); la lista se define al
       planificarla.
@@ -117,14 +127,22 @@ cuentas sin cambiar los permisos. Lo que ve Abel está en
 - [ ] **Cuentas con Firebase Auth** (crear cuenta con correo e iniciar sesión). La API verifica el token de
       Firebase. Los roles (admin, competidor y los de la 0.12.0) se guardan en nuestra base.
       [Notion](https://app.notion.com/p/415fae3be03b818d925eff564e07b1e8)
-- [ ] **Una cuenta maneja uno o varios atletas**: normalmente el propio; a veces un tutor maneja los de sus hijos.
+- [ ] **Una cuenta maneja uno o varios atletas**: el instructor de un club con todos sus alumnos (lo más común, según
+      Abel), un padre con sus hijos o el propio atleta.
   - La cuenta crea y edita sus atletas con la misma regla que el admin (retiro confirmado de las categorías donde ya
     no encaja). Ve solo los suyos.
   - Si el CI ya existe, la API lo rechaza con un mensaje para pedírselo al organizador, y el admin vincula ese
     atleta a la cuenta. Nunca se reclama solo con el CI.
 - [ ] **Inscripción pública**: con inscripciones abiertas, la cuenta elige entre las categorías en las que encaja el
-      atleta (0.8.0). Queda inscrito al enviarla, y el admin puede retirarlo mientras sigan abiertas. El admin sigue
-      inscribiendo a los atletas sin cuenta.
+      atleta (0.8.0). Queda inscrito al enviarla, sin aprobación. La cuenta retira a su atleta solo mientras sigan
+      abiertas. El admin sigue inscribiendo a los atletas sin cuenta.
+- [ ] **El admin corrige hasta iniciar**: después del cierre y durante el pesaje, el admin puede editar cualquier
+      atleta (género, grado…), inscribir, retirar y cambiar de categoría, porque «siempre hay algún error». Al iniciar
+      (sorteo) se congela. Revisar qué permite hoy en `weigh_in`.
+- [ ] **Correo al cerrar inscripciones** con [Brevo](https://www.brevo.com) (300 por día gratis): cada cuenta recibe
+      su lista de inscritos (atletas, categorías y modalidades) y el organizador una copia de cada lista. Sin correo
+      por cada inscripción. Los correos de Firebase (verificación, contraseña) van aparte.
+- Pagos: no se registran (Abel: después del cierre, el instructor lo arregla con el organizador).
 - [ ] **Club de una lista**: el competidor elige entre los clubes existentes; si el suyo falta, lo crea el admin.
 - [ ] **Atletas duplicados sin CI**: el sistema avisa al cargar uno parecido, sin bloquear; el admin corrige los
       casos raros. El criterio de «parecido» se define acá.
@@ -136,6 +154,14 @@ cuentas sin cambiar los permisos. Lo que ve Abel está en
   - Lo que ve Abel está en [`para-abel/poomsae.md`](para-abel/poomsae.md).
   - Categorías por grado, edad y género, sin peso.
   - Categorías sin llave: una lista con el puntaje de cada competidor (hasta 4 decimales), ordenada por puntaje.
+  - Se carga solo el puntaje final: el sistema de pulsadores del club ya lo promedia entre jueces, con las 2 formas de
+    los cinturones negros y la forma de desempate.
+  - No hay empates: un puntaje igual a otro de la misma categoría se rechaza (422), y la mesa carga el que salió del
+    desempate.
+  - Un competidor solo en su categoría no es oro directo: necesita un puntaje mínimo para oro, plata o bronce. Los
+    mínimos son por grupo de grado, editables en `draft` (cambian con el reglamento). Abajo del de bronce, sin
+    medalla.
+  - Las medallas suman al ranking de clubes con los mismos puntos que en combate.
   - Modelo de resultado propio; no se reusan `Match` ni `RoundScore`.
   - Reusa las áreas, la cola, las fases y la hora estimada de la 0.11.0; la cola se generaliza acá.
   - [Notion](https://app.notion.com/p/415fae3be03b81a9b769d4ac7a91532d)
@@ -168,14 +194,8 @@ cuentas sin cambiar los permisos. Lo que ve Abel está en
 
 ## Preguntas abiertas para Abel
 
-Enviadas el 2026-12-01 al final de cada documento de [`para-abel/`](para-abel/). Al llegar su respuesta, se ajusta la
-versión que corresponda.
-
-- **Pantalla y cola:** ¿2 áreas por defecto? ¿10 min por combate? ¿Cada categoría en una sola área?
-- **Mesa y roles:** ¿falta algún rol? ¿Cada persona de la mesa trabaja en una sola área? ¿Quién corrige un resultado y
-  hasta cuándo?
-- **Cuentas:** ¿inscripción inmediata o con aprobación? ¿La cuenta retira a su atleta? ¿Se registra el pago?
-- **Poomsae:** ¿más de una forma por competidor? ¿Puntaje final o por juez? ¿Suma al ranking de clubes?
+Las de los documentos de [`para-abel/`](para-abel/) las respondió el 2026-12-01 (audios) y ya están en cada versión.
+Ninguna pendiente.
 
 ## Descartado
 

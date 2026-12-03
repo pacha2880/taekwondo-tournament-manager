@@ -45,6 +45,7 @@ actualiza el estado acá.
 | 2026-11-29 | [Podio, ranking, exhibición y retiro de la 0.10.0](#2026-11-29--podio-ranking-exhibición-y-retiro-de-la-0100) | Reemplazada en parte por 2026-11-30 (medallas y sin pelea) |
 | 2026-11-30 | [Medallas con retiros y descalificados (0.10.0)](#2026-11-30--medallas-con-retiros-y-descalificados-0100) | Vigente |
 | 2026-12-01 | [Orden del backlog: el día del evento antes que las cuentas](#2026-12-01--orden-del-backlog-el-día-del-evento-antes-que-las-cuentas) | Vigente |
+| 2026-12-03 | [Respuestas de Abel a los documentos del día del evento, roles, cuentas y poomsae](#2026-12-03--respuestas-de-abel-a-los-documentos-del-día-del-evento-roles-cuentas-y-poomsae) | Vigente |
 
 ## 2026-09-11 — Render + Neon en vez de Railway/Fly.io/Render-Postgres
 
@@ -865,3 +866,29 @@ rechaza y el organizador vincula el atleta a la cuenta. Reclamarlo solo con el C
 se apropie de un menor.
 
 **Un round empatado sigue siendo 422.** Decisión del usuario: la mesa carga la diferencia.
+
+## 2026-12-03 — Respuestas de Abel a los documentos del día del evento, roles, cuentas y poomsae
+
+Abel respondió los cuatro documentos de `para-abel/` con audios. Lo que cambia el backlog:
+
+**El área la elige el admin por categoría.** Abel quiere decir «infantiles al área 1, mayores al 2» y no mover
+combates de a uno. El área es un atributo de la categoría que se asigna de a muchas (por división de edad, género o
+sueltas); el reparto automático queda solo para las que no tienen.
+
+**Dos mesas distintas.** La de inspección es una sola para todas las áreas; cada área tiene su mesa de control, que
+llama a los atletas y carga los rounds. El rol de mesa de control no se ata a un área (el frontend filtra): atarlo
+sería configuración que nadie pidió.
+
+**Premiación ve lugares, no solo medallas.** Al perder, cada competidor pasa a recibir medalla o certificado según
+hasta dónde llegó. Se calcula el lugar de cada uno al quedar eliminado y se marca lo entregado; el podio de un solo
+bronce y el ranking no cambian.
+
+**Corregir, hasta 30 minutos.** Es el plazo de los reclamos del jefe de Kwan. Un campo del torneo, editable en `draft`.
+
+**Correos con Brevo, solo al cerrar inscripciones.** Abel pide la lista de inscritos de cada cuenta y una copia al
+organizador. Brevo da 300 por día gratis y alcanza con un correo por cuenta; Resend da 100 y exige dominio propio.
+Correos por cada inscripción no los pidió nadie.
+
+**Poomsae: un puntaje final y sin empates.** Los pulsadores del club ya promedian jueces, formas y desempate, así que
+la API rechaza un puntaje repetido en la categoría en vez de modelar desempates. El competidor solo en su categoría
+necesita un mínimo por grupo de grado para cada medalla, porque así lo pide el reglamento y cambia con él.
