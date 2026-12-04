@@ -915,7 +915,7 @@ e invariantes. Hypothesis queda en `requirements-dev.txt`, fuera de la imagen de
 **Detalles que no son de negocio y se decidieron sin preguntar:**
 - La cola tiene solo combates con algún atleta por definir o definidos; los byes no entran. Llamar a uno sin los dos
   atletas da 409. Reordenar recibe exactamente los pendientes del área (422 si no coinciden).
-- «Carga» de un área = combates pendientes. No se puede borrar la última área (409).
+- «Carga» de un área = sus combates `pending` sin rounds. No se puede borrar la última área (409).
 - `called` y la marca de inspeccionado se deshacen mientras el combate no tenga rounds.
 - Si un combate termina antes de lo estimado, los siguientes también se adelantan. Sin hora de inicio de los combates,
   la hora estimada es nula.

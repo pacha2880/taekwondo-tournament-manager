@@ -98,7 +98,7 @@ Nombres del esqueleto: `Area` (`name`, `color`), `Category.area_id`, y en `Match
 en la cola de su área, desde 1, contiguo), `phase`, `red_inspected`, `blue_inspected` y `finished_at`; en el torneo
 `matches_start_at` y `match_duration_minutes`. **Pendiente** = combate en la cola con `status` `pending` y sin rounds;
 **en combate** = `status` `pending` con algún round; **terminado** = cualquier otro `status`. **Carga** de un área =
-sus pendientes y en combate. Las rutas son la propuesta para los carriles. Las reglas que el backlog no decía se
+sus combates `pending` sin rounds (sus pendientes). Las rutas son la propuesta para los carriles. Las reglas que el backlog no decía se
 confirmaron el 2026-12-04 (`DECISIONS.md`).
 
 #### Áreas y su borrado
@@ -106,7 +106,7 @@ confirmaron el 2026-12-04 (`DECISIONS.md`).
 | # | Situación | Resultado esperado |
 |---|---|---|
 | 1 | `POST /tournaments` | El torneo nace con 2 áreas: «Área 1» (`#1E88E5`) y «Área 2» (`#43A047`), en ese orden. |
-| 2 | Migración sobre torneos existentes | Cada torneo que no está `finished` queda con esas 2 áreas; uno `finished`, sin áreas. |
+| 2 | Migración sobre torneos existentes | Cada torneo en `draft` o `registration_open` (guardado; incluye el que ya pasó a `weigh_in` al vencer la fecha límite) queda con esas 2 áreas; uno ya iniciado o `finished`, sin áreas (no tiene cola). |
 | 3 | `GET /tournaments/{id}/areas` | `200`, ordenadas por `id`, cada una con `id`, `tournament_id`, `name`, `color`. Público; `draft` sin token o torneo inexistente: `404`. |
 | 4 | `POST /tournaments/{id}/areas` `{"name": "Área 3", "color": "#FB8C00"}` con token, en cualquier estado (de `draft` a `finished`) | `201` con el área. Sin token `401`; torneo inexistente `404`. |
 | 5 | Crear o renombrar con el nombre de otra área del mismo torneo | `409`. El mismo nombre en otro torneo: `201`. |
@@ -204,6 +204,7 @@ lee la cola. Solo con el torneo `in_progress` (si no, `409`).
 | 10 | Cargar el primer round | El combate pasa a «en combate» (`status` `pending` con rounds); `phase` no cambia. |
 | 11 | Cargar un round en un combate que no fue llamado | Se acepta, como hoy. |
 | 12 | Retiro (`POST /forfeit`) de un combate `called` | Igual que en la 0.10.0: `walkover` del rival. |
+| 13 | Combate terminado (cualquier `status` que no es `pending`: `finished`, `walkover`, `bye`, `no_contest`) | `phase` es `null`: la fase solo tiene sentido mientras el combate no terminó. Si se deshace el retiro, vuelve a leerse la fase guardada. |
 
 #### Hora estimada
 
