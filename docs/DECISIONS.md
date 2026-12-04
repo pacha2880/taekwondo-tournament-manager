@@ -47,6 +47,7 @@ actualiza el estado acá.
 | 2026-12-01 | [Orden del backlog: el día del evento antes que las cuentas](#2026-12-01--orden-del-backlog-el-día-del-evento-antes-que-las-cuentas) | Vigente |
 | 2026-12-03 | [Respuestas de Abel a los documentos del día del evento, roles, cuentas y poomsae](#2026-12-03--respuestas-de-abel-a-los-documentos-del-día-del-evento-roles-cuentas-y-poomsae) | Vigente |
 | 2026-12-04 | [Fábrica: PRs a `dev`, esqueleto en serie y carriles en paralelo](#2026-12-04--fábrica-prs-a-dev-esqueleto-en-serie-y-carriles-en-paralelo) | Vigente |
+| 2026-12-04 | [Simulador: el sorteo se fija desde el test](#2026-12-04--simulador-el-sorteo-se-fija-desde-el-test) | Vigente |
 
 ## 2026-09-11 — Render + Neon en vez de Railway/Fly.io/Render-Postgres
 
@@ -927,3 +928,11 @@ e invariantes. Hypothesis queda en `requirements-dev.txt`, fuera de la imagen de
 
 **Decisiones del usuario del mismo día:** el correo sale al vencer la fecha límite sin cron; el motivo de la victoria
 es lo mínimo (puntos, retiro, descalificación); el login actual convive con Firebase; poomsae no entra a la cola.
+
+## 2026-12-04 — Simulador: el sorteo se fija desde el test
+
+`start` sortea las llaves con `random.Random()` sin semilla, así que una semilla del simulador no repetiría el torneo.
+`tests/simulation/test_simulation.py` parchea `generate_bracket` de `app.api.tournaments` para pasarle un `rng`
+sembrado. Es la única importación de `app` fuera de constantes y no afecta al oráculo: el driver y los invariantes solo
+ven el JSON de la API. La alternativa (una semilla configurable en la app) metería código de pruebas en producción.
+La suite diaria corre la semilla 1 y las de regresión (`regression_seeds.txt`); el CI, 100 (`SIM_SEEDS`).
