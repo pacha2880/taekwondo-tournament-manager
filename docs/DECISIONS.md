@@ -934,7 +934,8 @@ e invariantes. Hypothesis queda en `requirements-dev.txt`, fuera de la imagen de
   reparten al iniciar; los `called` y `ready` se mueven conservando la fase y las marcas.
 - Cambiar el área de una categoría mueve solo sus pendientes: el que ya está en combate termina donde está.
 - La asignación de a muchas combina los filtros (`age_division_id`, `gender`) con «y».
-- Mover un combate lo deja al final del área de destino; la posición se ajusta reordenando.
+- Mover un combate lo deja al final del área de destino; la posición se ajusta reordenando. Un `called` o `ready`
+  se mueve conservando la fase y las marcas, como al borrar un área.
 - Un round se carga aunque el combate no haya sido llamado.
 
 **Decisiones del usuario del mismo día:** el correo sale al vencer la fecha límite sin cron; el motivo de la victoria

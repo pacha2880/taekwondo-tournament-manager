@@ -99,7 +99,7 @@ en la cola de su área, desde 1, contiguo), `phase`, `red_inspected`, `blue_insp
 `matches_start_at` y `match_duration_minutes`. **Pendiente** = combate en la cola con `status` `pending` y sin rounds;
 **en combate** = `status` `pending` con algún round; **terminado** = cualquier otro `status`. **Carga** de un área =
 sus pendientes y en combate. Las rutas son la propuesta para los carriles. Las reglas que el backlog no decía se
-confirmaron el 2026-12-04 (`DECISIONS.md`); la fila «(a confirmar)» va con la opción recomendada hasta que se decida.
+confirmaron el 2026-12-04 (`DECISIONS.md`).
 
 #### Áreas y su borrado
 
@@ -178,7 +178,7 @@ lee la cola. Solo con el torneo `in_progress` (si no, `409`).
 | 3 | Mover a la misma área | Pasa al final de su área. |
 | 4 | Mover un combate en combate, terminado o fuera de la cola (pase directo) | `409`. |
 | 5 | Mover a un área inexistente o de otro torneo | `422`. Combate inexistente: `404`. |
-| 6 | Mover un combate `called` o `ready` | Se mueve conservando la fase (a confirmar). |
+| 6 | Mover un combate `called` o `ready` | Se mueve conservando la fase y las marcas de inspección. |
 | 7 | Mover deja el combate al final del destino; no se elige posición | Para ubicarlo, reordenar después. |
 | 8 | Reordenar A1 (t terminado en 1; a, b, c pendientes) con `[c, a, b]` | `200`: t, c, a, b. Los que no son pendientes conservan su número; los pendientes ocupan los demás en el orden enviado. |
 | 9 | `match_ids` al que le falta un pendiente, o que trae uno de otra área, terminado o en combate | `422`; no cambia nada. |
