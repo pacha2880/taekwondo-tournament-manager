@@ -927,6 +927,16 @@ e invariantes. Hypothesis queda en `requirements-dev.txt`, fuera de la imagen de
 - Firebase solo necesita el id del proyecto para verificar tokens (claves públicas de Google); Brevo necesita su
   clave en el entorno, y sin ella los correos quedan en la bandeja.
 
+**Reglas de la cola que faltaban (tablas de casos de la 0.11.0), decididas con el usuario:**
+- Orden por fase: la ronda se alinea desde la primera (la 1.ª ronda de todas las categorías del área, después la 2.ª…),
+  no desde la final. Dentro de una ronda, orden de categoría y después `slot`.
+- Borrar un área: sus combates terminados quedan sin área; antes de iniciar, sus categorías quedan sin área y se
+  reparten al iniciar; los `called` y `ready` se mueven conservando la fase y las marcas.
+- Cambiar el área de una categoría mueve solo sus pendientes: el que ya está en combate termina donde está.
+- La asignación de a muchas combina los filtros (`age_division_id`, `gender`) con «y».
+- Mover un combate lo deja al final del área de destino; la posición se ajusta reordenando.
+- Un round se carga aunque el combate no haya sido llamado.
+
 **Decisiones del usuario del mismo día:** el correo sale al vencer la fecha límite sin cron; el motivo de la victoria
 es lo mínimo (puntos, retiro, descalificación); el login actual convive con Firebase; poomsae no entra a la cola.
 

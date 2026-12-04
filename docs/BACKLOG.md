@@ -98,8 +98,8 @@ Nombres del esqueleto: `Area` (`name`, `color`), `Category.area_id`, y en `Match
 en la cola de su área, desde 1, contiguo), `phase`, `red_inspected`, `blue_inspected` y `finished_at`; en el torneo
 `matches_start_at` y `match_duration_minutes`. **Pendiente** = combate en la cola con `status` `pending` y sin rounds;
 **en combate** = `status` `pending` con algún round; **terminado** = cualquier otro `status`. **Carga** de un área =
-sus pendientes y en combate. Las rutas son la propuesta para los carriles. Las filas «(a confirmar)» completan una regla
-que el backlog no dice: van con la opción recomendada hasta que el usuario decida.
+sus pendientes y en combate. Las rutas son la propuesta para los carriles. Las reglas que el backlog no decía se
+confirmaron el 2026-12-04 (`DECISIONS.md`); la fila «(a confirmar)» va con la opción recomendada hasta que se decida.
 
 #### Áreas y su borrado
 
@@ -117,9 +117,9 @@ que el backlog no dice: van con la opción recomendada hasta que el usuario deci
 | 10 | `DELETE` de A1 con un combate en combate | `409`; no cambia nada. |
 | 11 | `DELETE` de A1 (cola: x1, y1, x2, y2, de las categorías X e Y), A2 con carga 3, A3 con carga 1 | `204`. Las categorías se procesan en el orden de su primer combate en A1: X va al final de A3 (x1, x2) y queda con `area_id` = A3; con A2 y A3 en carga 3, Y va a A2 (empate: menor `id`) con y1, y2. Los números de cada cola quedan contiguos. |
 | 12 | `DELETE` de A1 con una llave de exhibición pendiente | La llave se mueve entera como una categoría más, al final del área con menos carga. |
-| 13 | `DELETE` de A1 con combates `called` o `ready` | Se mueven conservando la fase y las marcas de inspección (a confirmar). |
-| 14 | `DELETE` de A1 con combates terminados | Los terminados quedan sin área (`area_id` y `queue_position` nulos) (a confirmar). |
-| 15 | `DELETE` de A1 antes de iniciar, con categorías asignadas | Esas categorías quedan sin área y se reparten al iniciar (a confirmar). |
+| 13 | `DELETE` de A1 con combates `called` o `ready` | Se mueven conservando la fase y las marcas de inspección. |
+| 14 | `DELETE` de A1 con combates terminados | Los terminados quedan sin área (`area_id` y `queue_position` nulos). |
+| 15 | `DELETE` de A1 antes de iniciar, con categorías asignadas | Esas categorías quedan sin área y se reparten al iniciar. |
 
 #### Área de cada categoría y asignación de a muchas
 
@@ -131,14 +131,14 @@ y/o `gender`. Responde `200` con las categorías que cambiaron.
 | 1 | `GET /categories` | Cada categoría trae `area_id`, nulo por defecto. |
 | 2 | `{"area_id": A1, "age_division_id": <Infantil>}` | Todas las categorías de Infantil (los dos géneros, todos los grupos) quedan en A1. |
 | 3 | `{"area_id": A2, "gender": "female"}` | Todas las categorías femeninas quedan en A2. |
-| 4 | `{"area_id": A2, "age_division_id": <Junior>, "gender": "male"}` | Solo Junior masculino: los filtros se combinan con «y» (a confirmar). |
+| 4 | `{"area_id": A2, "age_division_id": <Junior>, "gender": "male"}` | Solo Junior masculino: los filtros se combinan con «y». |
 | 5 | `{"area_id": A1, "category_ids": [3, 7]}` | Solo esas dos. |
 | 6 | Sin selector, o `category_ids` junto con un filtro | `422`; no cambia nada. |
 | 7 | Un `category_ids`, `age_division_id` o `area_id` inexistente o de otro torneo | `422`; no cambia nada. |
 | 8 | `"area_id": null` | Las categorías quedan sin área (antes de iniciar, se reparten al iniciar). |
 | 9 | En cualquier estado del torneo; sin token | `200`; sin token `401`, torneo inexistente `404`. |
 | 10 | En curso: X en A1 con cola de A1 (x1, z1, x2) y de A2 (w1); asignar X a A2 | A1: z1; A2: w1, x1, x2. |
-| 11 | Igual que 10, pero x1 está en combate | x1 se queda en A1 hasta terminar; solo pasan los pendientes (a confirmar). |
+| 11 | Igual que 10, pero x1 está en combate | x1 se queda en A1 hasta terminar; solo pasan los pendientes. |
 | 12 | Igual que 10, con un combate de X terminado | El terminado se queda en A1. |
 | 13 | Asignar a una categoría el área que ya tiene | Su cola no cambia. |
 
@@ -151,7 +151,7 @@ y/o `gender`. Responde `200` con las categorías que cambiaron.
 | 3 | Combates de una ronda posterior con un lado todavía por definir | Entran a la cola desde el sorteo. |
 | 4 | A1 con X (3 combates); sin área: Z (7), W (3) y V (1) | Se reparten de la que más combates tiene a la que menos (empate: orden de `GET /categories`), cada una al área de menor carga (empate: menor `id`): Z → A2 (7), W → A1 (6), V → A1 (7). Z, W y V quedan con su `area_id`. |
 | 5 | Categorías sin llave (un inscrito, Festival) | No suman combates; las sin área no cambian. |
-| 6 | Orden en un área con X (llave de 4: 2 combates de ronda 1 y la final) e Y (llave de 8 con 5 atletas: 1 combate de ronda 1, 2 de ronda 2 y la final), X antes que Y en `GET /categories` | X r1 s0, X r1 s1, Y r1, X r2 (final), Y r2 s0, Y r2 s1, Y r3 (final): por `round_number`, después orden de categoría, después `slot` (a confirmar: alinear por ronda desde la primera, no desde la final). |
+| 6 | Orden en un área con X (llave de 4: 2 combates de ronda 1 y la final) e Y (llave de 8 con 5 atletas: 1 combate de ronda 1, 2 de ronda 2 y la final), X antes que Y en `GET /categories` | X r1 s0, X r1 s1, Y r1, X r2 (final), Y r2 s0, Y r2 s1, Y r3 (final): por `round_number`, después orden de categoría, después `slot`: la ronda se alinea desde la primera, no desde la final. |
 | 7 | Después del reparto | En cada área, `queue_position` va de 1 a N; todos con `phase` `pending` y sin inspeccionar. |
 | 8 | Un área sin categorías | Cola vacía. |
 
@@ -179,7 +179,7 @@ lee la cola. Solo con el torneo `in_progress` (si no, `409`).
 | 4 | Mover un combate en combate, terminado o fuera de la cola (pase directo) | `409`. |
 | 5 | Mover a un área inexistente o de otro torneo | `422`. Combate inexistente: `404`. |
 | 6 | Mover un combate `called` o `ready` | Se mueve conservando la fase (a confirmar). |
-| 7 | Mover deja el combate al final del destino; no se elige posición | Para ubicarlo, reordenar después (a confirmar). |
+| 7 | Mover deja el combate al final del destino; no se elige posición | Para ubicarlo, reordenar después. |
 | 8 | Reordenar A1 (t terminado en 1; a, b, c pendientes) con `[c, a, b]` | `200`: t, c, a, b. Los que no son pendientes conservan su número; los pendientes ocupan los demás en el orden enviado. |
 | 9 | `match_ids` al que le falta un pendiente, o que trae uno de otra área, terminado o en combate | `422`; no cambia nada. |
 | 10 | Un id repetido | `422`. |
@@ -202,7 +202,7 @@ lee la cola. Solo con el torneo `in_progress` (si no, `409`).
 | 8 | Marcar en un `pending`, en combate o terminado | `409`. |
 | 9 | `DELETE /call` de un `called` o `ready` sin rounds | `200`: `pending` y las dos marcas en `false`. Con rounds: `409`. |
 | 10 | Cargar el primer round | El combate pasa a «en combate» (`status` `pending` con rounds); `phase` no cambia. |
-| 11 | Cargar un round en un combate que no fue llamado | Se acepta, como hoy (a confirmar). |
+| 11 | Cargar un round en un combate que no fue llamado | Se acepta, como hoy. |
 | 12 | Retiro (`POST /forfeit`) de un combate `called` | Igual que en la 0.10.0: `walkover` del rival. |
 
 #### Hora estimada
