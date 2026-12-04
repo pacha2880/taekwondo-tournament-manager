@@ -272,6 +272,31 @@ def test_a_postponed_tournament_can_change_its_date_after_registration_closed(
     assert resp.status_code == 200
 
 
+@pytest.mark.parametrize("status", ["registration_open", "weigh_in", "in_progress", "finished"])
+def test_with_registrations_the_date_cannot_move_to_another_year(
+    client, club, category, tournament, register_n_athletes, set_tournament_status, status
+):
+    # Hallazgo del modo caos: la edad se cuenta por el año del torneo, así que otro año dejaba a los inscritos fuera
+    # de su división de edad sin que nadie lo revisara.
+    register_n_athletes(client, club, category, 1)  # uno solo: sin llave, `finish` no espera combates
+    set_tournament_status(client, tournament["id"], status)
+    url = f"/api/v1/tournaments/{tournament['id']}"
+
+    other_year = client.patch(url, json={"date": "2027-01-10"})
+    same_year = client.patch(url, json={"date": "2026-12-20"})
+
+    assert other_year.status_code == 409
+    assert "año" in other_year.json()["detail"]
+    assert same_year.status_code == 200
+    assert client.get(url).json()["date"] == "2026-12-20"
+
+
+def test_without_registrations_the_date_can_move_to_another_year(client, tournament):
+    resp = client.patch(f"/api/v1/tournaments/{tournament['id']}", json={"date": "2027-01-10"})
+
+    assert resp.status_code == 200
+
+
 def test_the_deadline_can_move_but_not_be_cleared_while_registration_is_open(client, tournament):
     url = f"/api/v1/tournaments/{tournament['id']}"
 
