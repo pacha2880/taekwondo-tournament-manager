@@ -18,7 +18,7 @@ en Notion apenas llega a `dev` (después del push; ver la skill `commit`). **Sol
 
 Integra dos sesiones de diseño que están sin commitear en sus worktrees (refinamiento del 2026-12-01).
 
-- [ ] **Concurrencia** (worktree `adoring-kilby-90b29a`, «modo caos»):
+- [x] **Concurrencia** (worktree `adoring-kilby-90b29a`, «modo caos»):
   - Problema: con Postgres y requests repetidos a la vez, `start` respondía 500 (sorteaba dos veces), y el
     pesaje y `finish` se aceptaban dos veces.
   - Arreglo: `SELECT … FOR UPDATE` en las acciones de estado, la inscripción, los rounds y el retiro.

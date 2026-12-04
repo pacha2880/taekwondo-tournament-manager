@@ -264,6 +264,9 @@ que ocurre solo al vencer la fecha límite:
   a más tardar a las 19:59 de la víspera. Mientras se puede mover, la fecha del torneo tampoco puede pasar a ese día
   o antes (`422`); después sí (un torneo postergado). Se puede mover en `draft` y en `registration_open`; una vez vencida
   (`weigh_in` en adelante), `409`. `null` la borra, solo en `draft`.
+- **Fecha del torneo (`date`):** con atletas inscritos no puede pasar a otro año (`409`), en ningún estado: la edad de
+  cada atleta se cuenta por el año del torneo, y otro año lo sacaría de su división de edad. Dentro del mismo año se
+  puede mover (con el límite de la fecha límite de arriba).
 - **`weigh_in` (pesaje):** el torneo entra solo cuando vence la fecha límite; no hace falta ninguna acción. Para
   cerrar antes, `POST /api/v1/tournaments/{id}/close-registration` (el botón «Pasar a Pesaje»): la fecha límite
   pasa a ser ahora. Solo desde `registration_open`. En este estado se pesa (ver «Pesaje»).

@@ -35,11 +35,17 @@ from app.services.results import club_ranking, list_podiums
 router = APIRouter(prefix="/api/v1/tournaments", tags=[TAG_TOURNAMENTS])
 
 
-def get_tournament_or_404(db: Session, tournament_id: int) -> Tournament:
-    tournament = db.get(Tournament, tournament_id)
+def get_tournament_or_404(db: Session, tournament_id: int, lock: bool = False) -> Tournament:
+    tournament = db.get(Tournament, tournament_id, with_for_update=lock)
     if not tournament:
         raise HTTPException(status_code=404, detail="Torneo no encontrado")
     return tournament
+
+
+def lock_tournament_or_404(db: Session, tournament_id: int) -> Tournament:
+    """El torneo, bloqueado hasta el commit (en Postgres; SQLite lo ignora). Lo usa toda escritura que primero revisa un
+    estado: sin el bloqueo, dos requests a la vez (doble clic, reintento) pasan los dos la revisión."""
+    return get_tournament_or_404(db, tournament_id, lock=True)
 
 
 def get_visible_tournament_or_404(db: Session, tournament_id: int, is_admin: bool) -> Tournament:
@@ -149,11 +155,13 @@ def get_tournament_ranking(tournament_id: Int4, db: Session = Depends(get_db)):
     "(`registration_deadline`) solo se puede cambiar en `draft` o `registration_open` (409 en otro estado, incluido "
     "`weigh_in`); debe ser futura (422), llevar zona horaria y caer antes del día del torneo, contando el día en UTC "
     "(422; con el torneo en `draft` o `registration_open` tampoco se puede mover la fecha del torneo a ese día o "
-    "antes); `null` la borra, pero solo en `draft` (422 con las inscripciones abiertas). Requiere token.",
+    "antes); `null` la borra, pero solo en `draft` (422 con las inscripciones abiertas). Con atletas inscritos, la "
+    "fecha del torneo no puede pasar a otro año (409): la edad de cada atleta se cuenta por el año del torneo. "
+    "Requiere token.",
     responses=errors(
         {
             404: "El torneo no existe.",
-            409: "La fecha límite solo se cambia en `draft` o `registration_open`; los puntos, solo en `draft`.",
+            409: "La fecha límite solo se cambia en `draft` o `registration_open`; los puntos, solo en `draft`; con inscritos, la fecha no pasa a otro año.",
         },
         auth=True,
     ),
@@ -166,6 +174,8 @@ def update_tournament(tournament_id: Int4, payload: TournamentUpdate, db: Sessio
         raise HTTPException(status_code=422, detail=f"Estos campos no pueden quedar vacíos: {', '.join(emptied)}")
     if any(field.startswith("points_") for field in changes):
         require_draft_for_ranking_points(tournament)
+    if "date" in changes:
+        _require_same_year_if_there_are_registrations(db, tournament, changes["date"])
     if "registration_deadline" in changes:
         changes["registration_deadline"] = _checked_deadline(tournament, changes["registration_deadline"])
     if changes.keys() & {"date", "registration_deadline"}:
@@ -193,6 +203,22 @@ def _checked_deadline(tournament: Tournament, deadline: datetime | None) -> date
     if deadline <= clock.utc_now():
         raise HTTPException(status_code=422, detail="La fecha límite de inscripción debe ser futura")
     return deadline.astimezone(timezone.utc).replace(tzinfo=None)
+
+
+def _require_same_year_if_there_are_registrations(db: Session, tournament: Tournament, new_date) -> None:
+    # Ages are counted by the tournament's year (Art. 4 WT): another year would move every registered athlete out of
+    # (or into) their age division without anyone checking.
+    if new_date.year == tournament.date.year:
+        return
+    has_registrations = db.scalar(
+        select(Registration.id).join(Category).where(Category.tournament_id == tournament.id).limit(1)
+    )
+    if has_registrations:
+        raise HTTPException(
+            status_code=409,
+            detail="Con atletas inscritos el torneo no puede pasar a otro año: la edad de cada uno se cuenta por el año "
+            "del torneo",
+        )
 
 
 def _require_deadline_before_tournament_day(tournament: Tournament, changes: dict) -> None:
@@ -223,7 +249,7 @@ def _require_deadline_before_tournament_day(tournament: Tournament, changes: dic
     ),
 )
 def open_registration(tournament_id: Int4, db: Session = Depends(get_db)):
-    tournament = get_tournament_or_404(db, tournament_id)
+    tournament = lock_tournament_or_404(db, tournament_id)
     require_tournament_status(
         tournament, TournamentStatus.DRAFT, "Solo se pueden abrir las inscripciones de un torneo en preparación"
     )
@@ -246,7 +272,7 @@ def open_registration(tournament_id: Int4, db: Session = Depends(get_db)):
     ),
 )
 def close_registration(tournament_id: Int4, db: Session = Depends(get_db)):
-    tournament = get_tournament_or_404(db, tournament_id)
+    tournament = lock_tournament_or_404(db, tournament_id)
     require_tournament_status(tournament, TournamentStatus.REGISTRATION_OPEN, "Las inscripciones no están abiertas")
     tournament.registration_deadline = clock.utc_now().replace(tzinfo=None)
     db.commit()
@@ -268,7 +294,7 @@ def close_registration(tournament_id: Int4, db: Session = Depends(get_db)):
     responses=errors({404: "El torneo no existe.", 409: "El torneo no está en `weigh_in`."}, auth=True),
 )
 def start_tournament(tournament_id: Int4, db: Session = Depends(get_db)):
-    tournament = get_tournament_or_404(db, tournament_id)
+    tournament = lock_tournament_or_404(db, tournament_id)
     if tournament.status in (TournamentStatus.IN_PROGRESS, TournamentStatus.FINISHED):
         raise HTTPException(status_code=409, detail="El torneo ya empezó")
     require_tournament_status(tournament, TournamentStatus.WEIGH_IN, "El torneo solo se inicia desde el pesaje")
@@ -305,7 +331,7 @@ def start_tournament(tournament_id: Int4, db: Session = Depends(get_db)):
     ),
 )
 def finish_tournament(tournament_id: Int4, db: Session = Depends(get_db)):
-    tournament = get_tournament_or_404(db, tournament_id)
+    tournament = lock_tournament_or_404(db, tournament_id)
     require_tournament_status(tournament, TournamentStatus.IN_PROGRESS, "Solo se puede finalizar un torneo en curso")
     require_all_matches_played(tournament)
     tournament.stored_status = TournamentStatus.FINISHED
