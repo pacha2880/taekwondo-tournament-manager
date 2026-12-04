@@ -229,8 +229,8 @@ con `GET /matches/{id}`, como siempre.
 Áreas de competición, la cola de combates de cada una, la mesa de inspección y la hora estimada. Por ahora están los
 datos; los endpoints llegan en los próximos PRs de la 0.11.0 (grupos «Áreas» y «Pantalla en vivo»).
 
-- Todo torneo nace con **2 áreas**: «Área 1» (`#1E88E5`) y «Área 2» (`#43A047`). Los torneos que ya existían y no
-  estaban `finished` también las tienen.
+- Todo torneo nace con **2 áreas**: «Área 1» (`#1E88E5`) y «Área 2» (`#43A047`). Los torneos que ya existían sin
+  iniciar (`draft`, `registration_open`, `weigh_in`) también las tienen; los ya iniciados, no.
 - **Hora estimada:** el torneo suma `matches_start_at` (hora de inicio de los combates; nula por defecto) y
   `match_duration_minutes` (10 por defecto). `matches_start_at` se envía con `PATCH` en ISO 8601 **con zona horaria**
   (sin zona, `422`) y se devuelve en UTC, como la fecha límite; se cambia hasta iniciar el torneo (`draft`,
@@ -238,7 +238,7 @@ datos; los endpoints llegan en los próximos PRs de la 0.11.0 (grupos «Áreas»
   solo se cambia en `draft` (`409`).
 - Las categorías suman `area_id` (nulo mientras no se asigna).
 - Los combates suman `area_id` y `queue_position` (área y número en su cola; nulos fuera de la cola), `phase`
-  (`pending`, `called` o `ready`; aparte de `status`, que no cambia), `red_inspected`, `blue_inspected` y
+  (`pending`, `called` o `ready`; aparte de `status`, que no cambia; `null` en un combate terminado), `red_inspected`, `blue_inspected` y
   `finished_at` (hora real de fin, en UTC). «En combate» es `status` `pending` con algún round; no es una fase.
 
 ## Atletas

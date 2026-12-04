@@ -1,7 +1,6 @@
 """Cola de combates de cada área del día del evento (tablas de casos de la 0.11.0 en docs/BACKLOG.md).
 
-Pendiente = combate de la cola con `status` `pending` y sin rounds; carga de un área = sus combates de la cola que no
-terminaron. Cada función hace flush, no commit: lo hace quien llama.
+Pendiente = combate de la cola con `status` `pending` y sin rounds; carga de un área = cuántos pendientes tiene. Cada función hace flush, no commit: lo hace quien llama.
 """
 
 from sqlalchemy.orm import Session

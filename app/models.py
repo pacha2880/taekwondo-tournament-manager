@@ -71,7 +71,8 @@ class MatchStatus(str, enum.Enum):
 class MatchPhase(str, enum.Enum):
     """Fase del combate en la cola de su área, aparte de `status`: `pending` (en la cola), `called` (llamado a la mesa
     de inspección) y `ready` (listo: los dos lados inspeccionados; se cumple solo, nadie lo marca). «En combate» (tiene
-    rounds y sigue `pending`) y «terminado» (cualquier otro `status`) no son fases: salen de `status` y los rounds."""
+    rounds y sigue `pending`) y «terminado» (cualquier otro `status`) no son fases: salen de `status` y los rounds; un
+    combate terminado no tiene fase."""
 
     PENDING = "pending"
     CALLED = "called"
@@ -345,8 +346,9 @@ class Match(Base):
     # Cola del día del evento: área, número en su cola (desde 1, contiguo) y fase. Los pases directos no entran.
     area_id: Mapped[int | None] = mapped_column(ForeignKey("areas.id"), nullable=True)
     queue_position: Mapped[int | None] = mapped_column(Integer, nullable=True)
-    phase: Mapped[MatchPhase] = mapped_column(
-        Enum(MatchPhase), nullable=False, default=MatchPhase.PENDING, server_default=MatchPhase.PENDING.name
+    # Se escribe `stored_phase`; `phase` es nula en un combate terminado (ver la propiedad).
+    stored_phase: Mapped[MatchPhase] = mapped_column(
+        "phase", Enum(MatchPhase), nullable=False, default=MatchPhase.PENDING, server_default=MatchPhase.PENDING.name
     )
     red_inspected: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=false())
     blue_inspected: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=false())
@@ -358,6 +360,11 @@ class Match(Base):
     round_scores: Mapped[list["RoundScore"]] = relationship(
         back_populates="match", cascade="all, delete-orphan"
     )
+
+    @property
+    def phase(self) -> MatchPhase | None:
+        """La fase solo tiene sentido mientras el combate no terminó."""
+        return None if self.status in FINAL_MATCH_STATUSES else self.stored_phase
 
 
 class RoundScore(Base):

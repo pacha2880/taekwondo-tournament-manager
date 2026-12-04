@@ -17,10 +17,14 @@ minor. Las reglas de las migraciones de base de datos están en
   al leerla; `PATCH` hasta iniciar el torneo, `409` después) y `match_duration_minutes` (10 por defecto, de 1 a 60;
   `PATCH` solo en `draft`).
 - Las categorías suman `area_id`. Los combates suman `area_id`, `queue_position`, `phase` (`pending`, `called`,
-  `ready`), `red_inspected`, `blue_inspected` y `finished_at`. El `status` del combate no cambia.
+  `ready`; `null` en un combate terminado), `red_inspected`, `blue_inspected` y `finished_at`. El `status` del combate
+  no cambia.
+- `POST /tournaments/{id}/exhibition-brackets` acepta `area_id` (opcional): el área a cuya cola van sus combates. `422`
+  si el área no existe o es de otro torneo. La cola todavía no está implementada: con `area_id` válido, hoy falla.
 
 ### Migración
-- `b2d7f4a91c38` crea `areas` (con las 2 áreas por defecto en cada torneo que no está `finished`), suma `area_id` a
+- `b2d7f4a91c38` crea `areas` (con las 2 áreas por defecto en cada torneo sin iniciar: `draft`, `registration_open` o
+  `weigh_in`; los ya iniciados o `finished` quedan sin áreas porque no tienen cola), suma `area_id` a
   `categories`, `matches_start_at` y `match_duration_minutes` a `tournaments`, y a `matches` el área, el número en la
   cola, la fase, las marcas de inspección y la hora real de fin. Todo aditivo.
 

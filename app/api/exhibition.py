@@ -8,9 +8,10 @@ from app.api.tournaments import get_tournament_or_404, get_visible_tournament_or
 from app.api_docs import TAG_BRACKETS, errors
 from app.auth import ADMIN_ONLY, OPTIONAL_TOKEN, is_admin_request
 from app.database import get_db
-from app.models import Athlete, Bracket
+from app.models import Area, Athlete, Bracket
 from app.schemas import BracketRead, ExhibitionBracketCreate, ExhibitionCandidateRead, Int4
 from app.services.brackets import generate_exhibition_bracket
+from app.services.queue import enqueue_exhibition
 from app.services.results import exhibition_candidates
 
 router = APIRouter(prefix="/api/v1", tags=[TAG_BRACKETS])
@@ -52,7 +53,8 @@ def list_exhibition_candidates(tournament_id: Int4, db: Session = Depends(get_db
     "sin él, la llave es «Exhibición N». Todos tienen que ser campeones sin pelea del torneo (ver "
     "`exhibition-candidates`); si alguno no lo es, responde 422 con sus nombres. Un atleta puede estar en varias "
     "llaves. Se gana con 2 rounds y los combates se cargan con `POST /matches/{id}/rounds`. No suma al podio ni al "
-    "ranking. Solo con el torneo en curso. Requiere token.",
+    "ranking. `area_id` (opcional) es el área a cuya cola van sus combates (422 si no existe o es de otro torneo). Solo "
+    "con el torneo en curso. Requiere token.",
     responses=errors({404: "El torneo no existe.", 409: "El torneo no está en curso."}, auth=True),
 )
 def create_exhibition_bracket(tournament_id: Int4, payload: ExhibitionBracketCreate, db: Session = Depends(get_db)):
@@ -64,7 +66,14 @@ def create_exhibition_bracket(tournament_id: Int4, payload: ExhibitionBracketCre
         names = dict(db.execute(select(Athlete.id, Athlete.name).where(Athlete.id.in_(not_champions))).all())
         listed = ", ".join(names.get(athlete_id, str(athlete_id)) for athlete_id in not_champions)
         raise HTTPException(status_code=422, detail=f"No son campeones sin pelea de este torneo: {listed}")
+    area = None
+    if payload.area_id is not None:
+        area = db.get(Area, payload.area_id)
+        if area is None or area.tournament_id != tournament.id:
+            raise HTTPException(status_code=422, detail="El área no existe en este torneo")
     bracket = generate_exhibition_bracket(db, tournament, payload.athlete_ids, payload.name)
+    if area is not None:
+        enqueue_exhibition(db, bracket, area)
     db.commit()
     db.refresh(bracket)
     return read_bracket(db, bracket)

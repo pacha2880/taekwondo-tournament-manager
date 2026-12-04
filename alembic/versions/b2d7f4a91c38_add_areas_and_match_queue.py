@@ -20,7 +20,8 @@ depends_on: Union[str, Sequence[str], None] = None
 # SQLAlchemy guarda los NOMBRES del enum (en mayúscula).
 match_phase = sa.Enum('PENDING', 'CALLED', 'READY', name='matchphase')
 
-# Las mismas 2 áreas con que nace un torneo nuevo (app/services/queue.py); la migración no importa `app`.
+# Las mismas 2 áreas con que nace un torneo nuevo (app/services/queue.py); la migración no importa `app`. Solo para los
+# torneos sin iniciar (`weigh_in` se guarda como REGISTRATION_OPEN): los iniciados no tienen cola.
 DEFAULT_AREAS = [("Área 1", "#1E88E5"), ("Área 2", "#43A047")]
 
 
@@ -55,7 +56,7 @@ def upgrade() -> None:
         op.execute(
             sa.text(
                 "INSERT INTO areas (tournament_id, name, color) SELECT id, :name, :color FROM tournaments "
-                "WHERE status <> 'FINISHED'"
+                "WHERE status IN ('DRAFT', 'REGISTRATION_OPEN')"
             ).bindparams(name=name, color=color)
         )
 

@@ -622,10 +622,11 @@ class MatchRead(BaseModel):
         default=None,
         description="Número del combate en la cola de su área, desde 1. Es nulo sin área.",
     )
-    phase: MatchPhase = Field(
-        default=MatchPhase.PENDING,
+    phase: MatchPhase | None = Field(
+        default=None,
         description="Fase en la cola: `pending`, `called` (llamado a la mesa de inspección) o `ready` (los dos lados "
-        "inspeccionados). «En combate» es `status` `pending` con rounds; «terminado», cualquier otro `status`.",
+        "inspeccionados). «En combate» es `status` `pending` con rounds. Es nula en un combate terminado (cualquier "
+        "otro `status`): la fase solo tiene sentido mientras no terminó.",
     )
     red_inspected: bool = Field(default=False, description="Si el lado rojo ya pasó la mesa de inspección.")
     blue_inspected: bool = Field(default=False, description="Si el lado azul ya pasó la mesa de inspección.")
