@@ -10,8 +10,8 @@ estado, editores ni redirecciones a archivos). No leas `confidencial/` ni `.env`
 
 - Usá Grep y Glob primero; leé solo los fragmentos que hagan falta, no archivos enteros. Ignorá `.venv/`,
   `__pycache__/` y `*.db`.
-- Si necesitás git, el repo vive en WSL: `MSYS_NO_PATHCONV=1 wsl.exe -d Ubuntu-22.04 -- git -C
-  /home/pacha/proyectos/taekwondo-torneos <comando>`.
+- Si necesitás git: `git -c safe.directory=* -C <ruta> <comando>`, con la ruta del worktree que trae el encargo o el
+  checkout principal `\\wsl.localhost\ubuntu-22.04\home\pacha\proyectos\taekwondo-torneos`.
 - Contexto rápido: API FastAPI en `app/` (rutas en `app/api/`, reglas en `app/services/`, modelos en
   `app/models.py`, schemas en `app/schemas.py`), tests en `tests/`, decisiones en `docs/DECISIONS.md`.
 

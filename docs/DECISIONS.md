@@ -46,6 +46,7 @@ actualiza el estado acá.
 | 2026-11-30 | [Medallas con retiros y descalificados (0.10.0)](#2026-11-30--medallas-con-retiros-y-descalificados-0100) | Vigente |
 | 2026-12-01 | [Orden del backlog: el día del evento antes que las cuentas](#2026-12-01--orden-del-backlog-el-día-del-evento-antes-que-las-cuentas) | Vigente |
 | 2026-12-03 | [Respuestas de Abel a los documentos del día del evento, roles, cuentas y poomsae](#2026-12-03--respuestas-de-abel-a-los-documentos-del-día-del-evento-roles-cuentas-y-poomsae) | Vigente |
+| 2026-12-04 | [Fábrica: PRs a `dev`, esqueleto en serie y carriles en paralelo](#2026-12-04--fábrica-prs-a-dev-esqueleto-en-serie-y-carriles-en-paralelo) | Vigente |
 
 ## 2026-09-11 — Render + Neon en vez de Railway/Fly.io/Render-Postgres
 
@@ -892,3 +893,37 @@ Correos por cada inscripción no los pidió nadie.
 **Poomsae: un puntaje final y sin empates.** Los pulsadores del club ya promedian jueces, formas y desempate, así que
 la API rechaza un puntaje repetido en la categoría en vez de modelar desempates. El competidor solo en su categoría
 necesita un mínimo por grupo de grado para cada medalla, porque así lo pide el reglamento y cambia con él.
+
+## 2026-12-04 — Fábrica: PRs a `dev`, esqueleto en serie y carriles en paralelo
+
+El usuario pidió implementar todo el backlog sin estar presente. Dos agentes propusieron cómo, uno a favor del
+paralelismo y otro de la serie; el consenso está en la skill `fabrica`.
+
+**Nada directo a `dev`.** Cada bloque va en su rama y su PR, y el CI corre SQLite y Postgres en el PR (antes solo en
+el PR a `main`, así que los bloqueos de fila de la 0.10.1 y las migraciones no se probaban hasta el final). El CI
+además exige una sola cabeza de Alembic y `alembic check`.
+
+**Esqueleto en serie, carriles en paralelo.** Lo que toca `app/models.py`, `app/schemas.py` o `alembic/` va en un PR
+por versión antes que el resto: la cadena de migraciones es lineal y dos carriles que la tocan chocan. Después, hasta 3
+carriles con archivos de `app/` disjuntos; se mergean de a uno y los demás se rebasan.
+
+**Pruebas al azar sin mirar el código.** El simulador y el oráculo no importan `app`; cada bloque les suma sus acciones
+e invariantes. Hypothesis queda en `requirements-dev.txt`, fuera de la imagen de producción.
+
+**Detalles que no son de negocio y se decidieron sin preguntar:**
+- La cola tiene solo combates con algún atleta por definir o definidos; los byes no entran. Llamar a uno sin los dos
+  atletas da 409. Reordenar recibe exactamente los pendientes del área (422 si no coinciden).
+- «Carga» de un área = combates pendientes. No se puede borrar la última área (409).
+- `called` y la marca de inspeccionado se deshacen mientras el combate no tenga rounds.
+- Si un combate termina antes de lo estimado, los siguientes también se adelantan. Sin hora de inicio de los combates,
+  la hora estimada es nula.
+- El admin del `.env` sigue siendo superadmin; las llaves de exhibición las arma el admin; las contraseñas del equipo se
+  guardan con hash (dependencia nueva).
+- «El combate siguiente ya se peleó» = tiene rounds o está terminado. `finish` cierra las correcciones.
+- Atleta «parecido»: mismo nombre normalizado (sin tildes ni mayúsculas) y misma fecha de nacimiento.
+- Poomsae usa las mismas divisiones de edad y grupos de grado de la estructura del torneo.
+- Firebase solo necesita el id del proyecto para verificar tokens (claves públicas de Google); Brevo necesita su
+  clave en el entorno, y sin ella los correos quedan en la bandeja.
+
+**Decisiones del usuario del mismo día:** el correo sale al vencer la fecha límite sin cron; el motivo de la victoria
+es lo mínimo (puntos, retiro, descalificación); el login actual convive con Firebase; poomsae no entra a la cola.
