@@ -103,9 +103,10 @@ def delete_registration(registration_id: Int4, db: Session = Depends(get_db)):
     registration = db.get(Registration, registration_id)
     if not registration:
         raise HTTPException(status_code=404, detail="Inscripción no encontrada")
-    require_tournament_status(
-        registration.category.tournament, TournamentStatus.REGISTRATION_OPEN, "Las inscripciones no están abiertas"
-    )
+    tournament = lock_tournament_or_404(db, registration.category.tournament_id)
+    if not db.get(Registration, registration_id, populate_existing=True):  # la borraron mientras esperaba el bloqueo
+        raise HTTPException(status_code=404, detail="Inscripción no encontrada")
+    require_tournament_status(tournament, TournamentStatus.REGISTRATION_OPEN, "Las inscripciones no están abiertas")
     db.delete(registration)
     db.commit()
     return Response(status_code=204)

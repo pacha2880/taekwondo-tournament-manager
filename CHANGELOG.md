@@ -16,7 +16,7 @@ minor. Las reglas de las migraciones de base de datos están en
 
 ### Fixed
 - El mismo request enviado varias veces a la vez (doble clic, reintento) ya no responde `500` ni se aplica dos veces:
-  `start`, `finish`, `open-registration`, `close-registration`, el pesaje, la inscripción, la carga de un round y el
+  `start`, `finish`, `open-registration`, `close-registration`, editar el torneo o su estructura de categorías, la exhibición, borrar una inscripción, el pesaje, la inscripción, la carga de un round y el
   retiro (`forfeit` y deshacerlo) responden `2xx` una sola vez y `409` las demás. Antes, `start` repetido respondía `500` y el pesaje o `finish` se
   aceptaban más de una vez.
 

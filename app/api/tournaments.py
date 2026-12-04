@@ -167,7 +167,7 @@ def get_tournament_ranking(tournament_id: Int4, db: Session = Depends(get_db)):
     ),
 )
 def update_tournament(tournament_id: Int4, payload: TournamentUpdate, db: Session = Depends(get_db)):
-    tournament = get_tournament_or_404(db, tournament_id)
+    tournament = lock_tournament_or_404(db, tournament_id)
     changes = payload.model_dump(exclude_unset=True)
     emptied = [field for field, value in changes.items() if value is None and field != "registration_deadline"]
     if emptied:

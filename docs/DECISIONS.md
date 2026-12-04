@@ -956,7 +956,7 @@ carreras no existen en SQLite): en SQLite se saltea y corre en el job `pytest-po
 escrituras que revisan un estado antes de cambiarlo bloquean la fila con `SELECT ... FOR UPDATE`: el torneo en las
 acciones del ciclo y al inscribir (`lock_tournament_or_404`), la inscripción en el pesaje y el combate al cargar un
 round o registrar (o deshacer) un retiro. El segundo request espera al primero y ve el estado nuevo: `409`. SQLite
-ignora el bloqueo, por eso estas pruebas se saltean sin Postgres. Todo endpoint nuevo que revise un estado antes de
+ignora el bloqueo, por eso estas pruebas se saltean sin Postgres. También bloquean el torneo `PATCH` del torneo, la estructura de categorías, la exhibición (crear y borrar) y borrar una inscripción. Orden fijo para no crear esperas cruzadas con `finish`: primero el torneo y después el combate. Lo único que no bloquea el torneo es el pesaje: solo cambia su inscripción, y `start` y `close-registration` lo dejan fuera de ese estado revisando el torneo antes. Todo endpoint nuevo que revise un estado antes de
 escribir tiene que bloquear igual.
 
 **Con inscritos, la fecha del torneo no pasa a otro año (`409`).** Primer hallazgo del caos: la edad se cuenta por el
