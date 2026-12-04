@@ -92,6 +92,171 @@ A eso le suma lo que falta. Todo es aditivo: el `status` del combate no cambia. 
 - [ ] Operación del día del evento, sin código: el servicio de producción no puede dormirse (plan pago de Render ese
       día, o un ping).
 
+### Tablas de casos de la 0.11.0
+
+Nombres del esqueleto: `Area` (`name`, `color`), `Category.area_id`, y en `Match` `area_id`, `queue_position` (número
+en la cola de su área, desde 1, contiguo), `phase`, `red_inspected`, `blue_inspected` y `finished_at`; en el torneo
+`matches_start_at` y `match_duration_minutes`. **Pendiente** = combate en la cola con `status` `pending` y sin rounds;
+**en combate** = `status` `pending` con algún round; **terminado** = cualquier otro `status`. **Carga** de un área =
+sus pendientes y en combate. Las rutas son la propuesta para los carriles. Las filas «(a confirmar)» completan una regla
+que el backlog no dice: van con la opción recomendada hasta que el usuario decida.
+
+#### Áreas y su borrado
+
+| # | Situación | Resultado esperado |
+|---|---|---|
+| 1 | `POST /tournaments` | El torneo nace con 2 áreas: «Área 1» (`#1E88E5`) y «Área 2» (`#43A047`), en ese orden. |
+| 2 | Migración sobre torneos existentes | Cada torneo que no está `finished` queda con esas 2 áreas; uno `finished`, sin áreas. |
+| 3 | `GET /tournaments/{id}/areas` | `200`, ordenadas por `id`, cada una con `id`, `tournament_id`, `name`, `color`. Público; `draft` sin token o torneo inexistente: `404`. |
+| 4 | `POST /tournaments/{id}/areas` `{"name": "Área 3", "color": "#FB8C00"}` con token, en cualquier estado (de `draft` a `finished`) | `201` con el área. Sin token `401`; torneo inexistente `404`. |
+| 5 | Crear o renombrar con el nombre de otra área del mismo torneo | `409`. El mismo nombre en otro torneo: `201`. |
+| 6 | `color` que no es `#RRGGBB` (`"rojo"`, `"#12345"`), `name` vacío o de más de 60 caracteres | `422`. |
+| 7 | `PATCH /areas/{id}` con `name` o `color` | `200`; lo que no se envía no cambia. Área inexistente `404`. |
+| 8 | `DELETE /areas/{id}` de un área sin combates ni categorías | `204`. |
+| 9 | `DELETE` de la única área del torneo | `409`. |
+| 10 | `DELETE` de A1 con un combate en combate | `409`; no cambia nada. |
+| 11 | `DELETE` de A1 (cola: x1, y1, x2, y2, de las categorías X e Y), A2 con carga 3, A3 con carga 1 | `204`. Las categorías se procesan en el orden de su primer combate en A1: X va al final de A3 (x1, x2) y queda con `area_id` = A3; con A2 y A3 en carga 3, Y va a A2 (empate: menor `id`) con y1, y2. Los números de cada cola quedan contiguos. |
+| 12 | `DELETE` de A1 con una llave de exhibición pendiente | La llave se mueve entera como una categoría más, al final del área con menos carga. |
+| 13 | `DELETE` de A1 con combates `called` o `ready` | Se mueven conservando la fase y las marcas de inspección (a confirmar). |
+| 14 | `DELETE` de A1 con combates terminados | Los terminados quedan sin área (`area_id` y `queue_position` nulos) (a confirmar). |
+| 15 | `DELETE` de A1 antes de iniciar, con categorías asignadas | Esas categorías quedan sin área y se reparten al iniciar (a confirmar). |
+
+#### Área de cada categoría y asignación de a muchas
+
+`PUT /tournaments/{id}/category-areas` con `area_id` (o `null`) y un selector: `category_ids`, o `age_division_id`
+y/o `gender`. Responde `200` con las categorías que cambiaron.
+
+| # | Situación | Resultado esperado |
+|---|---|---|
+| 1 | `GET /categories` | Cada categoría trae `area_id`, nulo por defecto. |
+| 2 | `{"area_id": A1, "age_division_id": <Infantil>}` | Todas las categorías de Infantil (los dos géneros, todos los grupos) quedan en A1. |
+| 3 | `{"area_id": A2, "gender": "female"}` | Todas las categorías femeninas quedan en A2. |
+| 4 | `{"area_id": A2, "age_division_id": <Junior>, "gender": "male"}` | Solo Junior masculino: los filtros se combinan con «y» (a confirmar). |
+| 5 | `{"area_id": A1, "category_ids": [3, 7]}` | Solo esas dos. |
+| 6 | Sin selector, o `category_ids` junto con un filtro | `422`; no cambia nada. |
+| 7 | Un `category_ids`, `age_division_id` o `area_id` inexistente o de otro torneo | `422`; no cambia nada. |
+| 8 | `"area_id": null` | Las categorías quedan sin área (antes de iniciar, se reparten al iniciar). |
+| 9 | En cualquier estado del torneo; sin token | `200`; sin token `401`, torneo inexistente `404`. |
+| 10 | En curso: X en A1 con cola de A1 (x1, z1, x2) y de A2 (w1); asignar X a A2 | A1: z1; A2: w1, x1, x2. |
+| 11 | Igual que 10, pero x1 está en combate | x1 se queda en A1 hasta terminar; solo pasan los pendientes (a confirmar). |
+| 12 | Igual que 10, con un combate de X terminado | El terminado se queda en A1. |
+| 13 | Asignar a una categoría el área que ya tiene | Su cola no cambia. |
+
+#### Reparto al iniciar y orden por fase de la llave
+
+| # | Situación | Resultado esperado |
+|---|---|---|
+| 1 | `start` con la categoría X en A1 | Todos los combates de X que entran a la cola quedan en A1. |
+| 2 | Pases directos y combates que ya nacen terminados (`walkover`, `no_contest` por descalificados) | No entran a la cola: `area_id` y `queue_position` nulos. |
+| 3 | Combates de una ronda posterior con un lado todavía por definir | Entran a la cola desde el sorteo. |
+| 4 | A1 con X (3 combates); sin área: Z (7), W (3) y V (1) | Se reparten de la que más combates tiene a la que menos (empate: orden de `GET /categories`), cada una al área de menor carga (empate: menor `id`): Z → A2 (7), W → A1 (6), V → A1 (7). Z, W y V quedan con su `area_id`. |
+| 5 | Categorías sin llave (un inscrito, Festival) | No suman combates; las sin área no cambian. |
+| 6 | Orden en un área con X (llave de 4: 2 combates de ronda 1 y la final) e Y (llave de 8 con 5 atletas: 1 combate de ronda 1, 2 de ronda 2 y la final), X antes que Y en `GET /categories` | X r1 s0, X r1 s1, Y r1, X r2 (final), Y r2 s0, Y r2 s1, Y r3 (final): por `round_number`, después orden de categoría, después `slot` (a confirmar: alinear por ronda desde la primera, no desde la final). |
+| 7 | Después del reparto | En cada área, `queue_position` va de 1 a N; todos con `phase` `pending` y sin inspeccionar. |
+| 8 | Un área sin categorías | Cola vacía. |
+
+#### Exhibición en la cola
+
+| # | Situación | Resultado esperado |
+|---|---|---|
+| 1 | `POST /tournaments/{id}/exhibition-brackets` con `"area_id": A2` | `201`; sus combates de la cola van al final de A2, por ronda y `slot`. |
+| 2 | Sin `area_id` | Al final del área con menos carga (empate: menor `id`). |
+| 3 | `area_id` inexistente o de otro torneo | `422`; no se crea la llave. |
+| 4 | Pases directos de la exhibición | No entran a la cola. |
+| 5 | `DELETE /exhibition-brackets/{id}` | Sus combates salen de la cola y los números del área quedan contiguos. |
+| 6 | Mover un combate de exhibición | Igual que cualquier combate (tabla siguiente). |
+
+#### Mover y reordenar
+
+`POST /matches/{id}/move` `{"area_id": ...}` y `PUT /areas/{id}/queue` `{"match_ids": [...]}`; `GET /areas/{id}/queue`
+lee la cola. Solo con el torneo `in_progress` (si no, `409`).
+
+| # | Situación | Resultado esperado |
+|---|---|---|
+| 1 | `GET /areas/{id}/queue` | `200` con todos los combates del área (terminados incluidos) por `queue_position`. Público; `draft` sin token `404`. |
+| 2 | Mover m (pendiente) de A1 (a, m, b) a A2 (c) | `200`. A1: a, b (1 y 2); A2: c, m (m con número 2). |
+| 3 | Mover a la misma área | Pasa al final de su área. |
+| 4 | Mover un combate en combate, terminado o fuera de la cola (pase directo) | `409`. |
+| 5 | Mover a un área inexistente o de otro torneo | `422`. Combate inexistente: `404`. |
+| 6 | Mover un combate `called` o `ready` | Se mueve conservando la fase (a confirmar). |
+| 7 | Mover deja el combate al final del destino; no se elige posición | Para ubicarlo, reordenar después (a confirmar). |
+| 8 | Reordenar A1 (t terminado en 1; a, b, c pendientes) con `[c, a, b]` | `200`: t, c, a, b. Los que no son pendientes conservan su número; los pendientes ocupan los demás en el orden enviado. |
+| 9 | `match_ids` al que le falta un pendiente, o que trae uno de otra área, terminado o en combate | `422`; no cambia nada. |
+| 10 | Un id repetido | `422`. |
+| 11 | Dos reordenamientos del mismo área a la vez (Postgres) | El segundo espera al primero (bloqueo de fila del área); la cola queda igual a uno de los dos, nunca mezclada. |
+
+#### Fases del combate e inspección
+
+`POST /matches/{id}/call` llama, `DELETE /matches/{id}/call` deshace y `PUT /matches/{id}/inspection`
+`{"red_inspected": bool, "blue_inspected": bool}` marca (lo que no se envía no cambia). Solo `in_progress` (si no, `409`).
+
+| # | Situación | Resultado esperado |
+|---|---|---|
+| 1 | Cualquier combate leído | `MatchRead` trae `phase`, `red_inspected` y `blue_inspected`; el `status` no cambia de significado. |
+| 2 | Llamar un pendiente con los dos atletas | `200`, `phase` `called`. Se pueden llamar varios a la vez, de cualquier área. |
+| 3 | Llamar uno con un lado por definir | `409`. |
+| 4 | Llamar uno ya `called` o `ready`, en combate o terminado | `409`. |
+| 5 | Marcar rojo en un `called` | `200`, sigue `called`, `red_inspected` `true`. |
+| 6 | Marcar azul después | `phase` `ready` (nadie lo marca a mano). |
+| 7 | Desmarcar rojo en un `ready` | Vuelve a `called`. |
+| 8 | Marcar en un `pending`, en combate o terminado | `409`. |
+| 9 | `DELETE /call` de un `called` o `ready` sin rounds | `200`: `pending` y las dos marcas en `false`. Con rounds: `409`. |
+| 10 | Cargar el primer round | El combate pasa a «en combate» (`status` `pending` con rounds); `phase` no cambia. |
+| 11 | Cargar un round en un combate que no fue llamado | Se acepta, como hoy (a confirmar). |
+| 12 | Retiro (`POST /forfeit`) de un combate `called` | Igual que en la 0.10.0: `walkover` del rival. |
+
+#### Hora estimada
+
+Torneo con `matches_start_at` `2027-05-10T13:00:00Z` y `match_duration_minutes` 10, salvo que se diga otra cosa.
+
+| # | Situación | Resultado esperado |
+|---|---|---|
+| 1 | Torneo nuevo | `matches_start_at` nulo, `match_duration_minutes` 10. |
+| 2 | `PATCH` de `matches_start_at` en `draft`, `registration_open` o `weigh_in` | `200`; se lee en UTC (`...Z`). En `in_progress` o `finished`: `409`. Sin zona horaria: `422`. `null` la borra. |
+| 3 | `PATCH` de `match_duration_minutes` en `draft` | `200`. En otro estado `409`; `0`, `61` o `null`: `422`. |
+| 4 | Sin `matches_start_at` | `estimated_start_at` nulo en todos los combates. |
+| 5 | Cola m1, m2, m3 pendientes, nada terminado | 13:00, 13:10 y 13:20. |
+| 6 | m1 terminó a las 13:07 | m2 13:07, m3 13:17 (se adelantan). |
+| 7 | m1 terminó a las 13:25 | m2 13:25, m3 13:35. |
+| 8 | Hora = el último `finished_at` del área (o `matches_start_at` si no hay) + duración × combates no terminados antes en la cola. Cola a (pendiente), b (terminado 13:10), c | a 13:10, c 13:20. |
+| 9 | m1 en combate, m2 pendiente, nada terminado | m1 13:00, m2 13:10: el que está en combate cuenta una duración entera. |
+| 10 | Un terminado, un pase directo o un combate fuera de la cola | `estimated_start_at` nulo. |
+| 11 | `finished_at` | Se guarda al cargar el round que decide el combate y al registrar un retiro (hora del servidor, UTC). No en un round que no decide, ni en pases directos, `walkover` automáticos o `no_contest` (duran 0). Se lee en `MatchRead`. |
+| 12 | Deshacer un retiro | `finished_at` vuelve a nulo. |
+| 13 | Reordenar o mover | Las horas se recalculan (se calculan al leer). Cada área se calcula aparte. |
+
+#### «Mis combates»
+
+`GET /tournaments/{id}/athletes/{athlete_id}/matches` y `GET /tournaments/{id}/clubs/{club_id}/matches`, públicos.
+
+| # | Situación | Resultado esperado |
+|---|---|---|
+| 1 | Atleta con un combate de ronda 1 definido | `200` con ese combate. El de ronda 2 aparece cuando el atleta llega a él. |
+| 2 | Campos | Combate con área (`area_id`, `area_name`, `area_color`), `queue_position`, `estimated_start_at`, `phase`, `status`, rounds y ganador, nombres y clubes de los dos lados, y nombre de la llave. Nunca CI, fecha de nacimiento ni peso. |
+| 3 | Orden | Por área (`id`) y `queue_position`. |
+| 4 | Pases directos | No aparecen. Los `walkover` sí, con su resultado. |
+| 5 | Combates de exhibición del atleta | Aparecen. |
+| 6 | Club con dos atletas en el mismo combate | El combate aparece una vez. |
+| 7 | Antes de iniciar | `200` con lista vacía. |
+| 8 | Torneo en `draft` sin token, torneo, atleta o club inexistente | `404`. |
+
+#### Pantalla en vivo (`/live`)
+
+| # | Situación | Resultado esperado |
+|---|---|---|
+| 1 | `GET /tournaments/{id}/live` | `200`, público: `tournament_id`, `tournament_name`, `status` y `areas` por `id`, cada una con `name`, `color`, `current_match` y `next_matches`. |
+| 2 | Un área con un combate en combate | `current_match` es ese (el primero en la cola si hubiera más de uno); si no hay, `null`. |
+| 3 | `next_matches` | Los pendientes del área por `queue_position`, cada uno con `phase` y `estimated_start_at`. |
+| 4 | Marcador | No hay marcador en vivo: solo los rounds cargados (`round_scores`). |
+| 5 | Repetir el `GET` con el `ETag` en `If-None-Match` | `304` sin cuerpo; después de un cambio del torneo, `200` con otro `ETag`. |
+| 6 | `draft` sin token o torneo inexistente | `404`. |
+| 7 | Antes de iniciar | Las áreas con `current_match` nulo y `next_matches` vacía. |
+| 8 | `GET /tournaments/{id}/live/stream` | Al conectar, evento `snapshot`. Al cargar un round, evento `area` solo del área de ese combate. Al crear o borrar un área o cambiar el estado del torneo, `snapshot`. |
+| 9 | Varios clientes en la misma versión | Los eventos se calculan una vez por par de versiones y se comparten (caché chica por torneo). |
+| 10 | Un cliente que quedó atrás de lo que guarda la caché | Recibe `snapshot`. |
+| 11 | Carga local: uvicorn a ~0,1 CPU, 300 clientes SSE, un round por segundo | p95 < 1 s del commit al cliente (verificación a mano, fuera de la suite). |
+| 12 | Privacidad | Ni `/live` ni el stream traen CI, fecha de nacimiento ni peso. |
+
 ## 0.12.0 — Mesa, roles y correcciones
 
 Lo que ve Abel está en [`para-abel/mesa-roles-y-correcciones.md`](para-abel/mesa-roles-y-correcciones.md).
