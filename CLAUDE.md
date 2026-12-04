@@ -10,8 +10,8 @@ están en `.claude/rules/` y se cargan solas al tocar esos archivos.
 `.venv/bin/pytest -q` contra SQLite, siempre y con toda la suite. Nada más en el día a día. Al terminar un sub-paso, seguir el skill `documentar-cambio`.
 Cada bloque del backlog se implementa con la skill `implementar-bloque`.
 
-- Postgres lo corre el CI en el PR `dev` → `main` (job `pytest-postgres`, requerido para mergear). En local
-  solo como respaldo de `/release`.
+- Postgres y las migraciones (`alembic check`, una sola cabeza) los corre el CI en cada PR, a `dev` y a `main` (job
+  `pytest-postgres`). En local solo como respaldo de `/release`.
 - **Si se corre Postgres en local, siempre contra la base `taekwondo_test`, nunca `taekwondo`**: la suite
   hace `drop_all` y ya borró una vez los datos de desarrollo (lo bloquea `.claude/hooks/bloquear-pytest-base-dev.sh`).
 - Las migraciones las valida el servicio `dev` de Render, que las corre contra Neon en cada push a `dev`.
@@ -67,9 +67,10 @@ Cada bloque del backlog se implementa con la skill `implementar-bloque`.
 
 ## Git
 
-- Commitear y pushear a `dev` no necesita orden del usuario: se hace al cerrar cada sub-paso verificado, con la
-  skill `commit`.
-- Trabajar en `dev`; a `main` se llega solo con el PR que abre y mergea el usuario (el merge es el deploy).
+- Commitear, abrir el PR a `dev` y mergearlo no necesita orden del usuario: se hace al cerrar cada sub-paso
+  verificado, con la skill `commit`. Nunca se commitea directo en `dev`: cada cambio va en su rama y su PR (CI con
+  SQLite y Postgres). Una versión entera se orquesta con la skill `fabrica`.
+- A `main` se llega solo con el PR que abre y mergea el usuario (el merge es el deploy).
 - Tags `vX.Y.Z`: los crea el usuario; nunca mover ni borrar uno publicado. Procedimiento: `/release`.
 
 ## Entorno

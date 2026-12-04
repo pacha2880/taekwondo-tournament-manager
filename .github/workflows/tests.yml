@@ -2,7 +2,7 @@ name: Tests
 
 on:
   pull_request:
-    branches: [main]
+    branches: [main, dev]
   push:
     branches: [main, dev]
 
@@ -14,10 +14,10 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.10"
-      - run: pip install -r requirements.txt
-      - run: pytest -v
+      - run: pip install -r requirements-dev.txt
+      - run: pytest -q
 
-  # SQLite no controla el largo de String(n) ni aplica claves foráneas; producción es Postgres.
+  # SQLite no controla el largo de String(n), no aplica claves foráneas ni bloquea filas; producción es Postgres.
   pytest-postgres:
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
@@ -42,5 +42,16 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.10"
-      - run: pip install -r requirements.txt
-      - run: pytest -v
+      - run: pip install -r requirements-dev.txt
+      - name: Una sola cabeza de migraciones
+        run: test "$(alembic heads | wc -l)" -eq 1
+      - name: Migraciones contra los modelos (en una base aparte)
+        env:
+          DATABASE_URL: postgresql+psycopg://taekwondo:taekwondo@localhost:5432/taekwondo_migrations
+        run: |
+          PGPASSWORD=taekwondo createdb -h localhost -U taekwondo taekwondo_migrations
+          alembic upgrade head
+          alembic check
+          alembic downgrade -1
+          alembic upgrade head
+      - run: pytest -q

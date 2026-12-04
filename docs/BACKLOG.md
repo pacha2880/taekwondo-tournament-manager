@@ -78,7 +78,7 @@ A eso le suma lo que falta. Todo es aditivo: el `status` del combate no cambia. 
     se recalcula desde ahí. No hay hora real de inicio, porque no hay botón «iniciar».
 - [ ] **«Mis combates»**, público: los combates de un atleta y los de un club, con área, número, hora estimada, fase y
       resultado. Sin datos sensibles; los nombres van completos, como en el resto de lo público.
-- [ ] La cola es solo de combates. Poomsae la generaliza en la 0.14.0 (YAGNI ahora).
+- [ ] La cola es solo de combates: poomsae no entra (la categoría entera se hace de una vez).
 - [ ] **SSE que escale** (pedido de la sesión de la pantalla pública):
   - Los eventos del stream se calculan una vez por versión y se comparten entre clientes. Van en una caché chica
     por torneo: `{(versión_previa, versión_nueva): eventos ya serializados}`.
@@ -113,15 +113,14 @@ Lo que ve Abel está en [`para-abel/mesa-roles-y-correcciones.md`](para-abel/mes
   - Si cambia el ganador, la llave se corrige sola mientras el combate siguiente no se haya peleado; si ya se peleó,
     409.
 - [ ] **Lesión o abandono en medio del combate** (hoy el retiro exige cero rounds): los rounds cargados quedan y gana
-      el rival. Y **motivo de la victoria** (puntos, retiro, descalificación…; WT, Art. 16); la lista se define al
-      planificarla.
+      el rival. Y **motivo de la victoria**, lo mínimo: puntos, retiro o descalificación.
 - [ ] Datos para el acta imprimible: el frontend imprime; la API no genera `.docx`.
 - Un round empatado sigue rechazándose (422): la mesa carga la diferencia (decisión del 2026-12-01).
 
 ## 0.13.0 — Cuentas e inscripción pública
 
-Por etapas: el login actual sigue funcionando hasta que Firebase esté probado. Los roles de la 0.12.0 pasan a las
-cuentas sin cambiar los permisos. Lo que ve Abel está en
+El login actual convive con Firebase: lo siguen usando el admin y el equipo del evento (0.12.0); Firebase es para las
+cuentas de instructores, padres y atletas. Sin cambio incompatible para el frontend. Lo que ve Abel está en
 [`para-abel/cuentas-e-inscripcion.md`](para-abel/cuentas-e-inscripcion.md).
 
 - [ ] **Cuentas con Firebase Auth** (crear cuenta con correo e iniciar sesión). La API verifica el token de
@@ -142,11 +141,14 @@ cuentas sin cambiar los permisos. Lo que ve Abel está en
 - [ ] **Correo al cerrar inscripciones** con [Brevo](https://www.brevo.com) (300 por día gratis): cada cuenta recibe
       su lista de inscritos (atletas, categorías y modalidades) y el organizador una copia de cada lista. Sin correo
       por cada inscripción. Los correos de Firebase (verificación, contraseña) van aparte.
+  - Sale en el momento en que vence la fecha límite, sin cron: un vigilante dentro del proceso revisa cada minuto
+    los torneos vencidos sin enviar, y cualquier request a un torneo vencido también lo dispara (por si el servicio
+    estaba dormido). Una sola vez por torneo.
+  - Sin la clave de Brevo en el entorno, los correos quedan en una bandeja que ve el admin, sin enviarse.
 - Pagos: no se registran (Abel: después del cierre, el instructor lo arregla con el organizador).
 - [ ] **Club de una lista**: el competidor elige entre los clubes existentes; si el suyo falta, lo crea el admin.
 - [ ] **Atletas duplicados sin CI**: el sistema avisa al cargar uno parecido, sin bloquear; el admin corrige los
       casos raros. El criterio de «parecido» se define acá.
-- [ ] **El admin pasa a Firebase** y se retira el login propio.
 
 ## 0.14.0 — Poomsae y las dos modalidades
 
@@ -163,7 +165,7 @@ cuentas sin cambiar los permisos. Lo que ve Abel está en
     medalla.
   - Las medallas suman al ranking de clubes con los mismos puntos que en combate.
   - Modelo de resultado propio; no se reusan `Match` ni `RoundScore`.
-  - Reusa las áreas, la cola, las fases y la hora estimada de la 0.11.0; la cola se generaliza acá.
+  - No entra a la cola de combates: la categoría entera se hace de una vez, en el área que le asigne el admin.
   - [Notion](https://app.notion.com/p/415fae3be03b81a9b769d4ac7a91532d)
 - [ ] **Inscribirse en kyorugi y en poomsae** del mismo torneo: la regla «un atleta, una categoría por torneo» pasa
       a ser por modalidad.

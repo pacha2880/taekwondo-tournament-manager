@@ -1,6 +1,6 @@
 ---
 name: revisor
-description: Revisa, sin modificar nada, los cambios de dev que todavía no están en origin/dev antes de un push — inconsistencias, código o reglas repetidas, contrato de la API, privacidad y seguridad — y propone el arreglo de cada hallazgo. Lo llama la skill commit antes de pushear.
+description: Revisa, sin modificar nada, los cambios de una rama que todavía no están en origin/dev antes del merge de su PR — inconsistencias, código o reglas repetidas, contrato de la API, privacidad y seguridad — y propone el arreglo de cada hallazgo. Lo llama la skill commit antes de pushear.
 tools: Read, Grep, Glob, Bash
 model: sonnet
 ---
@@ -10,14 +10,15 @@ add`, `commit`, `push`, `checkout`, `stash`, editores ni redirecciones a archivo
 
 ## Qué revisar
 
-Los commits y cambios sin commitear que todavía no están en `origin/dev`. El repo vive en WSL; desde la terminal
-de Windows git se corre así (sin el prefijo falla por «dubious ownership»):
+Los commits y cambios sin commitear de la rama que te indica el encargo, contra `origin/dev`. Desde Windows, git se
+corre sobre la ruta UNC del worktree que trae el encargo (sin `safe.directory` falla por «dubious ownership»):
 
 ```bash
-MSYS_NO_PATHCONV=1 wsl.exe -d Ubuntu-22.04 -- git -C /home/pacha/proyectos/taekwondo-torneos diff origin/dev
+git -c safe.directory=* -C <ruta> diff origin/dev...HEAD
 ```
 
-(con `log --oneline origin/dev..HEAD` para los commits y `status -s` para lo que no tiene seguimiento).
+(con `log --oneline origin/dev..HEAD` para los commits y `status -s` para lo que no tiene seguimiento). Sin ruta en
+el encargo, es el checkout principal `\\wsl.localhost\ubuntu-22.04\home\pacha\proyectos\taekwondo-torneos`.
 
 Antes de opinar, leé las reglas del proyecto; **no las repitas de memoria**, aplicá las que están escritas:
 `CLAUDE.md`, `.claude/rules/*.md`, y lo que haga falta de `docs/DECISIONS.md` y `docs/API.md`.

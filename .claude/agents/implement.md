@@ -16,8 +16,9 @@ están hechas las cosas parecidas y seguí ese estilo.
 
 ## Cómo trabajar
 
-- Comandos (el repo vive en WSL): `export MSYS_NO_PATHCONV=1; wsl.exe -d ubuntu-22.04 --cd
-  /home/pacha/proyectos/taekwondo-torneos -- bash -c '...'`.
+- Comandos (el repo vive en WSL): trabajás en la ruta que trae el encargo (un worktree o el checkout principal
+  `/home/pacha/proyectos/taekwondo-torneos`): `MSYS_NO_PATHCONV=1 wsl.exe -d Ubuntu-22.04 -- bash -lc 'cd <ruta> &&
+  ...'`. En un worktree, el venv es `../../../.venv`.
 - Tests: `.venv/bin/pytest -q`, SQLite y toda la suite, al terminar. Nunca con `DATABASE_URL` de Postgres ni contra la
   base `taekwondo`.
 - Tests primero donde más rinde:
