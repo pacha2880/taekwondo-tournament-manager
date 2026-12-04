@@ -6,15 +6,23 @@ import math
 import re
 from typing import Annotated
 
-from pydantic import AfterValidator, AwareDatetime, BaseModel, ConfigDict, Field, field_validator
+from pydantic import AfterValidator, AwareDatetime, BeforeValidator, BaseModel, ConfigDict, Field, field_validator
 
-from app.models import Discipline, Gender, Grade, MatchStatus, TournamentStatus, WeighInStatus
+from app.models import Discipline, Gender, Grade, MatchPhase, MatchStatus, TournamentStatus, WeighInStatus
 
 
 # Postgres `Integer` (int4). SQLite doesn't enforce it, so a bigger number passed the tests and was a 500 in Postgres.
 INT4_MAX = 2_147_483_647
 Int4 = Annotated[int, Field(ge=-INT4_MAX - 1, le=INT4_MAX)]
 Int4Id = Annotated[int, Field(ge=1, le=INT4_MAX)]
+
+
+def as_utc(value):
+    return value.replace(tzinfo=datetime.timezone.utc) if isinstance(value, datetime.datetime) and value.tzinfo is None else value
+
+
+# Las fechas y horas se guardan sin zona (UTC): se devuelven con zona para que el cliente no tenga que adivinarla.
+StoredUtc = Annotated[AwareDatetime, BeforeValidator(as_utc)]
 
 
 class ErrorResponse(BaseModel):
@@ -199,6 +207,19 @@ class TournamentUpdate(BaseModel):
         default=None,
         description="Nuevos puntos por niño de Festival, de 0 a 1000. Solo en `draft`. Si no se envía, no cambia.",
     )
+    matches_start_at: AwareDatetime | None = Field(
+        default=None,
+        description="Nueva hora de inicio de los combates, en ISO 8601 con zona horaria obligatoria (ej. "
+        "`2027-05-10T09:00:00-04:00`); se guarda en UTC. Solo hasta iniciar el torneo (`draft`, `registration_open` o "
+        "`weigh_in`; 409 en otro estado). Si no se envía, no cambia; `null` la borra.",
+    )
+    match_duration_minutes: int | None = Field(
+        default=None,
+        ge=1,
+        le=60,
+        description="Nueva duración de cada combate para la hora estimada, en minutos (de 1 a 60). Solo en `draft` "
+        "(409 en otro estado). Si no se envía, no cambia.",
+    )
 
     name: str | None = Field(default=None, max_length=150, description="Nuevo nombre. Si no se envía, no cambia.")
     date: datetime.date | None = Field(default=None, description="Nueva fecha (`YYYY-MM-DD`). Si no se envía, no cambia.")
@@ -218,16 +239,20 @@ class TournamentRead(TournamentBase, TournamentPoints):
     status: TournamentStatus = Field(
         description="Estado actual del torneo. `weigh_in` se calcula al vencer la fecha límite de inscripción."
     )
-    registration_deadline: AwareDatetime | None = Field(
+    registration_deadline: StoredUtc | None = Field(
         description="Fecha límite de inscripción, siempre en UTC (ej. `2027-11-26T22:00:00Z`): el frontend la "
         "muestra en hora de Bolivia. Es nula mientras no se fije."
     )
-
-    # Se guarda sin zona (UTC): se devuelve con zona para que el cliente no tenga que adivinarla.
-    @field_validator("registration_deadline", mode="before")
-    @classmethod
-    def _mark_as_utc(cls, value):
-        return value.replace(tzinfo=datetime.timezone.utc) if value is not None and value.tzinfo is None else value
+    matches_start_at: StoredUtc | None = Field(
+        default=None,
+        description="Hora de inicio de los combates, en UTC: de ahí parte la hora estimada de cada combate. Es nula "
+        "mientras no se fije (y entonces no hay hora estimada).",
+    )
+    match_duration_minutes: int = Field(
+        default=10,
+        description="Duración de cada combate para la hora estimada, en minutos. Por defecto 10. Los pases directos y "
+        "los `walkover` duran 0.",
+    )
 
 
 class NotWeighedInRead(BaseModel):
@@ -304,6 +329,11 @@ class ExhibitionBracketCreate(BaseModel):
         description="Nombre de la llave. Si no se envía, es «Exhibición N» (N: las llaves de exhibición del torneo más una).",
         examples=["Exhibición 1"],
     )
+    area_id: Int4Id | None = Field(
+        default=None,
+        description="Área a cuya cola van los combates de la llave, al final. Si no se envía, al final del área con "
+        "menos combates pendientes.",
+    )
 
     @field_validator("athlete_ids")
     @classmethod
@@ -375,6 +405,11 @@ class CategoryRead(CategoryBase):
     is_festival: bool = Field(
         description="Si es de Festival: no se pesa ni tiene llave, y lo que se muestra es la lista de inscritos "
         "(`GET /categories/{id}/registrants`)."
+    )
+    area_id: int | None = Field(
+        default=None,
+        description="Id del área donde pelea la categoría entera. Es nulo mientras el admin no la asigna; al iniciar el "
+        "torneo, las que no tienen área reciben una.",
     )
 
 
@@ -578,6 +613,153 @@ class MatchRead(BaseModel):
         "presentó; el ganador avanza) o `no_contest` (sin combate: nadie para pelear, no hay ganador y nadie avanza)."
     )
     round_scores: list[RoundScoreRead] = Field(description="Resultado de cada round cargado, en orden.")
+    area_id: int | None = Field(
+        default=None,
+        description="Id del área donde se pelea. Es nulo en los pases directos y en los combates que no entraron a la "
+        "cola (los que ya nacieron terminados).",
+    )
+    queue_position: int | None = Field(
+        default=None,
+        description="Número del combate en la cola de su área, desde 1. Es nulo sin área.",
+    )
+    phase: MatchPhase = Field(
+        default=MatchPhase.PENDING,
+        description="Fase en la cola: `pending`, `called` (llamado a la mesa de inspección) o `ready` (los dos lados "
+        "inspeccionados). «En combate» es `status` `pending` con rounds; «terminado», cualquier otro `status`.",
+    )
+    red_inspected: bool = Field(default=False, description="Si el lado rojo ya pasó la mesa de inspección.")
+    blue_inspected: bool = Field(default=False, description="Si el lado azul ya pasó la mesa de inspección.")
+    finished_at: StoredUtc | None = Field(
+        default=None,
+        description="Hora real de fin, en UTC: al cargar el round que decidió el combate o el retiro. Es nula mientras "
+        "no termina y en los pases directos, `walkover` automáticos y `no_contest`.",
+    )
+
+
+class ScheduledMatchRead(MatchRead):
+    """Combate de la cola con lo que hace falta para mostrarlo solo: llave, clubes, área y hora estimada. Sin datos
+    sensibles (es público)."""
+
+    bracket_id: int = Field(description="Id de la llave del combate.")
+    category_id: int | None = Field(description="Id de la categoría. Es nulo en un combate de exhibición.")
+    bracket_name: str = Field(
+        description="Nombre de la categoría (su `name`) o de la llave de exhibición.",
+        examples=["Principiantes · Cadete · Masculino · 37.1–41 kg"],
+    )
+    bracket_rounds: int = Field(
+        description="Cantidad de rondas de la llave: el combate es la final si `round_number` es igual a esto, la "
+        "semifinal si es uno menos."
+    )
+    rounds_to_win: int = Field(description="Rounds que hay que ganar para ganar el combate.")
+    athlete_red_club_name: str | None = Field(default=None, description="Club del atleta del lado rojo.")
+    athlete_blue_club_name: str | None = Field(default=None, description="Club del atleta del lado azul.")
+    area_name: str | None = Field(default=None, description="Nombre del área. Es nulo sin área.")
+    area_color: str | None = Field(default=None, description="Color del área, `#RRGGBB`. Es nulo sin área.")
+    estimated_start_at: AwareDatetime | None = Field(
+        default=None,
+        description="Hora estimada de inicio, en UTC, calculada al leer: la hora real de fin del último combate "
+        "terminado del área (o la hora de inicio de los combates si no hay) más la duración de cada combate no "
+        "terminado que va antes en la cola. Es nula sin hora de inicio de los combates, sin área o si ya terminó.",
+    )
+
+
+HEX_COLOR_REGEX = r"^#[0-9A-Fa-f]{6}$"
+
+
+class AreaBase(BaseModel):
+    name: str = Field(
+        min_length=1, max_length=60, description="Nombre del área. No puede repetirse en el torneo.", examples=["Área 1"]
+    )
+    color: str = Field(
+        pattern=HEX_COLOR_REGEX,
+        description="Color con que se muestra el área en la pantalla pública, en hexadecimal `#RRGGBB`.",
+        examples=["#1E88E5"],
+    )
+
+
+class AreaCreate(AreaBase):
+    pass
+
+
+class AreaUpdate(BaseModel):
+    name: str | None = Field(
+        default=None, min_length=1, max_length=60, description="Nuevo nombre. No puede repetirse. Si no se envía, no cambia."
+    )
+    color: str | None = Field(
+        default=None, pattern=HEX_COLOR_REGEX, description="Nuevo color `#RRGGBB`. Si no se envía, no cambia."
+    )
+
+
+class AreaRead(AreaBase):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int = Field(description="Identificador del área.")
+    tournament_id: int = Field(description="Id del torneo al que pertenece el área.")
+
+
+class CategoryAreaAssignment(BaseModel):
+    """Asigna un área a muchas categorías del torneo a la vez: las de `category_ids`, o las que cumplen todos los
+    filtros enviados (`age_division_id`, `gender`)."""
+
+    area_id: Int4Id | None = Field(
+        description="Id del área, del mismo torneo. `null` deja las categorías sin área (se reparten al iniciar)."
+    )
+    category_ids: list[Int4Id] | None = Field(
+        default=None, max_length=1000, description="Categorías sueltas. No se combina con los filtros."
+    )
+    age_division_id: Int4Id | None = Field(
+        default=None, description="Todas las categorías de esta división de edad (de la estructura del torneo)."
+    )
+    gender: Gender | None = Field(default=None, description="Todas las categorías de este género.")
+
+
+class AreaQueueUpdate(BaseModel):
+    match_ids: list[Int4Id] = Field(
+        max_length=1000,
+        description="Exactamente los combates pendientes del área (sin rounds), en el nuevo orden. Los que no son "
+        "pendientes conservan su número; los pendientes ocupan los demás en este orden.",
+        examples=[[12, 15, 13]],
+    )
+
+    @field_validator("match_ids")
+    @classmethod
+    def _no_repeated_matches(cls, value: list[int]) -> list[int]:
+        if len(set(value)) != len(value):
+            raise ValueError("un combate no puede repetirse en la cola")
+        return value
+
+
+class MatchMove(BaseModel):
+    area_id: Int4Id = Field(description="Id del área de destino, del mismo torneo. El combate va al final de su cola.")
+
+
+class MatchInspectionUpdate(BaseModel):
+    red_inspected: bool | None = Field(
+        default=None, description="Marca (o desmarca) al lado rojo como inspeccionado. Si no se envía, no cambia."
+    )
+    blue_inspected: bool | None = Field(
+        default=None, description="Marca (o desmarca) al lado azul como inspeccionado. Si no se envía, no cambia."
+    )
+
+
+class LiveAreaRead(BaseModel):
+    id: int = Field(description="Identificador del área.")
+    name: str = Field(description="Nombre del área.")
+    color: str = Field(description="Color del área, `#RRGGBB`.")
+    current_match: ScheduledMatchRead | None = Field(
+        description="Combate en curso en el área (tiene rounds y no terminó), o nulo si no hay ninguno."
+    )
+    next_matches: list[ScheduledMatchRead] = Field(
+        description="Combates pendientes del área, en orden. Pueden tener un lado nulo mientras esperan al ganador de "
+        "otro combate."
+    )
+
+
+class LiveBoardRead(BaseModel):
+    tournament_id: int = Field(description="Id del torneo.")
+    tournament_name: str = Field(description="Nombre del torneo.")
+    status: TournamentStatus = Field(description="Estado del torneo.")
+    areas: list[LiveAreaRead] = Field(description="Las áreas del torneo, por `id`.")
 
 
 class BracketRead(BaseModel):

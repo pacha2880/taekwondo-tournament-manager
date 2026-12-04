@@ -1,7 +1,7 @@
 import enum
 from datetime import date, datetime
 
-from sqlalchemy import Date, DateTime, Enum, Float, ForeignKey, Integer, String, UniqueConstraint
+from sqlalchemy import Boolean, Date, DateTime, Enum, Float, ForeignKey, Integer, String, UniqueConstraint, false
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app import clock
@@ -66,6 +66,16 @@ class MatchStatus(str, enum.Enum):
     FINISHED = "finished"
     WALKOVER = "walkover"
     NO_CONTEST = "no_contest"
+
+
+class MatchPhase(str, enum.Enum):
+    """Fase del combate en la cola de su área, aparte de `status`: `pending` (en la cola), `called` (llamado a la mesa
+    de inspección) y `ready` (listo: los dos lados inspeccionados; se cumple solo, nadie lo marca). «En combate» (tiene
+    rounds y sigue `pending`) y «terminado» (cualquier otro `status`) no son fases: salen de `status` y los rounds."""
+
+    PENDING = "pending"
+    CALLED = "called"
+    READY = "ready"
 
 
 # Combates que ya no cambian: los que no se pelean y los jugados.
@@ -141,6 +151,9 @@ class Tournament(Base):
     points_bronze: Mapped[int] = mapped_column(Integer, nullable=False, default=1, server_default="1")
     points_without_fight: Mapped[int] = mapped_column(Integer, nullable=False, default=1, server_default="1")
     points_festival: Mapped[int] = mapped_column(Integer, nullable=False, default=7, server_default="7")
+    # Hora estimada de los combates (ver docs/DECISIONS.md, 2026-12-01): inicio en UTC sin zona y duración de cada uno.
+    matches_start_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    match_duration_minutes: Mapped[int] = mapped_column(Integer, nullable=False, default=10, server_default="10")
 
     categories: Mapped[list["Category"]] = relationship(
         back_populates="tournament", cascade="all, delete-orphan"
@@ -153,6 +166,7 @@ class Tournament(Base):
     )
     # Todas las llaves del torneo, las de categoría y las de exhibición (sin delete-orphan: una llave también cuelga de su categoría).
     brackets: Mapped[list["Bracket"]] = relationship(back_populates="tournament", cascade="all")
+    areas: Mapped[list["Area"]] = relationship(back_populates="tournament", cascade="all, delete-orphan", order_by="Area.id")
 
     @property
     def exhibition_brackets(self) -> list["Bracket"]:
@@ -232,8 +246,11 @@ class Category(Base):
     grade_group_id: Mapped[int | None] = mapped_column(ForeignKey("grade_groups.id"), nullable=True)
     age_division_id: Mapped[int] = mapped_column(ForeignKey("age_divisions.id"), nullable=False)
     weight_position: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # Área donde pelea la categoría entera; sin área, el reparto de `start` le asigna una.
+    area_id: Mapped[int | None] = mapped_column(ForeignKey("areas.id"), nullable=True)
 
     tournament: Mapped["Tournament"] = relationship(back_populates="categories")
+    area: Mapped["Area | None"] = relationship(back_populates="categories")
     grade_group: Mapped["GradeGroup | None"] = relationship()
     age_division: Mapped["AgeDivision"] = relationship()
     registrations: Mapped[list["Registration"]] = relationship(
@@ -325,8 +342,19 @@ class Match(Base):
     status: Mapped[MatchStatus] = mapped_column(
         Enum(MatchStatus), nullable=False, default=MatchStatus.PENDING
     )
+    # Cola del día del evento: área, número en su cola (desde 1, contiguo) y fase. Los pases directos no entran.
+    area_id: Mapped[int | None] = mapped_column(ForeignKey("areas.id"), nullable=True)
+    queue_position: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    phase: Mapped[MatchPhase] = mapped_column(
+        Enum(MatchPhase), nullable=False, default=MatchPhase.PENDING, server_default=MatchPhase.PENDING.name
+    )
+    red_inspected: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=false())
+    blue_inspected: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=false())
+    # Hora real de fin (UTC sin zona), al cargar el round que lo decide o un retiro. No hay hora real de inicio.
+    finished_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 
     bracket: Mapped["Bracket"] = relationship(back_populates="matches")
+    area: Mapped["Area | None"] = relationship(back_populates="matches")
     round_scores: Mapped[list["RoundScore"]] = relationship(
         back_populates="match", cascade="all, delete-orphan"
     )
@@ -344,3 +372,19 @@ class RoundScore(Base):
     round_winner_id: Mapped[int | None] = mapped_column(ForeignKey("athletes.id"), nullable=True)
 
     match: Mapped["Match"] = relationship(back_populates="round_scores")
+
+
+class Area(Base):
+    """Área de competición de un torneo, con el color con que se muestra en la pantalla pública."""
+
+    __tablename__ = "areas"
+    __table_args__ = (UniqueConstraint("tournament_id", "name", name="uq_area_name"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tournament_id: Mapped[int] = mapped_column(ForeignKey("tournaments.id"), nullable=False)
+    name: Mapped[str] = mapped_column(String(60), nullable=False)
+    color: Mapped[str] = mapped_column(String(7), nullable=False)
+
+    tournament: Mapped["Tournament"] = relationship(back_populates="areas")
+    categories: Mapped[list["Category"]] = relationship(back_populates="area")
+    matches: Mapped[list["Match"]] = relationship(back_populates="area", order_by="Match.queue_position")

@@ -9,7 +9,9 @@ from app.api.lifecycle import (
     VISIBLE_TO_PUBLIC,
     is_hidden_from_public,
     require_all_matches_played,
+    require_draft_for_match_duration,
     require_draft_for_ranking_points,
+    require_not_started_for_matches_start,
     require_registration_deadline_in_the_future,
     require_results_known,
     require_tournament_status,
@@ -29,6 +31,7 @@ from app.schemas import (
 )
 from app.services.brackets import generate_bracket
 from app.services.category_structure import add_default_structure, sync_categories
+from app.services.queue import add_default_areas
 from app.services.registrants import close_weigh_in
 from app.services.results import club_ranking, list_podiums
 
@@ -62,7 +65,8 @@ def get_visible_tournament_or_404(db: Session, tournament_id: int, is_admin: boo
     dependencies=ADMIN_ONLY,
     summary="Crear un torneo",
     description="Crea un torneo en estado `draft` (en preparación: todavía no admite inscripciones). Nace con la estructura de categorías "
-    "de la Copa Diamante y todas sus categorías ya creadas (ver `GET /tournaments/{id}/category-structure`). "
+    "de la Copa Diamante y todas sus categorías ya creadas (ver `GET /tournaments/{id}/category-structure`), y con 2 "
+    "áreas de competición: «Área 1» (`#1E88E5`) y «Área 2» (`#43A047`). "
     "Requiere token.",
     responses=errors(auth=True),
 )
@@ -70,6 +74,7 @@ def create_tournament(payload: TournamentCreate, db: Session = Depends(get_db)):
     tournament = Tournament(**payload.model_dump())
     db.add(tournament)
     add_default_structure(tournament)
+    add_default_areas(tournament)
     sync_categories(db, tournament)
     db.commit()
     db.refresh(tournament)
@@ -148,20 +153,24 @@ def get_tournament_ranking(tournament_id: Int4, db: Session = Depends(get_db)):
     response_model=TournamentRead,
     dependencies=ADMIN_ONLY,
     summary="Actualizar un torneo",
-    description="Modifica solo los campos que se envían (nombre, fecha, lugar, fecha límite de inscripción o puntos "
-    "del ranking). El estado no se cambia acá: ver `open-registration`, `close-registration`, `start` y `finish`. "
+    description="Modifica solo los campos que se envían (nombre, fecha, lugar, fecha límite de inscripción, puntos "
+    "del ranking u hora estimada de los combates). El estado no se cambia acá: ver `open-registration`, `close-registration`, `start` y `finish`. "
     "Los puntos del ranking (`points_*`, enteros de 0 a 1000) solo se cambian con el torneo en `draft` (409 en otro "
     "estado) y no admiten `null` (422). La fecha límite "
     "(`registration_deadline`) solo se puede cambiar en `draft` o `registration_open` (409 en otro estado, incluido "
     "`weigh_in`); debe ser futura (422), llevar zona horaria y caer antes del día del torneo, contando el día en UTC "
     "(422; con el torneo en `draft` o `registration_open` tampoco se puede mover la fecha del torneo a ese día o "
     "antes); `null` la borra, pero solo en `draft` (422 con las inscripciones abiertas). Con atletas inscritos, la "
-    "fecha del torneo no puede pasar a otro año (409): la edad de cada atleta se cuenta por el año del torneo. "
+    "fecha del torneo no puede pasar a otro año (409): la edad de cada atleta se cuenta por el año del torneo. La hora "
+    "de inicio de los combates (`matches_start_at`, con zona horaria) se cambia hasta iniciar el torneo y `null` la "
+    "borra; la duración de cada combate (`match_duration_minutes`, de 1 a 60), solo en `draft` (409 en otro estado). "
     "Requiere token.",
     responses=errors(
         {
             404: "El torneo no existe.",
-            409: "La fecha límite solo se cambia en `draft` o `registration_open`; los puntos, solo en `draft`; con inscritos, la fecha no pasa a otro año.",
+            409: "La fecha límite solo se cambia en `draft` o `registration_open`; los puntos y la duración de los "
+            "combates, solo en `draft`; la hora de inicio de los combates, hasta iniciar; con inscritos, la fecha no "
+            "pasa a otro año.",
         },
         auth=True,
     ),
@@ -169,13 +178,20 @@ def get_tournament_ranking(tournament_id: Int4, db: Session = Depends(get_db)):
 def update_tournament(tournament_id: Int4, payload: TournamentUpdate, db: Session = Depends(get_db)):
     tournament = lock_tournament_or_404(db, tournament_id)
     changes = payload.model_dump(exclude_unset=True)
-    emptied = [field for field, value in changes.items() if value is None and field != "registration_deadline"]
+    nullable = ("registration_deadline", "matches_start_at")
+    emptied = [field for field, value in changes.items() if value is None and field not in nullable]
     if emptied:
         raise HTTPException(status_code=422, detail=f"Estos campos no pueden quedar vacíos: {', '.join(emptied)}")
     if any(field.startswith("points_") for field in changes):
         require_draft_for_ranking_points(tournament)
     if "date" in changes:
         _require_same_year_if_there_are_registrations(db, tournament, changes["date"])
+    if "match_duration_minutes" in changes:
+        require_draft_for_match_duration(tournament)
+    if "matches_start_at" in changes:
+        require_not_started_for_matches_start(tournament)
+        if changes["matches_start_at"] is not None:
+            changes["matches_start_at"] = changes["matches_start_at"].astimezone(timezone.utc).replace(tzinfo=None)
     if "registration_deadline" in changes:
         changes["registration_deadline"] = _checked_deadline(tournament, changes["registration_deadline"])
     if changes.keys() & {"date", "registration_deadline"}:

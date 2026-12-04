@@ -224,6 +224,23 @@ con `GET /matches/{id}`, como siempre.
   (`409`: «La llave ya tiene rounds cargados: no se puede borrar»).
 - `POST /tournaments/{id}/finish` también exige las llaves de exhibición terminadas (`409` con su `name`).
 
+## Día del evento (0.11.0, en construcción)
+
+Áreas de competición, la cola de combates de cada una, la mesa de inspección y la hora estimada. Por ahora están los
+datos; los endpoints llegan en los próximos PRs de la 0.11.0 (grupos «Áreas» y «Pantalla en vivo»).
+
+- Todo torneo nace con **2 áreas**: «Área 1» (`#1E88E5`) y «Área 2» (`#43A047`). Los torneos que ya existían y no
+  estaban `finished` también las tienen.
+- **Hora estimada:** el torneo suma `matches_start_at` (hora de inicio de los combates; nula por defecto) y
+  `match_duration_minutes` (10 por defecto). `matches_start_at` se envía con `PATCH` en ISO 8601 **con zona horaria**
+  (sin zona, `422`) y se devuelve en UTC, como la fecha límite; se cambia hasta iniciar el torneo (`draft`,
+  `registration_open`, `weigh_in`; después `409`) y `null` la borra. `match_duration_minutes` va de 1 a 60 (`422`) y
+  solo se cambia en `draft` (`409`).
+- Las categorías suman `area_id` (nulo mientras no se asigna).
+- Los combates suman `area_id` y `queue_position` (área y número en su cola; nulos fuera de la cola), `phase`
+  (`pending`, `called` o `ready`; aparte de `status`, que no cambia), `red_inspected`, `blue_inspected` y
+  `finished_at` (hora real de fin, en UTC). «En combate» es `status` `pending` con algún round; no es una fase.
+
 ## Atletas
 
 **Estatura:** `height_cm` es opcional, un entero de 50 a 250 (cm); fuera de rango o con decimales responde `422`.
@@ -349,6 +366,7 @@ Viajan en inglés; para mostrarlos al usuario, esta es la traducción sugerida:
 | `status` de un torneo | `draft` / `registration_open` / `weigh_in` / `in_progress` / `finished` | En preparación / Inscripciones abiertas / Pesaje / En curso / Finalizado |
 | `weigh_in_status` de una inscripción | `pending` / `failed_first` / `second_allowed` / `cleared` / `disqualified` / `no_show` / `not_required` | Sin pesar / No entró en el primer pesaje / Segundo pesaje habilitado / Habilitado / Descalificado / No se presentó / No se pesa (Festival) |
 | `status` de un combate | `pending` / `bye` / `finished` / `walkover` / `no_contest` | Pendiente / Pase directo / Finalizado / Ganado sin pelear (W.O., también por retiro) / Sin combate |
+| `phase` de un combate | `pending` / `called` / `ready` | En cola / Llamado a inspección / Listo |
 | `gender` | `male` / `female` | Masculino / Femenino |
 | `grade` de un atleta | `kup_10` … `kup_1` / `dan` | 10mo Kup … 1er Kup / Dan |
 | `discipline` | `sparring` | Combate |

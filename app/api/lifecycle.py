@@ -59,6 +59,23 @@ def require_in_progress_for_exhibition(tournament: Tournament) -> None:
     )
 
 
+def require_not_started_for_matches_start(tournament: Tournament) -> None:
+    """La hora de inicio de los combates se fija hasta iniciar, para que las horas estimadas se vean desde el sorteo."""
+    require_tournament_status(
+        tournament,
+        (TournamentStatus.DRAFT, TournamentStatus.REGISTRATION_OPEN, TournamentStatus.WEIGH_IN),
+        "La hora de inicio de los combates solo se cambia antes de iniciar el torneo",
+    )
+
+
+def require_draft_for_match_duration(tournament: Tournament) -> None:
+    require_tournament_status(
+        tournament,
+        TournamentStatus.DRAFT,
+        "La duración de los combates solo se cambia con el torneo en preparación",
+    )
+
+
 def require_draft_for_ranking_points(tournament: Tournament) -> None:
     require_tournament_status(
         tournament,
