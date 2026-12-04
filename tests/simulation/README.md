@@ -1,0 +1,50 @@
+# Simulador de torneos
+
+Juega torneos al azar por la API (draft → inscripción → pesaje → combates → podio y ranking) y verifica invariantes con
+un oráculo que no importa `app` (regla: `.claude/rules/tests-aleatorios.md`). Todo sale de una semilla: la misma semilla
+repite el mismo torneo.
+
+## Correr
+
+```bash
+.venv/bin/pytest tests/simulation -q                  # diaria: las semillas de regresión + la 1 (~6 s)
+SIM_SEEDS=200 .venv/bin/pytest tests/simulation -q    # semillas 1 a 200 (~6 s cada una; el CI corre 100)
+SIM_SEED=123 .venv/bin/pytest tests/simulation -q     # solo esa; admite varias: SIM_SEED=7,12
+```
+
+Un fallo imprime la semilla y el comando para reproducirla. Cuando una semilla falló, se agrega a
+`regression_seeds.txt` (una por línea, con un comentario) y corre siempre, aunque el bug se arregle. Un bug de la app
+todavía sin arreglar se marca en `KNOWN_BUGS` de `test_simulation.py` (`xfail` con la semilla).
+
+## Piezas
+
+| Archivo | Qué hace |
+|---|---|
+| `generator.py` | Semilla → `TournamentSpec`: estructura de categorías, atletas y plan de pesaje de cada uno. No toca la base. |
+| `driver.py` | `Simulation.run()` ejecuta las etapas por la API y verifica con `invariants`. Las decisiones al azar salen de `self.rng`. |
+| `invariants.py` | El oráculo: funciones puras sobre el JSON de la API. `expected_*` calcula lo que debería responder; `check_*` falla con el porqué. |
+| `test_simulation.py` | Parametriza por semilla y fija el sorteo de las llaves (único punto donde toca `app`). |
+
+## Registro de invariantes
+
+Cada aserción lleva su código en el mensaje de error. Los códigos viven en el driver y en `invariants.py`:
+`L` ciclo de vida y 500, `I` inscripción y elegibilidad, `W` pesaje, `B` llaves, `P` combates y retiros,
+`T` fin, podio y ranking.
+
+## Cómo sumar una acción (lo que puede hacer un usuario)
+
+1. Agregá un método al `Simulation` en `driver.py` y llamalo desde la etapa que corresponda (`run()` define el orden).
+   Usá `self.api.post/get/call(..., expected=<status>)`: ya falla ante un 500 o un `detail` que no es texto.
+2. Lo que se decide al azar sale de `self.rng`, nunca de `random` a secas; así la semilla lo repite.
+3. Si la acción necesita datos nuevos (áreas, roles, cuentas), el generador los produce en `TournamentSpec`.
+4. Un caso de rechazo (409/422) se prueba con `expected=` y un comentario con el código del invariante.
+
+## Cómo sumar un invariante (lo que siempre se cumple)
+
+1. Escribí una función pura en `invariants.py` que reciba el JSON de la API (nunca importes `app`): `check_<regla>`
+   si solo verifica, `expected_<cosa>` si calcula lo esperado y el driver compara.
+2. Deducí la regla del backlog o de `docs/API.md`, no del código de la app.
+3. Llamala desde el driver en cada etapa donde deba valer (por ejemplo tras cada combate, en `refresh`).
+4. Mensaje de error con el código y los datos que hacen falta para entender el fallo sin depurar.
+
+Un bloque nuevo del backlog no está terminado sin sus acciones e invariantes aquí.

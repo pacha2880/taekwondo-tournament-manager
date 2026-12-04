@@ -24,10 +24,10 @@ Integra dos sesiones de diseño que están sin commitear en sus worktrees (refin
   - Arreglo: `SELECT … FOR UPDATE` en las acciones de estado, la inscripción, los rounds y el retiro.
   - Con inscritos, la fecha del torneo no puede pasar a otro año (409).
   - Incluye las pruebas de caos (Hypothesis), que quedan fuera de la suite diaria.
-- [ ] **Simulador de torneos** (worktree `heuristic-archimedes-bebc06`):
+- [x] **Simulador de torneos** (`tests/simulation/`, guía en su `README.md`):
   - Juega torneos al azar por la API, con semilla reproducible y un oráculo que no importa `app`.
-  - Solo toca tests y docs.
-  - Después: correrlo contra el servicio `dev` por HTTP.
+  - Solo toca tests y docs. La suite diaria corre la semilla 1 y las de regresión; el CI, 100 semillas (`SIM_SEEDS`).
+  - [ ] Pendiente: correrlo contra el servicio `dev` por HTTP.
 
 ## 0.11.0 — Pantalla pública y cola del día del evento
 

@@ -17,6 +17,18 @@ jobs:
       - run: pip install -r requirements-dev.txt
       - run: pytest -q
 
+  simulador:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+      - run: pip install -r requirements-dev.txt
+      - run: SIM_SEEDS=30 pytest -q tests/simulation
+
   # SQLite no controla el largo de String(n), no aplica claves foráneas ni bloquea filas; producción es Postgres.
   pytest-postgres:
     if: github.event_name == 'pull_request'

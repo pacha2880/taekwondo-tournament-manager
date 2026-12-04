@@ -1,0 +1,2 @@
+# Semillas que siempre corren, aunque SIM_SEEDS sea chico. Una semilla que falló una vez se agrega acá
+# (una por línea, con un comentario de qué rompió); queda fija aunque el bug se arregle.
