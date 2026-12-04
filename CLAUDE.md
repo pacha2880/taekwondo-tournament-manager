@@ -9,6 +9,7 @@ están en `.claude/rules/` y se cargan solas al tocar esos archivos.
 
 `.venv/bin/pytest -q` contra SQLite, siempre y con toda la suite. Nada más en el día a día. Al terminar un sub-paso, seguir el skill `documentar-cambio`.
 Cada bloque del backlog se implementa con la skill `implementar-bloque`.
+Cada pedido de cambio del usuario se dimensiona primero (S, M o L) con la skill `dimensionar`.
 
 - Postgres y las migraciones (`alembic check`, una sola cabeza) los corre el CI en cada PR, a `dev` y a `main` (job
   `pytest-postgres`). En local solo como respaldo de `/release`.
