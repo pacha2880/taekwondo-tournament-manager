@@ -21,12 +21,20 @@ minor. Las reglas de las migraciones de base de datos están en
   no cambia.
 - `POST /tournaments/{id}/exhibition-brackets` acepta `area_id` (opcional): el área a cuya cola van sus combates. `422`
   si el área no existe o es de otro torneo. La cola todavía no está implementada: con `area_id` válido, hoy falla.
+- Mesa, roles y correcciones (0.12.0, primeros datos; los endpoints llegan después): `POST /auth/login` suma `roles`
+  (el administrador del servidor tiene `["admin"]`). `Tournament` suma `correction_window_minutes` (30 por defecto:
+  minutos para corregir un combate). `MatchRead` suma `win_method` (`points`, `withdrawal`, `disqualification`; los
+  combates nuevos lo llenan cuando llegue la carga de resultados de la 0.12.0, hasta entonces queda `null`).
 
 ### Migración
 - `b2d7f4a91c38` crea `areas` (con las 2 áreas por defecto en cada torneo sin iniciar: `draft`, `registration_open` o
   `weigh_in`; los ya iniciados o `finished` quedan sin áreas porque no tienen cola), suma `area_id` a
   `categories`, `matches_start_at` y `match_duration_minutes` a `tournaments`, y a `matches` el área, el número en la
   cola, la fase, las marcas de inspección y la hora real de fin. Todo aditivo.
+- `c6a1f3e9d482` crea `team_users`, `team_user_roles` y `match_corrections`; suma `correction_window_minutes` (30) a
+  `tournaments`, `win_method` y `result_recorded_by` a `matches`, `recorded_by` a `round_scores` y la entrega de
+  premiación (`award_delivered_at`, `award_delivered_by`) a `registrations`. Completa `win_method` de lo ya cargado:
+  `points` en los `finished` y `withdrawal` en los `walkover` por retiro. Todo aditivo.
 
 ### Changed
 - `PATCH /api/v1/tournaments/{id}`: con atletas inscritos, la fecha del torneo no puede pasar a otro año (`409`). La

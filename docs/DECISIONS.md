@@ -49,6 +49,7 @@ actualiza el estado acá.
 | 2026-12-04 | [Fábrica: PRs a `dev`, esqueleto en serie y carriles en paralelo](#2026-12-04--fábrica-prs-a-dev-esqueleto-en-serie-y-carriles-en-paralelo) | Vigente |
 | 2026-12-04 | [Simulador: el sorteo se fija desde el test](#2026-12-04--simulador-el-sorteo-se-fija-desde-el-test) | Vigente |
 | 2026-12-04 | [Modo caos con Hypothesis; bloqueo de filas contra requests repetidos](#2026-12-04--modo-caos-con-hypothesis-bloqueo-de-filas-contra-requests-repetidos) | Vigente |
+| 2026-12-04 | [Reglas de la 0.12.0: roles, correcciones, abandono y premiación](#2026-12-04--reglas-de-la-0120-roles-correcciones-abandono-y-premiación) | Vigente |
 
 ## 2026-09-11 — Render + Neon en vez de Railway/Fly.io/Render-Postgres
 
@@ -974,3 +975,29 @@ escribir tiene que bloquear igual.
 año del torneo, y mover la fecha a otro año (permitido para un torneo postergado) dejaba a todos fuera de su división
 de edad sin que nadie lo revisara. Se rechaza con inscritos, en cualquier estado; dentro del mismo año se sigue
 pudiendo mover.
+
+## 2026-12-04 — Reglas de la 0.12.0: roles, correcciones, abandono y premiación
+
+Lo que el backlog no decía al escribir las tablas de casos de la 0.12.0 (`BACKLOG.md`), confirmado el mismo día.
+
+**Decisiones del usuario:**
+- El rol pesaje también hace el segundo pesaje y la descalificación por peso: es la misma mesa y la misma balanza.
+- Un abandono o una lesión con rounds cargados cuenta como perdido peleando: el combate queda `finished` (no
+  `walkover`, que en el contrato es «ganado sin pelear»), con `forfeited_athlete_id` del que abandona, y puede llevar
+  bronce o plata con la regla del podio de siempre.
+
+**Recomendaciones aceptadas:**
+- «Quién» se guarda en los rounds, el retiro, abandono o descalificación, las correcciones y las entregas de
+  premiación. El pesaje, el llamado y la inspección no (guardar quién pesó sigue en «Más adelante»).
+- Los usuarios del equipo son del sistema, no de un torneo. Con token de un rol que no es `admin`, las lecturas de
+  token opcional responden como sin token.
+- La mesa de control también deshace un retiro (su error del momento, con la condición de siempre sobre el combate
+  siguiente); lo demás se arregla con una corrección del admin.
+- Una corrección reemplaza el resultado entero (rounds, motivo y ganador si no es por puntos), no un round suelto
+  (descartado). Si cambia el ganador, su lado en el combate siguiente vuelve a «sin inspeccionar». `finished_at` no
+  cambia: el plazo corre desde el resultado original, si no cada corrección lo alargaría.
+- La descalificación que marca la mesa reusa `POST /forfeit` con `win_method: disqualification`; no toca la
+  inscripción ni el pesaje, solo pierde ese combate.
+- Premiación: quien no se presentó lleva el lugar de la ronda donde quedó eliminado; los descalificados del pesaje no
+  tienen lugar ni entrega; Festival tiene lugar nulo pero se marca la entrega (todos reciben); la exhibición no entra.
+- El acta lleva los campos de su tabla, con token (mesa de control, premiación y admin), y solo de categorías.

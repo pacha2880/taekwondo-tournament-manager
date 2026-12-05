@@ -17,6 +17,8 @@ TAG_BRACKETS = "Llaves"
 TAG_MATCHES = "Combates"
 TAG_AREAS = "Áreas"
 TAG_LIVE = "Pantalla en vivo"
+TAG_TEAM = "Equipo"
+TAG_AWARDS = "Premiación"
 TAG_SYSTEM = "Sistema"
 
 API_DESCRIPTION = """
@@ -84,6 +86,12 @@ TAGS_METADATA = [
         "name": TAG_LIVE,
         "description": "Lo público del día del evento: pantalla para proyectar en el gimnasio (foto y stream SSE), cola de "
         "cada área con su hora estimada y «Mis combates» de un atleta o un club.",
+    },
+    {"name": TAG_TEAM, "description": "Usuarios del equipo del evento y sus roles. Los crea el admin."},
+    {
+        "name": TAG_AWARDS,
+        "description": "Lugar de cada competidor al quedar eliminado, entrega de medallas y certificados, y datos para "
+        "el acta de cada categoría.",
     },
     {"name": TAG_SYSTEM, "description": "Estado del servicio."},
 ]

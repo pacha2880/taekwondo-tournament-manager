@@ -21,7 +21,8 @@ token» en «Ciclo de vida de un torneo»). Todo `POST`, `PUT`, `PATCH` y `DELET
 lecturas de **atletas e inscripciones** piden `Authorization: Bearer <token>` (esas respuestas
 incluyen fecha de nacimiento y peso, y hay menores). El token se obtiene en
 `POST /api/v1/auth/login` (formulario con `username` y `password`), dura 8 horas y no se renueva solo:
-al recibir un `401`, hay que volver a iniciar sesión.
+al recibir un `401`, hay que volver a iniciar sesión. La respuesta trae `roles`: por ahora solo existe el
+administrador (`["admin"]`); los usuarios del equipo con otros roles llegan en la 0.12.0.
 
 **Desde un navegador (CORS):** un frontend en otro dominio solo puede leer las respuestas si su origen
 está autorizado en el servidor (variable `CORS_ORIGINS`). Pasale al administrador del servidor el origen
@@ -241,6 +242,17 @@ datos; los endpoints llegan en los próximos PRs de la 0.11.0 (grupos «Áreas»
   (`pending`, `called` o `ready`; aparte de `status`, que no cambia; `null` en un combate terminado), `red_inspected`, `blue_inspected` y
   `finished_at` (hora real de fin, en UTC). «En combate» es `status` `pending` con algún round; no es una fase.
 
+## Mesa, roles y correcciones (0.12.0, en construcción)
+
+Por ahora están los datos; los endpoints llegan en los próximos PRs (grupos «Equipo» y «Premiación»).
+
+- El torneo suma `correction_window_minutes` (30 por defecto): los minutos que tendrá el admin para corregir un combate
+  desde que se cargó su resultado.
+- Los combates suman `win_method`, el motivo de la victoria: `points`, `withdrawal` (el rival no se presentó, se
+  lesionó o abandonó) o `disqualification`. Es `null` mientras no termina y en pases directos, `walkover` automáticos
+  y `no_contest`. Los resultados cargados antes ya lo tienen; los nuevos lo llenan cuando llegue la carga de
+  resultados de la 0.12.0.
+
 ## Atletas
 
 **Estatura:** `height_cm` es opcional, un entero de 50 a 250 (cm); fuera de rango o con decimales responde `422`.
@@ -367,6 +379,8 @@ Viajan en inglés; para mostrarlos al usuario, esta es la traducción sugerida:
 | `weigh_in_status` de una inscripción | `pending` / `failed_first` / `second_allowed` / `cleared` / `disqualified` / `no_show` / `not_required` | Sin pesar / No entró en el primer pesaje / Segundo pesaje habilitado / Habilitado / Descalificado / No se presentó / No se pesa (Festival) |
 | `status` de un combate | `pending` / `bye` / `finished` / `walkover` / `no_contest` | Pendiente / Pase directo / Finalizado / Ganado sin pelear (W.O., también por retiro) / Sin combate |
 | `phase` de un combate | `pending` / `called` / `ready` | En cola / Llamado a inspección / Listo |
+| `win_method` de un combate | `points` / `withdrawal` / `disqualification` | Por puntos / Por retiro / Por descalificación |
+| `roles` de un usuario | `admin` / `control_table` / `inspector` / `weigh_in` / `awards` | Administrador / Mesa de control / Inspector / Pesaje / Premiación |
 | `gender` | `male` / `female` | Masculino / Femenino |
 | `grade` de un atleta | `kup_10` … `kup_1` / `dan` | 10mo Kup … 1er Kup / Dan |
 | `discipline` | `sparring` | Combate |
