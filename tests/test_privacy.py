@@ -3,8 +3,9 @@
 import re
 
 import pytest
+from sqlalchemy import select
 
-from app.models import Bracket
+from app.models import Area, Bracket
 from tests.test_api_auth import OPTIONAL_TOKEN_ENDPOINTS, PUBLIC_ENDPOINTS
 
 SENSITIVE_FIELDS = {"birth_date", "weight_kg", "first_weight_kg", "second_weight_kg", "ci", "height_cm"}
@@ -34,6 +35,7 @@ def test_public_endpoints_never_return_sensitive_athlete_fields(
         "category_id": category["id"],
         "match_id": bracket["matches"][0]["id"],
         "bracket_id": exhibition.id,
+        "area_id": db_session.scalars(select(Area).where(Area.tournament_id == category["tournament_id"])).first().id,
     }
 
     for method, path in sorted(PUBLIC_ENDPOINTS | OPTIONAL_TOKEN_ENDPOINTS):

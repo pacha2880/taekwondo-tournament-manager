@@ -29,7 +29,8 @@ todavía sin arreglar se marca en `KNOWN_BUGS` de `test_simulation.py` (`xfail` 
 
 Cada aserción lleva su código en el mensaje de error. Los códigos viven en el driver y en `invariants.py`:
 `L` ciclo de vida y 500, `I` inscripción y elegibilidad, `W` pesaje, `B` llaves, `P` combates y retiros,
-`T` fin, podio y ranking.
+`T` fin, podio y ranking, `Q` áreas y cola (`queue_invariants.py`; las acciones del admin sobre la cola están en
+`queue_actions.py`, con su propio `rng` para no cambiar lo que ya sortea cada semilla).
 
 ## Cómo sumar una acción (lo que puede hacer un usuario)
 
