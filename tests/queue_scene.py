@@ -2,10 +2,6 @@
 
 import itertools
 
-from sqlalchemy import select
-
-from app.models import Registration, WeighInStatus
-
 # Una letra por categoría: (peso que entra, etiqueta de peso).
 WEIGHTS = {
     "A": (35, "33.1–37 kg"),
@@ -77,15 +73,6 @@ def category_areas(client, tournament_id):
 def find_match(queue, category, round_number, slot=None):
     found = [m for m in queue if m["category_id"] == category["id"] and m["round_number"] == round_number]
     return next(m for m in found if slot is None or m["slot"] == slot)
-
-
-def disqualify(db_session, tournament_id, athlete_name):
-    """Descalifica por peso a un inscrito (con el torneo en `weigh_in`)."""
-    registration = db_session.scalars(select(Registration)).all()
-    for item in registration:
-        if item.athlete.name == athlete_name:
-            item.weigh_in_status = WeighInStatus.DISQUALIFIED
-    db_session.commit()
 
 
 def champion_ids(client, tournament_id):
