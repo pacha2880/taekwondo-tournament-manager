@@ -5,6 +5,7 @@ from app.api import (
     areas,
     athletes,
     auth,
+    awards,
     brackets,
     categories,
     category_structure,
@@ -13,6 +14,7 @@ from app.api import (
     live,
     matches,
     registrations,
+    team_users,
     tournaments,
 )
 from app.api_docs import API_DESCRIPTION, TAG_SYSTEM, TAGS_METADATA
@@ -45,6 +47,8 @@ app.include_router(exhibition.router)
 app.include_router(matches.router)
 app.include_router(areas.router)
 app.include_router(live.router)
+app.include_router(team_users.router)
+app.include_router(awards.router)
 
 
 @app.get("/", include_in_schema=False)
