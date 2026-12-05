@@ -294,8 +294,8 @@ Nombres del esqueleto: `TeamUser` (`username`, `password_hash` con Argon2, `is_a
 `award_delivered_by`; en el torneo `correction_window_minutes` (30). **Usuario actual** = el admin del `.env`
 (superadmin, sin fila en `team_users`) o un usuario del equipo activo; las columnas «quién» guardan su `username`.
 **Resultado cargado** = el `finished_at` de la 0.11.0. **El siguiente ya se peleó** = tiene rounds o no está `pending`
-(DECISIONS 2026-12-04). Las rutas son la propuesta para los carriles. Las filas «(a confirmar)» salen de una ambigüedad
-de la lista del final y siguen la opción recomendada.
+(DECISIONS 2026-12-04). Las rutas son la propuesta para los carriles. Las reglas que el backlog no decía se
+confirmaron el 2026-12-04 (`DECISIONS.md`, «Reglas de la 0.12.0»).
 
 #### Usuarios y roles
 
@@ -318,9 +318,9 @@ de la lista del final y siguen la opción recomendada.
 | 12 | Token válido sin el rol que pide el endpoint | `403` «No tienes permiso para esta acción». Sin token o token inválido: `401` como hoy. |
 | 13 | `GET /auth/me` con cualquier token | `200` con `username` y `roles`. |
 | 14 | No se borran usuarios | Se desactivan (`is_active: false`): la bitácora y los «quién» siguen apuntando a un nombre que existió. |
-| 15 | Los usuarios son del sistema, no de un torneo | El mismo usuario sirve en todos los torneos. (a confirmar) |
-| 16 | Lectura con token opcional (torneos en `draft`, inscritos antes del Pesaje) con un token de un rol que no es `admin` | Se responde como sin token. (a confirmar) |
-| 17 | Quién hizo cada acción | Se guarda el `username` en: cada round (`recorded_by`), el retiro, abandono o descalificación del combate (`result_recorded_by`), cada corrección y cada entrega de premiación. El pesaje, el llamado y la inspección no lo guardan (ver «Más adelante»). (a confirmar) |
+| 15 | Los usuarios son del sistema, no de un torneo | El mismo usuario sirve en todos los torneos. |
+| 16 | Lectura con token opcional (torneos en `draft`, inscritos antes del Pesaje) con un token de un rol que no es `admin` | Se responde como sin token. |
+| 17 | Quién hizo cada acción | Se guarda el `username` en: cada round (`recorded_by`), el retiro, abandono o descalificación del combate (`result_recorded_by`), cada corrección y cada entrega de premiación. El pesaje, el llamado y la inspección no lo guardan (ver «Más adelante»). |
 
 #### Permisos por endpoint
 
@@ -336,23 +336,23 @@ token; esas lecturas no cambian.
 | Inscripciones: `POST`, `DELETE` | | | | | | ✔ |
 | `GET /registrations` (trae pesos) | | | | ✔ | | ✔ |
 | `POST` y `DELETE /registrations/{id}/weigh-in` | | | | ✔ | | ✔ |
-| `POST /registrations/{id}/second-weigh-in` y `/disqualify` (la decisión tras el primer pesaje fallido) | | | | | | ✔ (a confirmar) |
+| `POST /registrations/{id}/second-weigh-in` y `/disqualify` (la decisión tras el primer pesaje fallido) | | | | ✔ | | ✔ |
 | Exhibición: candidatos, crear y borrar | | | | | | ✔ |
 | Áreas: crear, editar, borrar; `PUT category-areas`; mover y reordenar combates (0.11.0) | | | | | | ✔ |
 | `POST` y `DELETE /matches/{id}/call` (0.11.0) | | ✔ | | | | ✔ |
 | `PUT /matches/{id}/inspection` (0.11.0) | | | ✔ | | | ✔ |
 | `POST /matches/{id}/rounds`, `POST /matches/{id}/forfeit` | | ✔ | | | | ✔ |
-| `DELETE /matches/{id}/forfeit` | | ✔ (a confirmar) | | | | ✔ |
+| `DELETE /matches/{id}/forfeit` | | ✔ | | | | ✔ |
 | `POST` y `GET /matches/{id}/corrections` | | | | | | ✔ |
 | `GET /tournaments/{id}/awards`, `PUT` y `DELETE /registrations/{id}/award` | | | | | ✔ | ✔ |
-| `GET /categories/{id}/scoresheet` (acta) | | ✔ (a confirmar) | | | ✔ (a confirmar) | ✔ |
+| `GET /categories/{id}/scoresheet` (acta) | | ✔ | | | ✔ | ✔ |
 | `/team-users` (todo) | | | | | | ✔ |
 
 #### Corregir un combate
 
 `POST /matches/{id}/corrections` `{"round_scores": [{"red_points": 8, "blue_points": 5}, …], "winner_id": …,
 "win_method": …}` reemplaza el resultado entero; `GET /matches/{id}/corrections` lee la bitácora. Solo admin. Bloquea el
-torneo y después el combate (orden de la 0.10.1). (Forma del body: a confirmar.)
+torneo y después el combate (orden de la 0.10.1).
 
 | # | Situación | Resultado esperado |
 |---|---|---|
@@ -362,10 +362,10 @@ torneo y después el combate (orden de la 0.10.1). (Forma del body: a confirmar.
 | 4 | Corregir un `walkover` por retiro | Igual: el body dice el resultado nuevo. Un `walkover` automático, un `bye` o un `no_contest`: `409`. Un `pending`: `409` (no hay resultado que corregir). |
 | 5 | Pasaron más de `correction_window_minutes` desde `finished_at` | `409` «Pasó el plazo para corregir este combate». Sin `finished_at` (resultado de antes de la 0.11.0): `409`. |
 | 6 | Torneo `finished` | `409`: `finish` cierra las correcciones. Torneo no iniciado: no hay combates. |
-| 7 | Cambia el ganador y el combate siguiente sigue `pending` sin rounds | `200`. El ganador nuevo ocupa el lugar del anterior en el combate siguiente; las marcas de inspección de ese lado vuelven a `false` (es otra persona). (a confirmar) |
+| 7 | Cambia el ganador y el combate siguiente sigue `pending` sin rounds | `200`. El ganador nuevo ocupa el lugar del anterior en el combate siguiente; las marcas de inspección de ese lado vuelven a `false` (es otra persona). |
 | 8 | Cambia el ganador y el combate siguiente ya se peleó (tiene rounds o no está `pending`, incluido un `walkover` en cascada) | `409`; no cambia nada. |
 | 9 | Cambia el ganador de la final | `200`; el podio y el ranking se recalculan solos (se calculan al leer). |
-| 10 | `finished_at` tras una corrección | No cambia: el plazo corre desde el resultado original, no desde la última corrección. (a confirmar) |
+| 10 | `finished_at` tras una corrección | No cambia: el plazo corre desde el resultado original, no desde la última corrección. |
 | 11 | Dos correcciones seguidas | Dos filas en la bitácora, cada una con el valor de justo antes. |
 | 12 | `GET /matches/{id}/corrections` | `200` con las correcciones por `corrected_at`, la más vieja primero. Combate inexistente `404`. |
 | 13 | Usuario sin rol `admin` | `403`. |
@@ -375,17 +375,17 @@ torneo y después el combate (orden de la 0.10.1). (Forma del body: a confirmar.
 #### Lesión, abandono y descalificación en medio del combate
 
 Se reusa `POST /matches/{id}/forfeit`, que suma `win_method` (`withdrawal` por defecto, o `disqualification`) y deja de
-exigir cero rounds. (a confirmar)
+exigir cero rounds.
 
 | # | Situación | Resultado esperado |
 |---|---|---|
-| 1 | Combate `pending` con 1 round cargado; `forfeit` del rojo (se lesionó) | `200`. Los rounds quedan; gana el azul y avanza; `status` `finished` (se peleó), `win_method` `withdrawal`, `forfeited_athlete_id` el rojo, `finished_at` y `result_recorded_by`. (a confirmar) |
+| 1 | Combate `pending` con 1 round cargado; `forfeit` del rojo (se lesionó) | `200`. Los rounds quedan; gana el azul y avanza; `status` `finished` (se peleó), `win_method` `withdrawal`, `forfeited_athlete_id` el rojo, `finished_at` y `result_recorded_by`. |
 | 2 | Igual, sin rounds | Como en la 0.10.0: `walkover`, ahora con `win_method` `withdrawal`. |
 | 3 | `{"athlete_id": rojo, "win_method": "disqualification"}` (lo marca la mesa) | Igual que 1 o 2 según tenga rounds, con `win_method` `disqualification`. |
 | 4 | Combate terminado, sin los dos atletas, o atleta que no es de los lados | `409`, `409` y `422`, como hoy. |
-| 5 | Abandono con rounds en una semifinal | Perdió peleando (`finished`): puede llevar bronce. La regla del podio no cambia. (a confirmar) |
+| 5 | Abandono con rounds en una semifinal o en la final | Perdió peleando (`finished`): puede llevar bronce o plata. La regla del podio no cambia. |
 | 6 | `DELETE /forfeit` de un abandono con rounds | Vuelve a `pending` con sus rounds (en combate), sin ganador ni `win_method`; misma condición que hoy sobre el combate siguiente. |
-| 7 | Un descalificado por la mesa | No cambia su inscripción ni el pesaje: solo pierde ese combate. (a confirmar) |
+| 7 | Un descalificado por la mesa | No cambia su inscripción ni el pesaje: solo pierde ese combate. |
 
 #### Motivo de la victoria
 
@@ -412,10 +412,10 @@ Rol premiación o admin; torneo `in_progress` o `finished` (antes `409`).
 | 4 | Perdió una semifinal y la final no se definió | 3–4. Al definirse la final: 3 el bronce de `category_medals` y 4 el otro. |
 | 5 | Oro y plata | 1 y 2, de `category_medals`: siempre coinciden con el podio. El podio de un solo bronce y el ranking no cambian. |
 | 6 | Único inscrito de una categoría sin llave | 1 desde que se inicia el torneo. |
-| 7 | Perdió por retiro (no se presentó) | Lugar de la ronda donde quedó eliminado, como los demás. (a confirmar) |
-| 8 | Descalificado del pesaje (`disqualified`, `no_show`) | Aparece con lugar nulo y no se le puede marcar entrega (`409`). (a confirmar) |
-| 9 | Festival | Aparece con lugar nulo y se puede marcar la entrega (todos reciben). (a confirmar) |
-| 10 | Llaves de exhibición | No aparecen (no suman, como en el ranking). (a confirmar) |
+| 7 | Perdió por retiro (no se presentó) | Lugar de la ronda donde quedó eliminado, como los demás. |
+| 8 | Descalificado del pesaje (`disqualified`, `no_show`) | Aparece con lugar nulo y no se le puede marcar entrega (`409`). |
+| 9 | Festival | Aparece con lugar nulo y se puede marcar la entrega (todos reciben). |
+| 10 | Llaves de exhibición | No aparecen (no suman, como en el ranking). |
 | 11 | `PUT /registrations/{id}/award` de un eliminado | `200`; `award_delivered_at` (UTC) y `award_delivered_by`. Repetirlo no cambia nada (`200`). |
 | 12 | `PUT` de alguien que sigue compitiendo | `409`. Inscripción inexistente `404`. |
 | 13 | `DELETE /registrations/{id}/award` | `200`; vuelve a no entregado (un error de la mesa). |
@@ -423,7 +423,7 @@ Rol premiación o admin; torneo `in_progress` o `finished` (antes `409`).
 
 #### Datos para el acta
 
-`GET /categories/{id}/scoresheet`. La API da los datos; el frontend imprime. (Campos: a confirmar.)
+`GET /categories/{id}/scoresheet`. La API da los datos; el frontend imprime.
 
 | # | Situación | Resultado esperado |
 |---|---|---|
@@ -431,33 +431,7 @@ Rol premiación o admin; torneo `in_progress` o `finished` (antes `409`).
 | 2 | Sin llave (un inscrito o Festival) | `200` con la lista de inscritos y sus lugares, sin combates. |
 | 3 | Privacidad | Nunca CI, fecha de nacimiento ni peso. |
 | 4 | Torneo sin iniciar | `409`. Categoría inexistente `404`. |
-| 5 | Llave de exhibición | Sin acta. (a confirmar) |
-
-#### Ambigüedades de la 0.12.0 (opción recomendada)
-
-1. **Qué acciones guardan «quién»** (Usuarios, fila 17). El backlog dice «cada acción», pero «guardar quién pesó» está en «Más
-   adelante». Recomendado: rounds, retiro/abandono/descalificación, correcciones y entregas; pesaje, llamado e
-   inspección no.
-2. **Usuarios globales** (Usuarios, 15), no por torneo. Recomendado: globales.
-3. **Lecturas con token opcional** (Usuarios, 16): solo `admin` ve de más. Recomendado: así; ningún rol del equipo lo necesita.
-4. **Segundo pesaje y descalificación por peso**: ¿pesaje o solo admin? El enum dice «espera la decisión del admin».
-   Recomendado: solo admin.
-5. **Deshacer un retiro**: ¿la mesa o solo el admin? Recomendado: también la mesa (es su error del momento y ya tiene
-   la condición del combate siguiente); lo demás pasa por corrección.
-6. **Forma de la corrección**: reemplazar el resultado entero (rounds + motivo + ganador si no es por puntos).
-   Recomendado: así; una corrección parcial por round es lo que se descartó («editar un round suelto»).
-7. **Lado inspeccionado al cambiar el ganador** (Corregir, 7): recomendado volver a `false`.
-8. **El plazo corre desde el resultado original** (Corregir, 10): recomendado; si no, cada corrección lo alarga.
-9. **Abandono con rounds = `finished`, no `walkover`** (Lesión, 1): `walkover` es «ganado sin pelear» en el contrato.
-   Recomendado `finished` con `forfeited_athlete_id`; consecuencia (Lesión, 5): quien abandona una semifinal tras pelear puede
-   llevar bronce, porque «perdió peleando» es el lado perdedor de un `finished` (DECISIONS 2026-11-29).
-10. **Descalificación por la mesa** (Lesión, 3 y 7): reusa `forfeit` con `win_method`, y no toca el pesaje ni otras
-    categorías. Recomendado: así. Sin rounds queda `walkover`, y en una semifinal puede llevar el bronce de reserva
-    como un retiro (la regla del podio no cambia).
-11. **Lugares de premiación** de quien no se presentó (Premiación, 7), de los descalificados del pesaje (8), de Festival (9) y
-    de la exhibición (10). Recomendado lo de cada fila.
-12. **Acta**: qué campos y quién la ve. Recomendado: los de la tabla, con token (mesa de control, premiación, admin),
-    solo de categorías.
+| 5 | Llave de exhibición | Sin acta. |
 
 ## 0.13.0 — Cuentas e inscripción pública
 
