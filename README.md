@@ -56,7 +56,21 @@ docker compose exec db createdb -U taekwondo taekwondo_test
 DATABASE_URL="postgresql+psycopg://taekwondo:taekwondo@localhost:5432/taekwondo_test" .venv/bin/pytest -q
 ```
 
-En el día a día no hace falta: el CI la corre en cada PR a `main` (ver Versionado).
+**Modo caos** (`tests/chaos/`): un organizador desordenado que usa la API en cualquier orden, con
+[Hypothesis](https://hypothesis.readthedocs.io/), y requests simultáneos repetidos. Revisa tras cada paso que no haya
+`5xx` ni datos inconsistentes; si encuentra algo, imprime la secuencia mínima que lo reproduce. Necesita Postgres: en
+SQLite se saltea (el CI lo corre en `pytest-postgres`), así que la suite diaria no lo nota.
+
+```bash
+# con DATABASE_URL a taekwondo_test, como arriba
+.venv/bin/pytest -m chaos -q -s                               # perfil corto
+HYPOTHESIS_PROFILE=caos .venv/bin/pytest -m chaos -q -s       # largo (~1 h); es el del cierre de una versión
+```
+
+El CI de cada PR usa el perfil `corto` (el de por defecto). **Fijar una falla como regresión:** `@example` no sirve en
+una máquina de estados, así que la secuencia mínima que imprime Hypothesis se escribe como un test normal de la API en
+el `tests/test_api_*.py` que corresponda (primero rojo, después el arreglo), como el de la fecha en otro año. Hypothesis
+guarda además las fallas en `.hypothesis/` y las repite en tu máquina.
 
 `docker compose down` para parar (el volumen `pgdata` persiste los datos entre reinicios).
 

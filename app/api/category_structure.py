@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
 from app.api.lifecycle import require_tournament_status
-from app.api.tournaments import get_tournament_or_404, get_visible_tournament_or_404
+from app.api.tournaments import get_visible_tournament_or_404, lock_tournament_or_404
 from app.api_docs import TAG_CATEGORIES, errors
 from app.auth import ADMIN_ONLY, OPTIONAL_TOKEN, is_admin_request
 from app.database import get_db
@@ -54,7 +54,7 @@ def update_category_structure(
     validate_only: bool = Query(default=False, description="Si es `true`, valida y devuelve el resultado sin guardarlo."),
     db: Session = Depends(get_db),
 ):
-    tournament = get_tournament_or_404(db, tournament_id)
+    tournament = lock_tournament_or_404(db, tournament_id)
     require_tournament_status(
         tournament, TournamentStatus.DRAFT, "La estructura de categorías solo se cambia con el torneo en preparación"
     )

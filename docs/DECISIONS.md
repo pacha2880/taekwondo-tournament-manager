@@ -48,6 +48,7 @@ actualiza el estado acá.
 | 2026-12-03 | [Respuestas de Abel a los documentos del día del evento, roles, cuentas y poomsae](#2026-12-03--respuestas-de-abel-a-los-documentos-del-día-del-evento-roles-cuentas-y-poomsae) | Vigente |
 | 2026-12-04 | [Fábrica: PRs a `dev`, esqueleto en serie y carriles en paralelo](#2026-12-04--fábrica-prs-a-dev-esqueleto-en-serie-y-carriles-en-paralelo) | Vigente |
 | 2026-12-04 | [Simulador: el sorteo se fija desde el test](#2026-12-04--simulador-el-sorteo-se-fija-desde-el-test) | Vigente |
+| 2026-12-04 | [Modo caos con Hypothesis; bloqueo de filas contra requests repetidos](#2026-12-04--modo-caos-con-hypothesis-bloqueo-de-filas-contra-requests-repetidos) | Vigente |
 
 ## 2026-09-11 — Render + Neon en vez de Railway/Fly.io/Render-Postgres
 
@@ -936,3 +937,29 @@ es lo mínimo (puntos, retiro, descalificación); el login actual convive con Fi
 sembrado. Es la única importación de `app` fuera de constantes y no afecta al oráculo: el driver y los invariantes solo
 ven el JSON de la API. La alternativa (una semilla configurable en la app) metería código de pruebas en producción.
 La suite diaria corre la semilla 1 y las de regresión (`regression_seeds.txt`); el CI, 100 (`SIM_SEEDS`).
+
+## 2026-12-04 — Modo caos con Hypothesis; bloqueo de filas contra requests repetidos
+
+**Modo caos (`tests/chaos/`).** Un organizador desordenado: una máquina de estados de Hypothesis
+(`RuleBasedStateMachine`) que mezcla acciones legales e ilegales para el estado del torneo, mueve el reloj y repite
+requests. Tras cada paso revisa: ningún `5xx`; `detail` en texto y sin valores de enum crudos; el código esperado para
+el estado (un `2xx` de una acción ilegal es una transición ilegal); un `4xx` no cambia la base; y los invariantes de
+`tests/chaos/invariants.py`. Por qué Hypothesis y no un script con semilla: achica sola la secuencia que falla a la
+mínima, y la reproduce. Por qué no un agente LLM: no es reproducible y cuesta por corrida (2026-09-11). Cada ejemplo
+arranca en un estado al azar con atletas inscritos: empezando siempre en `draft`, casi ninguno salía de ahí. Las reglas
+que deciden el resultado esperado están reescritas en `tests/chaos/rules.py`, no importadas de `app`
+(`.claude/rules/tests-aleatorios.md`); de `app` solo se importan los modelos, para leer la base. Necesita Postgres (las
+carreras no existen en SQLite): en SQLite se saltea y corre en el job `pytest-postgres` del CI.
+
+**Requests simultáneos.** Contra Postgres, 8 copias del mismo request a la vez: `start` respondía `500`
+(`IntegrityError` al sortear dos veces la misma llave), y el pesaje y `finish` se aceptaban más de una vez. Las
+escrituras que revisan un estado antes de cambiarlo bloquean la fila con `SELECT ... FOR UPDATE`: el torneo en las
+acciones del ciclo y al inscribir (`lock_tournament_or_404`), la inscripción en el pesaje y el combate al cargar un
+round o registrar (o deshacer) un retiro. El segundo request espera al primero y ve el estado nuevo: `409`. SQLite
+ignora el bloqueo, por eso estas pruebas se saltean sin Postgres. También bloquean el torneo `PATCH` del torneo, la estructura de categorías, la exhibición (crear y borrar) y borrar una inscripción. Orden fijo para no crear esperas cruzadas con `finish`: primero el torneo y después el combate. Lo único que no bloquea el torneo es el pesaje: solo cambia su inscripción, y `start` y `close-registration` lo dejan fuera de ese estado revisando el torneo antes. Todo endpoint nuevo que revise un estado antes de
+escribir tiene que bloquear igual.
+
+**Con inscritos, la fecha del torneo no pasa a otro año (`409`).** Primer hallazgo del caos: la edad se cuenta por el
+año del torneo, y mover la fecha a otro año (permitido para un torneo postergado) dejaba a todos fuera de su división
+de edad sin que nadie lo revisara. Se rechaza con inscritos, en cualquier estado; dentro del mismo año se sigue
+pudiendo mover.

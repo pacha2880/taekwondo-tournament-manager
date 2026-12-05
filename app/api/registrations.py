@@ -4,6 +4,7 @@ from sqlalchemy.orm import Session, selectinload
 
 from app.api.athletes import get_athlete_or_404
 from app.api.lifecycle import require_tournament_status
+from app.api.tournaments import lock_tournament_or_404
 from app.api_docs import TAG_REGISTRATIONS, errors
 from app.auth import ADMIN_ONLY
 from app.database import get_db
@@ -28,9 +29,11 @@ def create_registration(payload: RegistrationCreate, db: Session = Depends(get_d
     category = db.get(Category, payload.category_id)
     if not category:
         raise HTTPException(status_code=404, detail="Categoría no encontrada")
-    require_tournament_status(
-        category.tournament, TournamentStatus.REGISTRATION_OPEN, "Las inscripciones no están abiertas"
-    )
+    tournament = lock_tournament_or_404(db, category.tournament_id)
+    category = db.get(Category, payload.category_id, populate_existing=True)  # con el torneo bloqueado
+    if not category:
+        raise HTTPException(status_code=404, detail="Categoría no encontrada")
+    require_tournament_status(tournament, TournamentStatus.REGISTRATION_OPEN, "Las inscripciones no están abiertas")
     mismatch = category_mismatch(athlete, category)
     if mismatch:
         raise HTTPException(status_code=422, detail=mismatch)
@@ -103,16 +106,17 @@ def delete_registration(registration_id: Int4, db: Session = Depends(get_db)):
     registration = db.get(Registration, registration_id)
     if not registration:
         raise HTTPException(status_code=404, detail="Inscripción no encontrada")
-    require_tournament_status(
-        registration.category.tournament, TournamentStatus.REGISTRATION_OPEN, "Las inscripciones no están abiertas"
-    )
+    tournament = lock_tournament_or_404(db, registration.category.tournament_id)
+    if not db.get(Registration, registration_id, populate_existing=True):  # la borraron mientras esperaba el bloqueo
+        raise HTTPException(status_code=404, detail="Inscripción no encontrada")
+    require_tournament_status(tournament, TournamentStatus.REGISTRATION_OPEN, "Las inscripciones no están abiertas")
     db.delete(registration)
     db.commit()
     return Response(status_code=204)
 
 
 def get_registration_for_weigh_in(db: Session, registration_id: int) -> Registration:
-    registration = db.get(Registration, registration_id)
+    registration = db.get(Registration, registration_id, with_for_update=True)  # dos pesajes a la vez: uno espera al otro
     if not registration:
         raise HTTPException(status_code=404, detail="Inscripción no encontrada")
     require_tournament_status(

@@ -37,6 +37,7 @@ Cada pedido de cambio del usuario se dimensiona primero (S, M o L) con la skill 
   `.../close-registration`, `.../start` y `.../finish`, nunca con `PATCH`. `weigh_in` no se guarda: lo calcula
   `current_status` (`app/models.py`) al vencer la fecha límite; leer `tournament.status` ya lo aplica, escribir va a
   `stored_status`. En los tests, la hora se controla con el fixture `clock`.
+- Escritura que revisa el estado del torneo antes de cambiar algo: `lock_tournament_or_404` (`app/api/tournaments.py`), que bloquea la fila hasta el commit; sin eso, dos requests a la vez pasan los dos la revisión.
 - Formato de CI: solo `CI_REGEX` de `app/schemas.py`.
 
 ## Idioma
