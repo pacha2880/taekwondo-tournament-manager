@@ -1,11 +1,11 @@
 """Ningún endpoint público devuelve datos personales de los atletas (hay menores)."""
 
+import json
 import re
 
 import pytest
-from sqlalchemy import select
-
-from app.models import Area, Bracket
+from app.api import live
+from app.models import Area, Bracket, Match
 from tests.test_api_auth import OPTIONAL_TOKEN_ENDPOINTS, PUBLIC_ENDPOINTS
 
 SENSITIVE_FIELDS = {"birth_date", "weight_kg", "first_weight_kg", "second_weight_kg", "ci", "height_cm"}
@@ -21,21 +21,34 @@ def _keys(value):
             yield from _keys(item)
 
 
+def _body(resp):
+    """El JSON de la respuesta; de un stream SSE, el `data` de cada evento."""
+    if resp.headers["content-type"].startswith("text/event-stream"):
+        return [json.loads(line[len("data: ") :]) for line in resp.text.splitlines() if line.startswith("data: ")]
+    return resp.json()
+
+
 def test_public_endpoints_never_return_sensitive_athlete_fields(
-    client, anon_client, club, category, register_n_athletes, generate_bracket, db_session
+    client, anon_client, club, category, register_n_athletes, generate_bracket, db_session, monkeypatch
 ):
+    monkeypatch.setattr(live, "STREAM_MAX_SECONDS", 0)  # el stream manda la foto y se cierra
     register_n_athletes(client, club, category, 2)
     bracket = generate_bracket(client, category).json()
     exhibition = Bracket(tournament_id=category["tournament_id"], name="Exhibición 1", size=2)
     db_session.add(exhibition)
     db_session.commit()
+    area = db_session.query(Area).filter_by(tournament_id=category["tournament_id"]).first()
+    first = db_session.get(Match, bracket["matches"][0]["id"])
+    first.area_id, first.queue_position = area.id, 1
+    db_session.commit()
     path_values = {
+        "area_id": area.id,
+        "athlete_id": first.athlete_red_id,
         "club_id": club["id"],
         "tournament_id": category["tournament_id"],
         "category_id": category["id"],
         "match_id": bracket["matches"][0]["id"],
         "bracket_id": exhibition.id,
-        "area_id": db_session.scalars(select(Area).where(Area.tournament_id == category["tournament_id"])).first().id,
     }
 
     for method, path in sorted(PUBLIC_ENDPOINTS | OPTIONAL_TOKEN_ENDPOINTS):
@@ -47,7 +60,7 @@ def test_public_endpoints_never_return_sensitive_athlete_fields(
         resp = anon_client.get(path.format(**path_values))
 
         assert resp.status_code == 200, (path, resp.status_code)
-        exposed = SENSITIVE_FIELDS & set(_keys(resp.json()))
+        exposed = SENSITIVE_FIELDS & set(_keys(_body(resp)))
         assert not exposed, f"{path} devuelve datos personales: {sorted(exposed)}"
 
 
