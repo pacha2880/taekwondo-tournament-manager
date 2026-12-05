@@ -266,3 +266,27 @@ def test_podiums_and_ranking_ignore_the_exhibition_brackets(client, scene, creat
     play_bracket(f"/api/v1/exhibition-brackets/{bracket['id']}")
 
     assert (client.get(f"{base}/podiums").json(), client.get(f"{base}/ranking").json()) == before
+
+
+def test_deleting_a_bracket_that_another_request_deleted_while_waiting_for_the_lock_is_404(
+    client, scene, create_bracket, db_session, monkeypatch
+):
+    # La carrera de dos DELETE a la vez: la llave desaparece entre leerla y obtener el bloqueo del torneo.
+    from app.api import exhibition
+    from app.models import Bracket
+
+    bracket = create_bracket("solo_a", "solo_b").json()
+    real_lock = exhibition.lock_tournament_or_404
+
+    def lock_after_the_other_request_deleted_it(db, tournament_id):
+        tournament = real_lock(db, tournament_id)
+        db_session.delete(db_session.get(Bracket, bracket["id"]))
+        db_session.commit()
+        return tournament
+
+    monkeypatch.setattr(exhibition, "lock_tournament_or_404", lock_after_the_other_request_deleted_it)
+
+    resp = client.delete(f"/api/v1/exhibition-brackets/{bracket['id']}")
+
+    assert resp.status_code == 404
+    assert resp.json()["detail"] == "Llave de exhibición no encontrada"

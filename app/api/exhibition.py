@@ -115,7 +115,10 @@ def get_exhibition_bracket(bracket_id: Int4, is_admin: bool = Depends(is_admin_r
 def delete_exhibition_bracket(bracket_id: Int4, db: Session = Depends(get_db)):
     bracket = get_exhibition_bracket_or_404(db, bracket_id, is_admin=True)
     lock_tournament_or_404(db, bracket.tournament_id)
-    db.refresh(bracket)  # un round cargado mientras esperaba el bloqueo tiene que verse
+    # Se vuelve a leer con el torneo ya bloqueado: mientras esperaba, otro request pudo borrar la llave o cargarle rounds.
+    bracket = db.get(Bracket, bracket_id, populate_existing=True)
+    if not bracket:
+        raise HTTPException(status_code=404, detail="Llave de exhibición no encontrada")
     require_in_progress_for_exhibition(bracket.tournament)
     if any(match.round_scores for match in bracket.matches):
         raise HTTPException(status_code=409, detail="La llave ya tiene rounds cargados: no se puede borrar")

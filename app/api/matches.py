@@ -38,7 +38,10 @@ def _lock_match_or_404(db: Session, match_id: int) -> Match:
     ve el combate ya cambiado."""
     match = _get_match_or_404(db, match_id)
     lock_tournament_or_404(db, match.bracket.tournament_id)
-    db.refresh(match, with_for_update=True)
+    # Se vuelve a leer con el torneo ya bloqueado: mientras esperaba, otro request pudo cambiar el combate.
+    match = db.get(Match, match_id, populate_existing=True, with_for_update=True)
+    if not match:
+        raise HTTPException(status_code=404, detail="Combate no encontrado")
     return match
 
 

@@ -30,6 +30,9 @@ def create_registration(payload: RegistrationCreate, db: Session = Depends(get_d
     if not category:
         raise HTTPException(status_code=404, detail="Categoría no encontrada")
     tournament = lock_tournament_or_404(db, category.tournament_id)
+    category = db.get(Category, payload.category_id, populate_existing=True)  # con el torneo bloqueado
+    if not category:
+        raise HTTPException(status_code=404, detail="Categoría no encontrada")
     require_tournament_status(tournament, TournamentStatus.REGISTRATION_OPEN, "Las inscripciones no están abiertas")
     mismatch = category_mismatch(athlete, category)
     if mismatch:
