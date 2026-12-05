@@ -15,6 +15,8 @@ TAG_CATEGORIES = "Categorías"
 TAG_REGISTRATIONS = "Inscripciones"
 TAG_BRACKETS = "Llaves"
 TAG_MATCHES = "Combates"
+TAG_AREAS = "Áreas"
+TAG_LIVE = "Pantalla en vivo"
 TAG_SYSTEM = "Sistema"
 
 API_DESCRIPTION = """
@@ -74,6 +76,15 @@ TAGS_METADATA = [
         "description": "Llave de eliminación simple de una categoría, sorteada al azar, con pases directos si hace falta; y llaves de exhibición, sin categoría, entre campeones sin pelea.",
     },
     {"name": TAG_MATCHES, "description": "Combates de una llave y carga de resultados round por round."},
+    {
+        "name": TAG_AREAS,
+        "description": "Áreas de competición de un torneo, el área de cada categoría y la cola de combates de cada área.",
+    },
+    {
+        "name": TAG_LIVE,
+        "description": "Lo público del día del evento: pantalla para proyectar en el gimnasio (foto y stream SSE), cola de "
+        "cada área con su hora estimada y «Mis combates» de un atleta o un club.",
+    },
     {"name": TAG_SYSTEM, "description": "Estado del servicio."},
 ]
 

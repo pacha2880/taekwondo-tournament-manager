@@ -3,8 +3,9 @@
 import itertools
 
 import pytest
+from sqlalchemy import select
 
-from app.models import Registration, WeighInStatus
+from app.models import Area, Registration, WeighInStatus
 
 _ci = itertools.count(9000000)
 
@@ -290,3 +291,13 @@ def test_deleting_a_bracket_that_another_request_deleted_while_waiting_for_the_l
 
     assert resp.status_code == 404
     assert resp.json()["detail"] == "Llave de exhibición no encontrada"
+
+
+def test_caso_3_de_la_cola_un_area_de_otro_torneo_es_422_y_no_se_crea_la_llave(client, scene, create_bracket, db_session):
+    other = client.post("/api/v1/tournaments", json={"name": "Otra", "date": "2026-11-20", "location": "X"}).json()
+    foreign_area = db_session.scalars(select(Area).where(Area.tournament_id == other["id"])).first()
+
+    resp = create_bracket("solo_a", "solo_b", area_id=foreign_area.id)
+
+    assert resp.status_code == 422
+    assert client.get(f"/api/v1/tournaments/{scene['tournament_id']}/exhibition-brackets").json() == []
