@@ -261,6 +261,37 @@ datos; los endpoints llegan en los próximos PRs de la 0.11.0 (grupos «Áreas»
   `registration_open`, `weigh_in`; después `409`) y `null` la borra. `match_duration_minutes` va de 1 a 60 (`422`) y
   solo se cambia en `draft` (`409`).
 - Las categorías suman `area_id` (nulo mientras no se asigna).
+
+**Áreas** (se pueden crear, editar y borrar en cualquier estado del torneo):
+
+- `GET /tournaments/{id}/areas` (público; en `draft` sin token, `404`): `id`, `tournament_id`, `name`, `color`, por `id`.
+- `POST /tournaments/{id}/areas` `{"name", "color"}` (`201`) y `PATCH /areas/{id}`: el nombre es único en el torneo
+  (`409`), hasta 60 caracteres, y el color es `#RRGGBB` (`422`).
+- `DELETE /areas/{id}` (`204`): cada categoría (o llave de exhibición) con combates pendientes en el área pasa entera, en
+  el mismo orden, al final del área con menos combates pendientes (empate: la de menor `id`); un combate llamado o listo
+  conserva su fase y sus marcas. Los terminados quedan sin área. `409` si es la única área o si tiene un combate en
+  combate (con rounds y sin terminar).
+- `PUT /tournaments/{id}/category-areas` `{"area_id": 3 | null, ...selector}`: el selector es `category_ids`, o
+  `age_division_id` y/o `gender` (se combinan con «y»). Sin selector, o `category_ids` con un filtro, `422`; un id
+  inexistente o de otro torneo, `422`. Responde con las categorías que cambiaron. Con el torneo en curso, los combates
+  pendientes de esas categorías pasan al final de la cola de la nueva área, en el mismo orden (los que están en combate
+  o terminados se quedan). `null` deja a las categorías sin área.
+
+**Cola** (la arma `POST /tournaments/{id}/start`): cada categoría pelea entera en su área; las que no tienen área se
+reparten solas, de la que más combates tiene a la que menos, cada una al área con menos carga. Dentro del área, los
+combates van por fase de la llave: los de la primera ronda de todas sus categorías, después los de la siguiente, hasta
+las finales. Entran todos los combates `pending`, también los de rondas posteriores con un lado por definir; los pases
+directos y los que ya nacen terminados no.
+
+- `GET /areas/{id}/queue` (público; en `draft` sin token, `404`): todos los combates del área, los terminados también,
+  por `queue_position` (1..n sin huecos).
+- `POST /matches/{id}/move` `{"area_id"}`: pasa un combate pendiente (sin rounds) al final de la cola del área
+  destino; conserva fase e inspección. No se elige la posición: para eso, reordenar. `409` si está en combate,
+  terminó o no está en la cola; `422` si el área no existe o es de otro torneo.
+- `PUT /areas/{id}/queue` `{"match_ids": [...]}`: reemplaza el orden de los pendientes del área. `match_ids` tiene
+  que ser exactamente los pendientes (`422` si falta uno, sobra uno, hay uno repetido o de otra área). Los que no son
+  pendientes conservan su número. Responde con la cola nueva.
+- Mover y reordenar solo con el torneo en curso (`409`).
 - Los combates suman `area_id` y `queue_position` (área y número en su cola; nulos fuera de la cola), `phase`
   (`pending`, `called` o `ready`; aparte de `status`, que no cambia; `null` en un combate terminado), `red_inspected`, `blue_inspected` y
   `finished_at` (hora real de fin, en UTC). «En combate» es `status` `pending` con algún round; no es una fase.
