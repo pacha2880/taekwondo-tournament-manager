@@ -2,6 +2,7 @@ from fastapi import APIRouter, Form, HTTPException
 
 from app.api_docs import TAG_AUTH, errors
 from app.auth import TOKEN_TTL, create_access_token, verify_admin_credentials
+from app.models import TeamRole
 from app.schemas import TokenResponse
 
 router = APIRouter(prefix="/api/v1/auth", tags=[TAG_AUTH])
@@ -27,4 +28,5 @@ def login(
     return TokenResponse(
         access_token=create_access_token(username),
         expires_in=int(TOKEN_TTL.total_seconds()),
+        roles=[TeamRole.ADMIN],
     )
