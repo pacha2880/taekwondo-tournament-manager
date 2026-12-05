@@ -7,7 +7,7 @@ from app.database import get_db
 from app.api.lifecycle import require_tournament_status
 from app.api.tournaments import lock_tournament_or_404
 from app.models import Match, TournamentStatus
-from app.schemas import ForfeitCreate, Int4, MatchRead, RoundScoreCreate, RoundScoreRead
+from app.schemas import ForfeitCreate, Int4, MatchInspectionUpdate, MatchRead, RoundScoreCreate, RoundScoreRead
 from app.services.brackets import fill_athlete_details
 from app.services.scoring import (
     AthleteNotInMatch,
@@ -15,11 +15,15 @@ from app.services.scoring import (
     MatchAlreadyFinished,
     MatchNotReady,
     MatchWithoutFight,
+    PhaseChangeNotAllowed,
     RoundOutOfOrder,
     TiedRound,
     record_forfeit,
+    call_match,
     record_round,
     revert_forfeit,
+    set_inspection,
+    undo_call,
 )
 
 router = APIRouter(prefix="/api/v1/matches", tags=[TAG_MATCHES])
@@ -128,3 +132,55 @@ def undo_forfeit(match_id: Int4, db: Session = Depends(get_db)):
     except ForfeitNotAllowed as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     return _match_read(db, match)
+
+
+def _phase_change(db: Session, match_id: int, message: str, change) -> MatchRead:
+    """Cambia la fase de un combate (con el torneo en curso) y lo devuelve; `change` lanza `PhaseChangeNotAllowed`."""
+    match = _lock_match_or_404(db, match_id)
+    require_tournament_status(match.bracket.tournament, TournamentStatus.IN_PROGRESS, message)
+    try:
+        change(match)
+    except PhaseChangeNotAllowed as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    return _match_read(db, match)
+
+
+@router.post(
+    "/{match_id}/call",
+    response_model=MatchRead,
+    dependencies=ADMIN_ONLY,
+    summary="Llamar un combate a la mesa de inspección",
+    description="Pasa el combate de `phase` `pending` a `called`: los atletas van a la mesa de inspección, que es una sola para todas las áreas, y se pueden llamar varios combates a la vez. Solo con el torneo en curso, y con el combate pendiente, con sus dos atletas definidos y sin rounds cargados; si ya fue llamado, tiene rounds, terminó o le falta un atleta, responde 409. Requiere token.",
+    responses=errors({404: "El combate no existe.", 409: "El torneo no está en curso, el combate ya fue llamado, ya tiene rounds o terminó, o todavía no tiene a sus dos atletas definidos."}, auth=True),
+)
+def call_match_to_inspection(match_id: Int4, db: Session = Depends(get_db)):
+    return _phase_change(db, match_id, "Solo se puede llamar un combate con el torneo en curso", lambda match: call_match(db, match))
+
+
+@router.delete(
+    "/{match_id}/call",
+    response_model=MatchRead,
+    dependencies=ADMIN_ONLY,
+    summary="Deshacer el llamado de un combate",
+    description="Deshace un llamado (o una inspección) hecho por error: el combate vuelve a `phase` `pending` y las dos marcas de inspección a `false`. Solo con el torneo en curso, y mientras el combate no tenga rounds cargados ni haya terminado; si no fue llamado, responde 409. Requiere token.",
+    responses=errors({404: "El combate no existe.", 409: "El torneo no está en curso, el combate no fue llamado, ya tiene rounds o terminó."}, auth=True),
+)
+def undo_match_call(match_id: Int4, db: Session = Depends(get_db)):
+    return _phase_change(db, match_id, "Solo se puede deshacer un llamado con el torneo en curso", lambda match: undo_call(db, match))
+
+
+@router.put(
+    "/{match_id}/inspection",
+    response_model=MatchRead,
+    dependencies=ADMIN_ONLY,
+    summary="Marcar la inspección de los lados de un combate",
+    description="Marca o desmarca como inspeccionado al lado rojo y al azul (`red_inspected`, `blue_inspected`); lo que no se envía no cambia. Cuando los dos lados están inspeccionados el combate pasa solo a `phase` `ready` (nadie lo marca a mano); si se desmarca uno, vuelve a `called`. Solo con el torneo en curso, y con el combate llamado (`called` o `ready`) y sin rounds cargados; si no, responde 409. Requiere token.",
+    responses=errors({404: "El combate no existe.", 409: "El torneo no está en curso, el combate no fue llamado, ya tiene rounds o terminó."}, auth=True),
+)
+def set_match_inspection(match_id: Int4, payload: MatchInspectionUpdate, db: Session = Depends(get_db)):
+    return _phase_change(
+        db,
+        match_id,
+        "Solo se puede marcar la inspección con el torneo en curso",
+        lambda match: set_inspection(db, match, payload.red_inspected, payload.blue_inspected),
+    )

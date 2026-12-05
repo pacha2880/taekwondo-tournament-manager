@@ -75,7 +75,7 @@ def test_caso_3_call_a_match_with_a_side_to_be_defined_is_409(client, started):
 
 
 def test_caso_4_call_an_already_called_ready_in_progress_or_finished_match_is_409(client, started, score_rounds):
-    [semifinals, _] = started(8)
+    [semifinals, *_] = started(8)
     called, ready, in_progress, finished = semifinals
     _call(client, called)
     _call(client, ready)
@@ -128,7 +128,7 @@ def test_caso_7_unmarking_a_side_of_a_ready_match_goes_back_to_called(client, st
 
 
 def test_caso_8_mark_in_a_pending_in_progress_or_finished_match_is_409(client, started, score_rounds):
-    [semifinals, _] = started(8)
+    [semifinals, *_] = started(8)
     pending, called_with_rounds, finished, _ = semifinals
     _call(client, called_with_rounds)
     score_rounds(client, called_with_rounds["id"], (10, 5))
