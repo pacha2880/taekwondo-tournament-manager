@@ -157,6 +157,30 @@ las llaves de exhibición. Responde el combate ya actualizado.
 - **Medallas** (ver Podios): quien se retira en la final conserva la plata; quien se retira en una semifinal lleva
   bronce solo si nadie perdió peleando una semifinal. Un campeón que ganó por retiro de su rival no es «sin pelea».
 
+### Fases del combate e inspección
+
+`MatchRead` trae `phase`, `red_inspected` y `blue_inspected`, aparte de `status`. La fase dice dónde va el combate en el
+día del evento: `pending` (en la cola), `called` (llamado a la mesa de inspección, una sola para todas las áreas) y
+`ready` (los dos lados inspeccionados; se cumple solo, nadie lo marca). «En combate» no es una fase: es `status`
+`pending` con rounds cargados (el primer round lo marca; no hay botón «iniciar»), y la `phase` no cambia al cargarlo.
+En un combate terminado (`status` distinto de `pending`) `phase` es `null`; si se deshace un retiro, vuelve a leerse la
+fase que tenía. Un round se carga aunque el combate no haya sido llamado.
+
+- `POST /api/v1/matches/{id}/call` llama al combate (`pending` → `called`). Se pueden llamar varios a la vez, de
+  cualquier área. `409` si el torneo no está `in_progress`, si ya fue llamado, tiene rounds o terminó, o si le falta un
+  atleta.
+- `PUT /api/v1/matches/{id}/inspection` con `{"red_inspected": bool, "blue_inspected": bool}` (lo que no se envía no
+  cambia). Con los dos lados marcados la fase pasa a `ready`; si se desmarca uno, vuelve a `called`. `409` si el combate
+  no fue llamado, tiene rounds o terminó.
+- `DELETE /api/v1/matches/{id}/call` deshace el llamado: vuelve a `pending` y las dos marcas a `false`. `409` si no fue
+  llamado, tiene rounds o terminó.
+
+Todos piden token y devuelven el combate ya actualizado. Quien pasó el pesaje y no se presenta al llamado se registra con
+el retiro de arriba.
+
+`finished_at` es la hora real de fin (UTC): se guarda al cargar el round que decide el combate y al registrar un retiro, y
+vuelve a `null` al deshacer el retiro. Los pases directos, los `walkover` automáticos y los `no_contest` no la tienen.
+
 ## Podios
 
 `GET /api/v1/tournaments/{id}/podiums` es público (sin token) desde que el torneo está `in_progress`; antes responde

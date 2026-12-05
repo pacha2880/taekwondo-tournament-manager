@@ -60,7 +60,7 @@ A eso le suma lo que falta. Todo es aditivo: el `status` del combate no cambia. 
     área, con bloqueo.
 - [ ] **Exhibición en la cola**: una llave de exhibición nueva va al final del área que indique el `POST`
       (`area_id`); sin él, al final del área con menos carga. El admin la puede mover.
-- [ ] **Fases del combate**, en un campo aparte de `status`:
+- [x] **Fases del combate**, en un campo aparte de `status`:
   1. `pending`: en la cola.
   2. `called`: llamado a la mesa de inspección, que es una sola para todas las áreas. El inspector marca a cada lado
      (rojo y azul) como inspeccionado.
@@ -71,6 +71,7 @@ A eso le suma lo que falta. Todo es aditivo: el `status` del combate no cambia. 
   Quien pasó el pesaje y no se presenta al llamado es el retiro de la 0.10.0 (WT, Art. 16).
   [Notion](https://app.notion.com/p/415fae3be03b8180a362fde6c857ac45)
 - [ ] **Hora estimada** de cada combate, calculada al leer (no se guarda):
+  - [x] La hora real de fin (`finished_at`) ya se guarda y se borra al deshacer un retiro; falta el cálculo.
   - Parte de la hora de inicio de los combates, un campo nuevo del torneo editable hasta iniciarlo, y suma la
     duración de los combates anteriores de su área.
   - La duración es una por torneo: 10 min por defecto, editable en `draft`. Los byes y walkovers duran 0.

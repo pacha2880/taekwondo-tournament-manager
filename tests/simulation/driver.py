@@ -9,6 +9,7 @@ from collections import Counter
 from datetime import timedelta
 
 from tests.simulation import invariants as inv
+from tests.simulation import phases
 from tests.simulation.generator import TOURNAMENT_DATE, AthleteSpec, TournamentSpec
 
 FORFEIT_RATE = 0.06
@@ -52,6 +53,7 @@ class Simulation:
         self.tournament_id: int | None = None
         self.registrations: dict[int, dict] = {}  # por athlete_id, con la categoría esperada en "category"
         self.athletes: dict[int, AthleteSpec] = {}
+        self.seen_phase: dict[int, int] = {}
 
     def run(self) -> None:
         self.create_tournament()
@@ -205,6 +207,7 @@ class Simulation:
     def refresh(self, category_id: int) -> dict:
         bracket = self.api.get(f"/categories/{category_id}/bracket")
         inv.check_bracket_progress(bracket, self.disqualified)
+        phases.check_phases(bracket, self.seen_phase)
         self.brackets[category_id] = bracket
         return bracket
 
@@ -218,6 +221,7 @@ class Simulation:
                 self.api.post(f"{url}/finish", expected=409)  # T1: quedan combates
             category_id = self.rng.choice(open_categories)
             match = self.rng.choice(inv.ready_matches(self.brackets[category_id]))
+            phases.exercise(self.api, self.rng, match)
             if self.rng.random() < FORFEIT_RATE:
                 self.forfeit(category_id, match)
             else:
