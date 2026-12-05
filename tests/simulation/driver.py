@@ -10,6 +10,7 @@ from datetime import timedelta
 
 from tests.simulation import invariants as inv
 from tests.simulation.generator import TOURNAMENT_DATE, AthleteSpec, TournamentSpec
+from tests.simulation.queue_actions import QueueActions
 
 FORFEIT_RATE = 0.06
 UNDO_FORFEIT_RATE = 0.3
@@ -52,13 +53,18 @@ class Simulation:
         self.tournament_id: int | None = None
         self.registrations: dict[int, dict] = {}  # por athlete_id, con la categoría esperada en "category"
         self.athletes: dict[int, AthleteSpec] = {}
+        self.queue = QueueActions(self)
 
     def run(self) -> None:
         self.create_tournament()
+        self.queue.check_new_tournament()
         self.register_athletes()
         self.weigh_in()
+        self.queue.prepare()
         self.start()
+        self.queue.after_start()
         self.play()
+        self.queue.exhibition()
         self.finish()
 
     # --- Preparación e inscripción --------------------------------------------------------------------------------
@@ -223,6 +229,7 @@ class Simulation:
             else:
                 self.fight(match)
             self.refresh(category_id)
+            self.queue.tick()
         for category_id, bracket in self.brackets.items():
             assert inv.is_finished(bracket), f"T1: la llave de la categoría {category_id} quedó con combates sin jugar"
 
