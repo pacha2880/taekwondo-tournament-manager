@@ -8,7 +8,18 @@ from typing import Annotated
 
 from pydantic import AfterValidator, AwareDatetime, BeforeValidator, BaseModel, ConfigDict, Field, field_validator
 
-from app.models import Discipline, Gender, Grade, MatchPhase, MatchStatus, TournamentStatus, WeighInStatus
+from app.models import (
+    USERNAME_LENGTH,
+    Discipline,
+    Gender,
+    Grade,
+    MatchPhase,
+    MatchStatus,
+    TeamRole,
+    TournamentStatus,
+    WeighInStatus,
+    WinMethod,
+)
 
 
 # Postgres `Integer` (int4). SQLite doesn't enforce it, so a bigger number passed the tests and was a 500 in Postgres.
@@ -33,6 +44,64 @@ class TokenResponse(BaseModel):
     access_token: str = Field(description="Token JWT para enviar como `Authorization: Bearer <token>`.")
     token_type: str = Field(default="bearer", description="Siempre `bearer`.")
     expires_in: int = Field(description="Segundos que faltan para que el token venza (8 horas).", examples=[28800])
+    roles: list[TeamRole] = Field(
+        description="Roles del usuario que inició sesión. El administrador del servidor tiene `admin`.",
+        examples=[["admin"]],
+    )
+
+
+class CurrentUserRead(BaseModel):
+    username: str = Field(description="Usuario dueño del token.", examples=["mesa1"])
+    roles: list[TeamRole] = Field(description="Sus roles: puede lo de todos ellos.", examples=[["control_table"]])
+
+
+# Al menos un rol y sin repetir; la lista se guarda entera (reemplaza a la anterior).
+TeamRoles = Annotated[list[TeamRole], Field(min_length=1, max_length=len(TeamRole))]
+
+
+def _no_repeated_roles(value: list[TeamRole] | None) -> list[TeamRole] | None:
+    if value is not None and len(set(value)) != len(value):
+        raise ValueError("un rol no puede repetirse")
+    return value
+
+
+class TeamUserCreate(BaseModel):
+    username: str = Field(
+        min_length=1,
+        max_length=USERNAME_LENGTH,
+        description="Usuario con el que inicia sesión. No puede repetirse ni ser el del administrador del servidor.",
+        examples=["mesa1"],
+    )
+    password: str = Field(min_length=8, max_length=128, description="Contraseña, de 8 caracteres o más. Se guarda con hash.")
+    roles: TeamRoles = Field(description="Uno o más roles, sin repetir.", examples=[["inspector", "weigh_in"]])
+
+    _check_roles = field_validator("roles")(_no_repeated_roles)
+
+
+class TeamUserUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    password: str | None = Field(
+        default=None, min_length=8, max_length=128, description="Contraseña nueva. Si no se envía, no cambia."
+    )
+    roles: TeamRoles | None = Field(
+        default=None, description="Roles nuevos: reemplazan la lista entera. Si no se envía, no cambia."
+    )
+    is_active: bool | None = Field(
+        default=None,
+        description="`false` desactiva al usuario: ya no inicia sesión y su token deja de servir. Si no se envía, no cambia.",
+    )
+
+    _check_roles = field_validator("roles")(_no_repeated_roles)
+
+
+class TeamUserRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int = Field(description="Identificador del usuario.")
+    username: str = Field(description="Usuario con el que inicia sesión.")
+    roles: list[TeamRole] = Field(description="Sus roles.")
+    is_active: bool = Field(description="`false` si está desactivado (no se borran usuarios).")
 
 
 class ClubBase(BaseModel):
@@ -252,6 +321,10 @@ class TournamentRead(TournamentBase, TournamentPoints):
         default=10,
         description="Duración de cada combate para la hora estimada, en minutos. Por defecto 10. Los pases directos y "
         "los `walkover` duran 0.",
+    )
+    correction_window_minutes: int = Field(
+        default=30,
+        description="Minutos que tiene el admin para corregir un combate desde que se cargó su resultado. Por defecto 30.",
     )
 
 
@@ -635,6 +708,12 @@ class MatchRead(BaseModel):
         description="Hora real de fin, en UTC: al cargar el round que decidió el combate o el retiro. Es nula mientras "
         "no termina y en los pases directos, `walkover` automáticos y `no_contest`.",
     )
+    win_method: WinMethod | None = Field(
+        default=None,
+        description="Motivo de la victoria: `points`, `withdrawal` (el rival no se presentó, se lesionó o abandonó) o "
+        "`disqualification` (lo marca la mesa). Es nulo mientras no termina y en los pases directos, `walkover` "
+        "automáticos y `no_contest`.",
+    )
 
 
 class ScheduledMatchRead(MatchRead):
@@ -799,6 +878,86 @@ class RegistrationRead(RegistrationBase):
     weigh_in_status: WeighInStatus = Field(description="Estado del pesaje de la inscripción.")
     first_weight_kg: float | None = Field(description="Peso del primer pesaje en kg. `null` si todavía no se pesó.")
     second_weight_kg: float | None = Field(description="Peso del segundo pesaje en kg. `null` si no hubo segundo pesaje.")
+
+
+class CorrectedRound(BaseModel):
+    red_points: Int4 = Field(description="Puntos del lado rojo en el round.", examples=[8])
+    blue_points: Int4 = Field(description="Puntos del lado azul en el round.", examples=[5])
+
+
+class MatchCorrectionCreate(BaseModel):
+    """Resultado nuevo y completo de un combate ya cargado: reemplaza al anterior."""
+
+    round_scores: list[CorrectedRound] = Field(
+        max_length=20, description="Todos los rounds, en orden (se numeran desde 1). Ninguno puede empatar."
+    )
+    win_method: WinMethod = Field(
+        default=WinMethod.POINTS,
+        description="`points`: el ganador sale de los rounds. `withdrawal` o `disqualification`: el ganador es "
+        "`winner_id` y los rounds pueden ser menos (incluso ninguno).",
+    )
+    winner_id: Int4Id | None = Field(
+        default=None,
+        description="Ganador, uno de los dos lados. Obligatorio salvo con `points`; con `points`, si se envía, tiene que "
+        "coincidir con el que sale de los rounds.",
+    )
+
+
+class MatchResultSnapshot(BaseModel):
+    status: MatchStatus = Field(description="Estado del combate.")
+    winner_id: int | None = Field(description="Ganador.")
+    win_method: WinMethod | None = Field(description="Motivo de la victoria.")
+    forfeited_athlete_id: int | None = Field(description="Quien se retiró, abandonó o fue descalificado por la mesa.")
+    round_scores: list[RoundScoreCreate] = Field(description="Rounds, en orden.")
+
+
+class MatchCorrectionRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int = Field(description="Identificador de la corrección.")
+    match_id: int = Field(description="Id del combate corregido.")
+    corrected_by: str = Field(description="Usuario que corrigió.")
+    corrected_at: StoredUtc = Field(description="Cuándo, en UTC.")
+    previous: MatchResultSnapshot = Field(description="El resultado de justo antes de esta corrección.")
+
+
+class AwardPlaceRead(BaseModel):
+    """Lugar de un competidor para la premiación. Sin CI, fecha de nacimiento ni peso."""
+
+    registration_id: int = Field(description="Id de la inscripción.")
+    athlete_id: int = Field(description="Id del atleta.")
+    athlete_name: str = Field(description="Nombre del atleta.")
+    club_name: str = Field(description="Club del atleta.")
+    category_id: int = Field(description="Id de la categoría.")
+    category_name: str = Field(description="Nombre de la categoría.")
+    place_min: int | None = Field(
+        description="Mejor lugar posible: 1, 2, 3… Nulo mientras sigue compitiendo, si quedó descalificado en el pesaje "
+        "o en Festival.",
+        examples=[5],
+    )
+    place_max: int | None = Field(
+        description="Peor lugar posible: igual a `place_min` si el lugar es único; en un rango como 5–8, `place_min` 5 "
+        "y `place_max` 8.",
+        examples=[8],
+    )
+    award_delivered: bool = Field(description="Si ya recibió lo suyo (medalla o certificado).")
+    award_delivered_at: StoredUtc | None = Field(description="Cuándo se marcó entregado, en UTC.")
+    award_delivered_by: str | None = Field(description="Quién lo marcó entregado.")
+
+
+class ScoresheetRead(BaseModel):
+    """Datos para imprimir el acta de una categoría: la API no genera el documento."""
+
+    tournament_name: str = Field(description="Nombre del torneo.")
+    tournament_date: datetime.date = Field(description="Fecha del torneo.")
+    tournament_location: str = Field(description="Lugar del torneo.")
+    category_id: int = Field(description="Id de la categoría.")
+    category_name: str = Field(description="Nombre de la categoría.")
+    area_name: str | None = Field(description="Área donde pelea la categoría. Nula sin área.")
+    matches: list[ScheduledMatchRead] = Field(
+        description="Combates de la llave por ronda y posición, con rounds, ganador y motivo. Vacía sin llave."
+    )
+    places: list[AwardPlaceRead] = Field(description="Lugar de cada inscrito, como en la premiación.")
 
 
 class WeighInCreate(BaseModel):

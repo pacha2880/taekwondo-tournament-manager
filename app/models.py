@@ -1,7 +1,7 @@
 import enum
 from datetime import date, datetime
 
-from sqlalchemy import Boolean, Date, DateTime, Enum, Float, ForeignKey, Integer, String, UniqueConstraint, false
+from sqlalchemy import JSON, Boolean, Date, DateTime, Enum, Float, ForeignKey, Integer, String, UniqueConstraint, false, true
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app import clock
@@ -79,6 +79,31 @@ class MatchPhase(str, enum.Enum):
     READY = "ready"
 
 
+class WinMethod(str, enum.Enum):
+    """Motivo de la victoria: `points` (por puntos: el round que decide el combate), `withdrawal` (retiro: el rival no
+    se presentó, se lesionó o abandonó) o `disqualification` (descalificación del rival, la marca la mesa)."""
+
+    POINTS = "points"
+    WITHDRAWAL = "withdrawal"
+    DISQUALIFICATION = "disqualification"
+
+
+class TeamRole(str, enum.Enum):
+    """Rol de un usuario del equipo del evento: `admin` (todo), `control_table` (mesa de control: llama a los atletas y
+    carga rounds y retiros, en cualquier área), `inspector` (mesa de inspección), `weigh_in` (pesaje) y `awards`
+    (premiación). Un usuario puede tener varios."""
+
+    ADMIN = "admin"
+    CONTROL_TABLE = "control_table"
+    INSPECTOR = "inspector"
+    WEIGH_IN = "weigh_in"
+    AWARDS = "awards"
+
+
+# Largo de un `username` y de las columnas «quién», que guardan el del admin del `.env` (sin fila en `team_users`) o
+# el de un usuario del equipo.
+USERNAME_LENGTH = 60
+
 # Combates que ya no cambian: los que no se pelean y los jugados.
 FINAL_MATCH_STATUSES = (MatchStatus.BYE, MatchStatus.FINISHED, MatchStatus.WALKOVER, MatchStatus.NO_CONTEST)
 
@@ -155,6 +180,8 @@ class Tournament(Base):
     # Hora estimada de los combates (ver docs/DECISIONS.md, 2026-12-01): inicio en UTC sin zona y duración de cada uno.
     matches_start_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     match_duration_minutes: Mapped[int] = mapped_column(Integer, nullable=False, default=10, server_default="10")
+    # Minutos para corregir un combate desde su `finished_at` (Abel: el plazo de los reclamos); se cambia solo en `draft`.
+    correction_window_minutes: Mapped[int] = mapped_column(Integer, nullable=False, default=30, server_default="30")
 
     categories: Mapped[list["Category"]] = relationship(
         back_populates="tournament", cascade="all, delete-orphan"
@@ -293,6 +320,9 @@ class Registration(Base):
     )
     first_weight_kg: Mapped[float | None] = mapped_column(Float, nullable=True)
     second_weight_kg: Mapped[float | None] = mapped_column(Float, nullable=True)
+    # Premiación: cuándo (UTC sin zona) y quién marcó entregado lo que le tocaba. Qué se entregó no se guarda.
+    award_delivered_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    award_delivered_by: Mapped[str | None] = mapped_column(String(USERNAME_LENGTH), nullable=True)
 
     athlete: Mapped["Athlete"] = relationship(back_populates="registrations")
     category: Mapped["Category"] = relationship(back_populates="registrations")
@@ -354,11 +384,18 @@ class Match(Base):
     blue_inspected: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=false())
     # Hora real de fin (UTC sin zona), al cargar el round que lo decide o un retiro. No hay hora real de inicio.
     finished_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    # Nulo sin terminar, en un pase directo, un `walkover` automático o un `no_contest`.
+    win_method: Mapped[WinMethod | None] = mapped_column(Enum(WinMethod), nullable=True)
+    # Quién registró el retiro, abandono o descalificación; cada round guarda el suyo.
+    result_recorded_by: Mapped[str | None] = mapped_column(String(USERNAME_LENGTH), nullable=True)
 
     bracket: Mapped["Bracket"] = relationship(back_populates="matches")
     area: Mapped["Area | None"] = relationship(back_populates="matches")
     round_scores: Mapped[list["RoundScore"]] = relationship(
         back_populates="match", cascade="all, delete-orphan"
+    )
+    corrections: Mapped[list["MatchCorrection"]] = relationship(
+        back_populates="match", cascade="all, delete-orphan", order_by="MatchCorrection.id"
     )
 
     @property
@@ -377,8 +414,58 @@ class RoundScore(Base):
     red_points: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     blue_points: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     round_winner_id: Mapped[int | None] = mapped_column(ForeignKey("athletes.id"), nullable=True)
+    recorded_by: Mapped[str | None] = mapped_column(String(USERNAME_LENGTH), nullable=True)
 
     match: Mapped["Match"] = relationship(back_populates="round_scores")
+
+
+class MatchCorrection(Base):
+    """Bitácora de correcciones de un combate: quién, cuándo (UTC sin zona) y el resultado de justo antes.
+
+    `previous` = `{"status", "winner_id", "win_method", "forfeited_athlete_id", "round_scores": [{"round_number",
+    "red_points", "blue_points"}]}`; el resultado nuevo es el que tiene el combate, o el `previous` de la corrección
+    siguiente."""
+
+    __tablename__ = "match_corrections"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    match_id: Mapped[int] = mapped_column(ForeignKey("matches.id"), nullable=False, index=True)
+    corrected_by: Mapped[str] = mapped_column(String(USERNAME_LENGTH), nullable=False)
+    corrected_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+    previous: Mapped[dict] = mapped_column(JSON, nullable=False)
+
+    match: Mapped["Match"] = relationship(back_populates="corrections")
+
+
+class TeamUser(Base):
+    """Usuario del equipo del evento, creado por el admin. El admin del `.env` no tiene fila: es el superadmin. No se
+    borran, se desactivan: su `username` sigue en las columnas «quién» y en la bitácora."""
+
+    __tablename__ = "team_users"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    username: Mapped[str] = mapped_column(String(USERNAME_LENGTH), unique=True, nullable=False)
+    password_hash: Mapped[str] = mapped_column(String(255), nullable=False)
+    is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, server_default=true())
+
+    role_rows: Mapped[list["TeamUserRole"]] = relationship(
+        back_populates="user", cascade="all, delete-orphan", order_by="TeamUserRole.role"
+    )
+
+    @property
+    def roles(self) -> list[TeamRole]:
+        return [row.role for row in self.role_rows]
+
+
+class TeamUserRole(Base):
+    """Un rol de un usuario del equipo; un usuario tiene uno o más."""
+
+    __tablename__ = "team_user_roles"
+
+    user_id: Mapped[int] = mapped_column(ForeignKey("team_users.id"), primary_key=True)
+    role: Mapped[TeamRole] = mapped_column(Enum(TeamRole), primary_key=True)
+
+    user: Mapped["TeamUser"] = relationship(back_populates="role_rows")
 
 
 class Area(Base):
