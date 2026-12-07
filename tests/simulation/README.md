@@ -23,6 +23,8 @@ todavía sin arreglar se marca en `KNOWN_BUGS` de `test_simulation.py` (`xfail` 
 | `generator.py` | Semilla → `TournamentSpec`: estructura de categorías, atletas y plan de pesaje de cada uno. No toca la base. |
 | `driver.py` | `Simulation.run()` ejecuta las etapas por la API y verifica con `invariants`. Las decisiones al azar salen de `self.rng`. |
 | `invariants.py` | El oráculo: funciones puras sobre el JSON de la API. `expected_*` calcula lo que debería responder; `check_*` falla con el porqué. |
+| `reads.py` | `ReadingSimulation`: el `Simulation` más lecturas públicas al azar (cola con hora estimada, `/live`, «Mis combates»); es el que corre `test_simulation.py`. |
+| `read_invariants.py` | Invariantes de esas lecturas (`R1` a `R5`): sin datos personales, la hora no baja dentro de un área, un terminado no tiene hora, «Mis combates» sin pases directos. |
 | `test_simulation.py` | Parametriza por semilla y fija el sorteo de las llaves (único punto donde toca `app`). |
 
 ## Registro de invariantes

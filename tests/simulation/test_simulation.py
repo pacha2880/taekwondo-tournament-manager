@@ -13,7 +13,7 @@ from pathlib import Path
 import pytest
 
 from app.api import tournaments as tournaments_api
-from tests.simulation.driver import Simulation
+from tests.simulation.reads import ReadingSimulation as Simulation
 from tests.simulation.generator import generate_tournament
 
 DEFAULT_SEEDS = 1  # un torneo son ~300 requests, de 3 a 12 s según el tamaño que salga
