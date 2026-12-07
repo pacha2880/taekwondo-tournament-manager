@@ -29,7 +29,7 @@ todavía sin arreglar se marca en `KNOWN_BUGS` de `test_simulation.py` (`xfail` 
 
 Cada aserción lleva su código en el mensaje de error. Los códigos viven en el driver y en `invariants.py`:
 `L` ciclo de vida y 500, `I` inscripción y elegibilidad, `W` pesaje, `B` llaves, `P` combates y retiros,
-`T` fin, podio y ranking.
+`T` fin, podio y ranking, `F` fases del combate e inspección (`tests/simulation/phases.py`), `H` hora real de fin.
 
 ## Cómo sumar una acción (lo que puede hacer un usuario)
 

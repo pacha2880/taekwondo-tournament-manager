@@ -9,6 +9,7 @@ from collections import Counter
 from datetime import timedelta
 
 from tests.simulation import invariants as inv
+from tests.simulation import phases
 from tests.simulation.generator import TOURNAMENT_DATE, AthleteSpec, TournamentSpec
 
 FORFEIT_RATE = 0.06
@@ -52,6 +53,7 @@ class Simulation:
         self.tournament_id: int | None = None
         self.registrations: dict[int, dict] = {}  # por athlete_id, con la categoría esperada en "category"
         self.athletes: dict[int, AthleteSpec] = {}
+        self.seen_phase: dict[int, int] = {}
 
     def run(self) -> None:
         self.create_tournament()
@@ -205,6 +207,7 @@ class Simulation:
     def refresh(self, category_id: int) -> dict:
         bracket = self.api.get(f"/categories/{category_id}/bracket")
         inv.check_bracket_progress(bracket, self.disqualified)
+        phases.check_phases(bracket, self.seen_phase)
         self.brackets[category_id] = bracket
         return bracket
 
@@ -218,6 +221,7 @@ class Simulation:
                 self.api.post(f"{url}/finish", expected=409)  # T1: quedan combates
             category_id = self.rng.choice(open_categories)
             match = self.rng.choice(inv.ready_matches(self.brackets[category_id]))
+            phases.exercise(self.api, self.rng, match)
             if self.rng.random() < FORFEIT_RATE:
                 self.forfeit(category_id, match)
             else:
@@ -251,9 +255,14 @@ class Simulation:
         bracket = self.refresh(category_id)
         following = next((m for m in bracket["matches"] if m["id"] == match["next_match_id"]), None)
         can_undo = following is None or (following["status"] == "pending" and not following["round_scores"])
+        if can_undo and following and following["athlete_red_id"] and following["athlete_blue_id"] and following["phase"] == "pending":
+            phases.exercise(self.api, self.rng, following)  # F13: el siguiente puede quedar llamado o inspeccionado
         undone = self.api.call("DELETE", path, expected=200 if can_undo else 409)
         if can_undo:
             assert undone["status"] == "pending" and undone["winner_id"] is None, "P5: deshacer el retiro no volvió el combate a pendiente"
+            if following:
+                after = self.api.get(f"/matches/{following['id']}")
+                assert (after["phase"], after["red_inspected"], after["blue_inspected"]) == ("pending", False, False), "F13: deshacer el retiro dejó al combate siguiente con fase"
 
     # --- Fin, podio y ranking -------------------------------------------------------------------------------------
 
