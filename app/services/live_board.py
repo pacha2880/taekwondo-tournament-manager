@@ -49,7 +49,9 @@ def scheduled_match_reads(db: Session, tournament: Tournament, matches: list[Mat
     fecha de nacimiento ni peso: es público."""
     areas = {area.id: area for area in tournament.areas}
     estimates: dict[int, object] = {}
+    db.flush()  # la cola pudo cambiar en esta misma sesión: se lee de la base, no de lo que quedó cargado
     for area_id in {m.area_id for m in matches if m.area_id in areas}:
+        db.expire(areas[area_id], ["matches"])
         estimates.update(estimated_start_times(tournament, areas[area_id]))
     reads = []
     for match in matches:

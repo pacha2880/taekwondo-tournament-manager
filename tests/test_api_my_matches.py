@@ -39,9 +39,9 @@ def test_caso_2_trae_area_cola_hora_fase_resultado_y_clubes_sin_datos_sensibles(
     score_rounds(client, first["id"], (5, 1), (5, 1))
     red = db_session.get(Athlete, first["athlete_red_id"])
 
-    [row, *_] = anon_client.get(_athlete_url(category["tournament_id"], red.id)).json()
+    rows = anon_client.get(_athlete_url(category["tournament_id"], red.id)).json()
+    [row] = [r for r in rows if r["id"] == first["id"]]
 
-    assert row["id"] == first["id"]
     assert (row["area_id"], row["area_name"], row["area_color"]) == (areas[1].id, areas[1].name, areas[1].color)
     assert row["queue_position"] == 2
     assert row["estimated_start_at"] is None  # ya terminó

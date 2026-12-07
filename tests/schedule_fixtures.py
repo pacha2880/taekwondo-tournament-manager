@@ -34,7 +34,10 @@ def keys_of(value):
 
 
 def place_in_queue(db_session, area_id: int, *match_ids: int) -> None:
-    """Deja esos combates en la cola del área, numerados desde 1 en ese orden."""
+    """Deja esos combates como toda la cola del área, numerados desde 1 en ese orden (`start` ya había repartido los
+    combates: los demás del área quedan fuera de la cola)."""
+    for match in db_session.scalars(select(Match).where(Match.area_id == area_id)):
+        match.area_id, match.queue_position = None, None
     for position, match_id in enumerate(match_ids, start=1):
         match = db_session.get(Match, match_id)
         match.area_id, match.queue_position = area_id, position

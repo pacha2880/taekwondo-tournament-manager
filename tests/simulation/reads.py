@@ -25,7 +25,8 @@ class ReadingSimulation(Simulation):
 
     def start(self) -> None:
         super().start()
-        self.check_reads()
+        queued = self.check_reads()
+        assert queued or not self.brackets, "R2: `start` no armó ninguna cola y hay llaves: las lecturas de cola serían vacías"
 
     def refresh(self, category_id: int) -> dict:
         bracket = super().refresh(category_id)
@@ -38,13 +39,16 @@ class ReadingSimulation(Simulation):
         super().finish()
         self.check_reads()
 
-    def check_reads(self) -> None:
+    def check_reads(self) -> int:
+        """Devuelve cuántos combates hay en las colas."""
         url = f"/tournaments/{self.tournament_id}"
         board = self.anon.get(f"{url}/live")
         inv.check_no_private_data(board, "/live")
         inv.check_live_board(board, "/live")
+        queued = 0
         for area in board["areas"]:
             rows = self.anon.get(f"/areas/{area['id']}/queue")
+            queued += len(rows)
             inv.check_no_private_data(rows, f"cola del área {area['id']}")
             inv.check_queue_estimates(rows, self.duration, f"cola del área {area['id']}")
         athlete_id = self.read_rng.choice(sorted(self.registrations))
@@ -56,3 +60,4 @@ class ReadingSimulation(Simulation):
         rows = self.anon.get(f"{url}/clubs/{club_id}/matches")
         inv.check_no_private_data(rows, f"combates del club {club_id}")
         inv.check_my_matches(rows, f"combates del club {club_id}", club_name=club_name)
+        return queued

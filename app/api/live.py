@@ -171,27 +171,6 @@ async def stream_live_board(
     return StreamingResponse(frames(), media_type="text/event-stream", headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
 
 
-@router.get(
-    "/areas/{area_id}/queue",
-    response_model=list[ScheduledMatchRead],
-    summary="Cola de un área con la hora estimada",
-    description="Todos los combates del área (los terminados también) por número en la cola, cada uno con su fase, su "
-    "hora estimada de inicio (nula si ya terminó o el torneo no tiene hora de inicio de los combates), los nombres y "
-    "clubes de sus lados y su resultado. Es público, sin token. Un torneo en preparación (`draft`) sin token responde "
-    "404.",
-    responses=errors({404: "El área no existe (o su torneo está en preparación y no se envió token)."}, auth=True),
-    openapi_extra=OPTIONAL_TOKEN,
-)
-def get_area_queue(area_id: Int4, is_admin: bool = Depends(is_admin_request), db: Session = Depends(get_db)):
-    area = db.get(Area, area_id)
-    if area is None or (is_hidden_from_public(area.tournament) and not is_admin):
-        raise HTTPException(status_code=404, detail="Área no encontrada")
-    matches = live_board.load_matches(
-        db, select(Match).where(Match.area_id == area.id).order_by(Match.queue_position, Match.id)
-    )
-    return live_board.scheduled_match_reads(db, area.tournament, matches)
-
-
 def _my_matches(db: Session, tournament: Tournament, athlete_ids) -> list[ScheduledMatchRead]:
     matches = live_board.load_matches(
         db,

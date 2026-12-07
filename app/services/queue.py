@@ -8,9 +8,9 @@ from fastapi import HTTPException
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.models import Area, Athlete, Bracket, Category, Club, Match, MatchStatus, Tournament
-from app.schemas import MatchRead, ScheduledMatchRead
-from app.services.brackets import fill_athlete_details
+from app.models import Area, Bracket, Category, Match, MatchStatus, Tournament
+from app.schemas import ScheduledMatchRead
+from app.services.live_board import scheduled_match_reads
 
 # Con estas nace todo torneo (Abel: el club suele armar 2). La migración b2d7f4a91c38 repite los valores.
 DEFAULT_AREAS = [("Área 1", "#1E88E5"), ("Área 2", "#43A047")]
@@ -217,30 +217,7 @@ def delete_area(db: Session, area: Area) -> None:
 
 
 def read_queue(db: Session, matches: list[Match]) -> list[ScheduledMatchRead]:
-    """Los combates como los lee quien muestra la cola: con llave, clubes y área.
-
-    `estimated_start_at` queda nulo: lo llena la hora estimada (`app/services/schedule.py`) cuando se integre.
-    """
-    athlete_ids = {id_ for match in matches for id_ in (match.athlete_red_id, match.athlete_blue_id) if id_ is not None}
-    club_names = dict(
-        db.execute(select(Athlete.id, Club.name).join(Club).where(Athlete.id.in_(athlete_ids))).all()
-    )
-    reads = []
-    for match in matches:
-        bracket = match.bracket
-        reads.append(ScheduledMatchRead(
-            **MatchRead.model_validate(match).model_dump(),
-            bracket_id=bracket.id,
-            category_id=bracket.category_id,
-            bracket_name=bracket.category.name if bracket.category else bracket.name,
-            bracket_rounds=bracket.size.bit_length() - 1,
-            rounds_to_win=bracket.rounds_to_win,
-            athlete_red_club_name=club_names.get(match.athlete_red_id),
-            athlete_blue_club_name=club_names.get(match.athlete_blue_id),
-            area_name=match.area.name if match.area else None,
-            area_color=match.area.color if match.area else None,
-        ))
-    # Los descalificados dependen de la categoría: una llamada por categoría de la cola, no por combate.
-    for category_id in {read.category_id for read in reads}:
-        fill_athlete_details(db, category_id, [read for read in reads if read.category_id == category_id])
-    return reads
+    """Los combates como los lee quien muestra la cola: con llave, clubes, área y hora estimada."""
+    if not matches:
+        return []
+    return scheduled_match_reads(db, matches[0].bracket.tournament, matches)
