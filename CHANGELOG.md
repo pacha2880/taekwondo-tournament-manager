@@ -39,6 +39,18 @@ minor. Las reglas de las migraciones de base de datos están en
   minutos para corregir un combate). `MatchRead` suma `win_method` (`points`, `withdrawal`, `disqualification`; los
   combates nuevos lo llenan cuando llegue la carga de resultados de la 0.12.0, hasta entonces queda `null`).
 
+- Lo público del día del evento (grupo «Pantalla en vivo»), sin token (con token de admin se ve también un torneo en
+  `draft`; sin él, `404`):
+  - `GET /areas/{id}/queue`: la cola de un área, terminados incluidos, con la **hora estimada** de cada combate
+    (`estimated_start_at`, calculada al leer: el último `finished_at` del área, o `matches_start_at`, más
+    `match_duration_minutes` por cada combate no terminado que va antes; nula sin hora de inicio o si ya terminó).
+  - «Mis combates»: `GET /tournaments/{id}/athletes/{athlete_id}/matches` y `GET /tournaments/{id}/clubs/{club_id}/matches`,
+    por área y número en la cola. Sin pases directos; nunca CI, fecha de nacimiento ni peso.
+  - `GET /tournaments/{id}/live` (foto de las áreas, con `ETag` y `304`) y `GET /tournaments/{id}/live/stream` (SSE:
+    eventos `snapshot` y `area`, sin marcador en vivo). La foto y los eventos se calculan una vez por versión y los
+    comparten todos los clientes; uno que quedó muy atrás recibe `snapshot`.
+- `scripts/load_test_live.py`: prueba de carga local del stream (fuera del CI).
+
 ### Migración
 - `b2d7f4a91c38` crea `areas` (con las 2 áreas por defecto en cada torneo sin iniciar: `draft`, `registration_open` o
   `weigh_in`; los ya iniciados o `finished` quedan sin áreas porque no tienen cola), suma `area_id` a

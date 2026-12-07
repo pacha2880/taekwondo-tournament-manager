@@ -70,17 +70,17 @@ A eso le suma lo que falta. Todo es aditivo: el `status` del combate no cambia. 
 
   Quien pasó el pesaje y no se presenta al llamado es el retiro de la 0.10.0 (WT, Art. 16).
   [Notion](https://app.notion.com/p/415fae3be03b8180a362fde6c857ac45)
-- [ ] **Hora estimada** de cada combate, calculada al leer (no se guarda):
-  - [x] La hora real de fin (`finished_at`) ya se guarda y se borra al deshacer un retiro; falta el cálculo.
+- [x] **Hora estimada** de cada combate, calculada al leer (no se guarda):
+>>>>>>> a00b64f (feat: hora estimada, «Mis combates», /live y SSE que escala (0.11.0))
   - Parte de la hora de inicio de los combates, un campo nuevo del torneo editable hasta iniciarlo, y suma la
     duración de los combates anteriores de su área.
   - La duración es una por torneo: 10 min por defecto, editable en `draft`. Los byes y walkovers duran 0.
   - Se guarda la hora real de fin de cada combate (al cargar su último round o su resultado). Lo que sigue en el área
     se recalcula desde ahí. No hay hora real de inicio, porque no hay botón «iniciar».
-- [ ] **«Mis combates»**, público: los combates de un atleta y los de un club, con área, número, hora estimada, fase y
+- [x] **«Mis combates»**, público: los combates de un atleta y los de un club, con área, número, hora estimada, fase y
       resultado. Sin datos sensibles; los nombres van completos, como en el resto de lo público.
 - [ ] La cola es solo de combates: poomsae no entra (la categoría entera se hace de una vez).
-- [ ] **SSE que escale** (pedido de la sesión de la pantalla pública):
+- [x] **SSE que escale** (pedido de la sesión de la pantalla pública):
   - Los eventos del stream se calculan una vez por versión y se comparten entre clientes. Van en una caché chica
     por torneo: `{(versión_previa, versión_nueva): eventos ya serializados}`.
   - Un cliente que quedó muy atrás recibe un snapshot completo.

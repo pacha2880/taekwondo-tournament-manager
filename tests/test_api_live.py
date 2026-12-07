@@ -154,13 +154,15 @@ def test_caso_8_al_cargar_un_round_el_evento_es_solo_del_area_de_ese_combate(
 
 
 def test_caso_8_crear_o_borrar_un_area_o_cambiar_el_estado_manda_el_snapshot_completo(
-    client, db_session, _test_db, category, areas
+    db_session, _test_db, category, areas
 ):
     tournament_id = category["tournament_id"]
     before = _snapshot(_test_db, tournament_id)
-    new_area = client.post(f"/api/v1/tournaments/{tournament_id}/areas", json={"name": "Área 3", "color": "#FB8C00"})
+    new_area = Area(tournament_id=tournament_id, name="Área 3", color="#FB8C00")
+    db_session.add(new_area)
+    db_session.commit()
     created = _snapshot(_test_db, tournament_id)
-    db_session.delete(db_session.get(Area, new_area.json()["id"]))
+    db_session.delete(new_area)
     db_session.commit()
     deleted = _snapshot(_test_db, tournament_id)
     db_session.get(Tournament, tournament_id).stored_status = TournamentStatus.FINISHED
@@ -208,17 +210,18 @@ def test_caso_8_el_stream_manda_el_snapshot_y_luego_el_area_que_cambio(
 # Casos 9 y 10: caché de eventos por par de versiones
 
 
-def _commit_and_snapshot(client, _test_db, tournament_id, name):
-    client.post(f"/api/v1/tournaments/{tournament_id}/areas", json={"name": name, "color": "#FB8C00"})
+def _commit_and_snapshot(db_session, _test_db, tournament_id, name):
+    db_session.add(Area(tournament_id=tournament_id, name=name, color="#FB8C00"))
+    db_session.commit()
     return _snapshot(_test_db, tournament_id)
 
 
 def test_caso_9_los_eventos_se_calculan_una_vez_por_par_de_versiones_y_se_comparten(
-    client, _test_db, category, monkeypatch
+    db_session, _test_db, category, monkeypatch
 ):
     tournament_id = category["tournament_id"]
     before = _snapshot(_test_db, tournament_id)
-    after = _commit_and_snapshot(client, _test_db, tournament_id, "Área 3")
+    after = _commit_and_snapshot(db_session, _test_db, tournament_id, "Área 3")
     calls = []
     real = live_board.board_events
     monkeypatch.setattr(live_board, "board_events", lambda *args: calls.append(args) or real(*args))
@@ -230,13 +233,13 @@ def test_caso_9_los_eventos_se_calculan_una_vez_por_par_de_versiones_y_se_compar
     assert first_client is second_client
 
 
-def test_caso_10_un_cliente_que_quedo_atras_de_la_cache_recibe_el_snapshot(client, _test_db, category, monkeypatch):
+def test_caso_10_un_cliente_que_quedo_atras_de_la_cache_recibe_el_snapshot(db_session, _test_db, category, monkeypatch):
     monkeypatch.setattr(live_board, "HISTORY_SIZE", 2)
     tournament_id = category["tournament_id"]
     oldest = _snapshot(_test_db, tournament_id)
-    _commit_and_snapshot(client, _test_db, tournament_id, "Área 3")
-    _commit_and_snapshot(client, _test_db, tournament_id, "Área 4")
-    newest = _commit_and_snapshot(client, _test_db, tournament_id, "Área 5")
+    _commit_and_snapshot(db_session, _test_db, tournament_id, "Área 3")
+    _commit_and_snapshot(db_session, _test_db, tournament_id, "Área 4")
+    newest = _commit_and_snapshot(db_session, _test_db, tournament_id, "Área 5")
 
     [event] = live_board.events_between(tournament_id, oldest, newest)
 

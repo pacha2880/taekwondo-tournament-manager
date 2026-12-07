@@ -441,6 +441,29 @@ Viajan en inglés; para mostrarlos al usuario, esta es la traducción sugerida:
 | `grade` de un atleta | `kup_10` … `kup_1` / `dan` | 10mo Kup … 1er Kup / Dan |
 | `discipline` | `sparring` | Combate |
 
+### Pantalla en vivo, cola y «Mis combates» (públicos)
+
+Sin token. Un torneo en `draft` sin token responde `404`; todo trae solo nombres, clubes, área, número, hora, fase y
+resultado (nunca CI, fecha de nacimiento ni peso).
+
+- `GET /areas/{id}/queue`: todos los combates del área (terminados incluidos) por `queue_position`, cada uno con
+  `phase`, `estimated_start_at` (UTC; **nula** sin `matches_start_at` o si el combate ya terminó), nombres, clubes,
+  `area_name`/`area_color` y su resultado. La hora se calcula al leer: reordenar o mover un combate la actualiza sola.
+- `GET /tournaments/{id}/athletes/{athlete_id}/matches` y `.../clubs/{club_id}/matches`: «Mis combates», por área
+  (`id`) y número. Un combate aparece cuando el atleta ya está en él; los pases directos no, los `walkover` sí.
+  Antes de iniciar, lista vacía.
+- `GET /tournaments/{id}/live`: `areas` por `id`, cada una con `current_match` (el combate con rounds cargados;
+  nulo si no hay) y `next_matches` (los pendientes en orden, con `phase` y `estimated_start_at`). No hay marcador en
+  vivo: solo los `round_scores` ya cargados. Sirve el `ETag`: pedir con `If-None-Match` y recibir `304` sin cuerpo
+  mientras nada cambie (`fetch(url, {cache: 'no-cache'})` lo hace solo).
+- `GET /tournaments/{id}/live/stream` (SSE, `new EventSource(url)`): al conectar llega `snapshot` (igual al `GET`
+  de `/live`). Después, `area` (el área entera, para reemplazar la que tiene ese `id`) cuando cambia su cola o su
+  combate en curso, y `snapshot` otra vez si cambian las áreas o el estado del torneo, o si el cliente quedó muy atrás.
+  Cada 15 s sin cambios llega `: ping`. El servidor cierra a los 30 minutos y ante un reinicio; `EventSource` reconecta
+  solo y recibe `snapshot`. Si se usa `fetch` en vez de `EventSource`, reconectar a mano.
+- Límite: el contador de versión y la caché de eventos viven en memoria de **un solo proceso** (un worker de
+  uvicorn). Con varios workers habría que sacar la versión de la base (`LISTEN/NOTIFY`).
+
 ## Ejemplo de flujo con `curl`
 
 Los ids (`1`) son ilustrativos: en una base con datos hay que usar el `id` que devuelve cada `POST`.
