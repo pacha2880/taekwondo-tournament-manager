@@ -70,8 +70,8 @@ A eso le suma lo que falta. Todo es aditivo: el `status` del combate no cambia. 
 
   Quien pasó el pesaje y no se presenta al llamado es el retiro de la 0.10.0 (WT, Art. 16).
   [Notion](https://app.notion.com/p/415fae3be03b8180a362fde6c857ac45)
+- [x] **Hora estimada** de cada combate, calculada al leer (no se guarda):
   - [x] La hora real de fin (`finished_at`) se guarda y se borra al deshacer un retiro.
->>>>>>> a00b64f (feat: hora estimada, «Mis combates», /live y SSE que escala (0.11.0))
   - Parte de la hora de inicio de los combates, un campo nuevo del torneo editable hasta iniciarlo, y suma la
     duración de los combates anteriores de su área.
   - La duración es una por torneo: 10 min por defecto, editable en `draft`. Los byes y walkovers duran 0.
