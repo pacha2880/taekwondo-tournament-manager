@@ -13,8 +13,8 @@ from pathlib import Path
 import pytest
 
 from app.api import tournaments as tournaments_api
-from tests.simulation.reads import ReadingSimulation as Simulation
 from tests.simulation.generator import generate_tournament
+from tests.simulation.reads import ReadingSimulation as Simulation
 
 DEFAULT_SEEDS = 1  # un torneo son ~300 requests, de 3 a 12 s según el tamaño que salga
 KNOWN_BUGS: dict[int, str] = {}  # semilla -> bug de la app todavía sin arreglar (se corre como xfail)

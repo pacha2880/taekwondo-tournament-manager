@@ -92,7 +92,9 @@ A eso le suma lo que falta. Todo es aditivo: el `status` del combate no cambia. 
 - [ ] El bloqueo de filas de la 0.10.1 en todos los endpoints nuevos que revisan el estado antes de escribir.
   - `POST /call`, `PUT /inspection` y `DELETE /call` ya lo usan (`_lock_match_or_404`: torneo primero, combate después).
 - [ ] Operación del día del evento, sin código: el servicio de producción no puede dormirse (plan pago de Render ese
-      día, o un ping).
+      día, o un ping) y necesita **al menos 0,5 CPU**: con 300 clientes del stream en vivo, la prueba de carga local
+      (`scripts/load_test_live.py`, un round por segundo) dio p95 de 0,36 s sin límite de CPU, 0,73 s a 0,3 CPU y
+      ≈3 s a 0,1 CPU emulada. El plan gratis (0,1 CPU) no alcanza para 300 pantallas.
 
 ### Tablas de casos de la 0.11.0
 

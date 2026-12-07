@@ -161,6 +161,9 @@ _history: dict[int, OrderedDict[int, Snapshot]] = {}
 _events: dict[tuple[int, int, int], tuple[BoardEvent, ...]] = {}
 _lock = threading.Lock()  # protege `_history` y `_events`; los hilos del pool arman fotos a la vez que el loop lee
 _build_lock = threading.Lock()
+# Ids sin torneo, con la versión en que se vio: un anónimo que prueba ids no consulta la base en cada request. Con tope.
+MISSING_SIZE = 256
+_missing: dict[int, int] = {}
 
 
 def get_snapshot(tournament_id: int, session_factory: Callable[[], Session]) -> Snapshot:
@@ -170,13 +173,18 @@ def get_snapshot(tournament_id: int, session_factory: Callable[[], Session]) -> 
     cached = _latest(tournament_id)
     if cached and cached.version == version:
         return cached
+    if _missing.get(tournament_id) == version:
+        return Snapshot(version, None, b"", "")
     with _build_lock:
         cached = _latest(tournament_id)
         if cached and cached.version == version:
             return cached
         with session_factory() as db:
             board = build_board(db, tournament_id)
-        if board is None:  # sin guardar: un id cualquiera no puede llenar la memoria
+        if board is None:
+            if len(_missing) >= MISSING_SIZE:
+                _missing.clear()
+            _missing[tournament_id] = version
             return Snapshot(version, None, b"", "")
         body = board.model_dump_json().encode()
         snapshot = Snapshot(version, board, body, f'"{hashlib.sha1(body).hexdigest()}"')

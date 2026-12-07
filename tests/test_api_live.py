@@ -262,3 +262,14 @@ def test_caso_12_ni_la_foto_ni_el_stream_traen_datos_personales(
     streamed = [data for _, data in _parse_sse(anon_client.get(f"{url}/stream").text)]
 
     assert streamed and not SENSITIVE_FIELDS & (set(keys_of(photo)) | set(keys_of(streamed)))
+
+
+def test_un_id_inexistente_no_consulta_la_base_otra_vez_en_la_misma_version(anon_client, monkeypatch):
+    calls = []
+    real = live_board.build_board
+    monkeypatch.setattr(live_board, "build_board", lambda *args: calls.append(args) or real(*args))
+
+    first = anon_client.get(_live_url(99999))
+    second = anon_client.get(_live_url(99999))
+
+    assert (first.status_code, second.status_code, len(calls)) == (404, 404, 1)

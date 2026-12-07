@@ -1032,3 +1032,9 @@ commit (hilo del pool) porque el sondeo compartido ya cuesta casi nada.
 
 **Sin marcador en vivo**, como pidió la decisión del 2026-12-01: el combate en curso es el que ya tiene rounds.
 
+**Carga medida y CPU del día del evento.** `scripts/load_test_live.py` (300 clientes SSE, un round por segundo, base
+SQLite local): p95 del pedido al cliente de 0,36 s sin límite de CPU (el servidor usa ~7 % de un núcleo), 0,73 s a 0,3
+CPU y ≈3 s a 0,1 CPU emulada. El objetivo (p95 < 1 s) no se cumple en el plan gratis: el día del evento el servicio
+necesita **al menos 0,5 CPU** (plan pago de Render), junto con no poder dormirse. Es una cota pesimista (clientes y
+servidor comparten máquina) y mide solo el stream.
+
