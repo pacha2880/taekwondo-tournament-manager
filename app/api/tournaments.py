@@ -31,7 +31,7 @@ from app.schemas import (
 )
 from app.services.brackets import generate_bracket
 from app.services.category_structure import add_default_structure, sync_categories
-from app.services.queue import add_default_areas
+from app.services.queue import add_default_areas, distribute_matches
 from app.services.registrants import close_weigh_in
 from app.services.results import club_ranking, list_podiums
 
@@ -305,7 +305,10 @@ def close_registration(tournament_id: Int4, db: Session = Depends(get_db)):
     "Cierra el pesaje: las inscripciones en `pending` pasan a `no_show` (no se presentaron) y las que quedaron en "
     "`failed_first` o `second_allowed` pasan a `disqualified`; las demás no cambian. Después sortea las llaves de "
     "todas las categorías con 2 o más inscritos, salvo Festival (que no tiene llave), con los descalificados ya "
-    "marcados: ganan sin pelear (`walkover`) los que los enfrentan. La respuesta suma `not_weighed_in`, los que "
+    "marcados: ganan sin pelear (`walkover`) los que los enfrentan. Después reparte los combates en la cola de las áreas: "
+    "cada categoría pelea entera en su área (las sin área se reparten solas, equilibrando la cantidad de combates) y, "
+    "dentro del área, van por fase de la llave, de la primera ronda a las finales; los pases directos y los combates "
+    "que ya nacen terminados no entran a la cola. La respuesta suma `not_weighed_in`, los que "
     "quedaron en `no_show` con este inicio, ordenados por categoría y nombre. Es irreversible. Requiere token.",
     responses=errors({404: "El torneo no existe.", 409: "El torneo no está en `weigh_in`."}, auth=True),
 )
@@ -329,6 +332,7 @@ def start_tournament(tournament_id: Int4, db: Session = Depends(get_db)):
     for category in sorted(tournament.categories, key=lambda c: c.id):
         if not category.is_festival and registrations_per_category.get(category.id, 0) >= 2:
             generate_bracket(db, category)
+    distribute_matches(db, tournament)
     db.commit()
     db.refresh(tournament)
     started = TournamentRead.model_validate(tournament).model_dump()

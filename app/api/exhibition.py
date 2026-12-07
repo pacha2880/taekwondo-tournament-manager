@@ -11,7 +11,7 @@ from app.database import get_db
 from app.models import Area, Athlete, Bracket
 from app.schemas import BracketRead, ExhibitionBracketCreate, ExhibitionCandidateRead, Int4
 from app.services.brackets import generate_exhibition_bracket
-from app.services.queue import enqueue_exhibition
+from app.services.queue import enqueue_exhibition, renumber_queues
 from app.services.results import exhibition_candidates
 
 router = APIRouter(prefix="/api/v1", tags=[TAG_BRACKETS])
@@ -53,7 +53,8 @@ def list_exhibition_candidates(tournament_id: Int4, db: Session = Depends(get_db
     "sin él, la llave es «Exhibición N». Todos tienen que ser campeones sin pelea del torneo (ver "
     "`exhibition-candidates`); si alguno no lo es, responde 422 con sus nombres. Un atleta puede estar en varias "
     "llaves. Se gana con 2 rounds y los combates se cargan con `POST /matches/{id}/rounds`. No suma al podio ni al "
-    "ranking. `area_id` (opcional) es el área a cuya cola van sus combates (422 si no existe o es de otro torneo). Solo "
+    "ranking. `area_id` (opcional) es el área a cuya cola van, al final y por ronda, sus combates (422 si no existe o es de "
+    "otro torneo); sin él van al final del área con menos carga. Los pases directos no entran a la cola. Solo "
     "con el torneo en curso. Requiere token.",
     responses=errors({404: "El torneo no existe.", 409: "El torneo no está en curso."}, auth=True),
 )
@@ -72,8 +73,7 @@ def create_exhibition_bracket(tournament_id: Int4, payload: ExhibitionBracketCre
         if area is None or area.tournament_id != tournament.id:
             raise HTTPException(status_code=422, detail="El área no existe en este torneo")
     bracket = generate_exhibition_bracket(db, tournament, payload.athlete_ids, payload.name)
-    if area is not None:
-        enqueue_exhibition(db, bracket, area)
+    enqueue_exhibition(db, bracket, area)
     db.commit()
     db.refresh(bracket)
     return read_bracket(db, bracket)
@@ -111,7 +111,7 @@ def get_exhibition_bracket(bracket_id: Int4, is_admin: bool = Depends(is_admin_r
     status_code=204,
     dependencies=ADMIN_ONLY,
     summary="Borrar una llave de exhibición",
-    description="Borra la llave y sus combates, solo con el torneo en curso y mientras ningún combate tenga rounds "
+    description="Borra la llave y sus combates (que salen de la cola de su área), solo con el torneo en curso y mientras ningún combate tenga rounds "
     "cargados (409). Requiere token.",
     responses=errors(
         {
@@ -131,5 +131,8 @@ def delete_exhibition_bracket(bracket_id: Int4, db: Session = Depends(get_db)):
     require_in_progress_for_exhibition(bracket.tournament)
     if any(match.round_scores for match in bracket.matches):
         raise HTTPException(status_code=409, detail="La llave ya tiene rounds cargados: no se puede borrar")
+    area_ids = {match.area_id for match in bracket.matches}
     db.delete(bracket)
+    db.flush()
+    renumber_queues(db, area_ids)
     db.commit()

@@ -82,3 +82,11 @@ def require_draft_for_ranking_points(tournament: Tournament) -> None:
         TournamentStatus.DRAFT,
         "Los puntos del ranking solo se cambian con el torneo en preparación",
     )
+
+
+def require_in_progress_for_queue(tournament: Tournament) -> None:
+    require_tournament_status(
+        tournament,
+        TournamentStatus.IN_PROGRESS,
+        "La cola solo se mueve y se reordena con el torneo en curso",
+    )

@@ -42,23 +42,23 @@ A eso le suma lo que falta. Todo es aditivo: el `status` del combate no cambia. 
 [`para-abel/pantalla-publica-y-cola.md`](para-abel/pantalla-publica-y-cola.md).
 [Notion](https://app.notion.com/p/424fae3be03b816cb6b4d0d4ac47579e)
 
-- [ ] **Áreas de competición** (nombre y color), flexibles en cualquier estado del torneo: crear, editar y borrar.
+- [x] **Áreas de competición** (nombre y color), flexibles en cualquier estado del torneo: crear, editar y borrar.
   - Un torneo nuevo arranca con 2 áreas (Abel: según el campeonato hay 1 a 3; el club suele armar 2).
   - Borrar un área con combates pendientes pasa cada categoría entera al final del área con menos carga, en el
     mismo orden.
   - Un combate en curso impide borrarla (409).
-- [ ] **Área de cada categoría**, la elige el admin (pedido de Abel: «infantiles en el área 1, mayores en el 2»,
+- [x] **Área de cada categoría**, la elige el admin (pedido de Abel: «infantiles en el área 1, mayores en el 2»,
       sin mover combates de a uno):
   - La categoría tiene un área. Se asigna de a muchas: por división de edad, por género o categorías sueltas.
   - Cambiar el área de una categoría con combates pendientes los pasa al final de la nueva área, en el mismo orden.
-- [ ] **Reparto al iniciar**:
+- [x] **Reparto al iniciar**:
   - Cada categoría pelea entera en su área. Las que no tienen área se reparten solas, equilibrando la cantidad de
     combates entre áreas.
   - Dentro del área, los combates se ordenan por fase de la llave: los de la primera fase de todas sus categorías,
     después los de la siguiente, hasta las finales (no categoría por categoría).
   - Después el admin mueve combates entre áreas y reordena la cola. Reordenar reemplaza de una vez el orden de un
     área, con bloqueo.
-- [ ] **Exhibición en la cola**: una llave de exhibición nueva va al final del área que indique el `POST`
+- [x] **Exhibición en la cola**: una llave de exhibición nueva va al final del área que indique el `POST`
       (`area_id`); sin él, al final del área con menos carga. El admin la puede mover.
 - [x] **Fases del combate**, en un campo aparte de `status`:
   1. `pending`: en la cola.

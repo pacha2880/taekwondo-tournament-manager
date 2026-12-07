@@ -49,6 +49,7 @@ actualiza el estado acá.
 | 2026-12-04 | [Fábrica: PRs a `dev`, esqueleto en serie y carriles en paralelo](#2026-12-04--fábrica-prs-a-dev-esqueleto-en-serie-y-carriles-en-paralelo) | Vigente |
 | 2026-12-04 | [Simulador: el sorteo se fija desde el test](#2026-12-04--simulador-el-sorteo-se-fija-desde-el-test) | Vigente |
 | 2026-12-04 | [Modo caos con Hypothesis; bloqueo de filas contra requests repetidos](#2026-12-04--modo-caos-con-hypothesis-bloqueo-de-filas-contra-requests-repetidos) | Vigente |
+| 2026-12-04 | [Cola de áreas: detalles de la 0.11.0](#2026-12-04--cola-de-áreas-detalles-de-la-0110) | Vigente |
 
 ## 2026-09-11 — Render + Neon en vez de Railway/Fly.io/Render-Postgres
 
@@ -974,3 +975,14 @@ escribir tiene que bloquear igual.
 año del torneo, y mover la fecha a otro año (permitido para un torneo postergado) dejaba a todos fuera de su división
 de edad sin que nadie lo revisara. Se rechaza con inscritos, en cualquier estado; dentro del mismo año se sigue
 pudiendo mover.
+
+## 2026-12-04 — Cola de áreas: detalles de la 0.11.0
+
+Detalles técnicos que las tablas de casos no decían:
+
+- Un área se borra con su categoría entera: si la categoría tenía combates en el área, su `area_id` pasa al área
+  destino; las que solo tenían esa área asignada y ningún pendiente quedan sin área.
+- Asignar `area_id` `null` con el torneo en curso solo cambia la categoría: sus combates se quedan donde están.
+- Los pendientes que pasan al cambiar el área de una categoría salen de varias colas a la vez en el orden (área, número).
+- `category_ids` vacío cuenta como ausente: solo con él (sin filtro) es `422`; con un filtro, se usa el filtro.
+- La cola se lee con `ScheduledMatchRead`; `estimated_start_at` lo llena la hora estimada cuando se integre.

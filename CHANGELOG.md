@@ -20,8 +20,20 @@ minor. Las reglas de las migraciones de base de datos están en
   `ready`; `null` en un combate terminado), `red_inspected`, `blue_inspected` y `finished_at`. El `status` del combate
   no cambia.
 - Fases del combate: `POST /matches/{id}/call` (llamar), `DELETE /matches/{id}/call` (deshacer) y `PUT /matches/{id}/inspection` (marcar cada lado inspeccionado; con los dos pasa solo a `ready`). `finished_at` se guarda al cargar el round que decide el combate o un retiro, y se borra al deshacer el retiro.
-- `POST /tournaments/{id}/exhibition-brackets` acepta `area_id` (opcional): el área a cuya cola van sus combates. `422`
-  si el área no existe o es de otro torneo. La cola todavía no está implementada: con `area_id` válido, hoy falla.
+- `POST /tournaments/{id}/exhibition-brackets` acepta `area_id` (opcional): el área a cuya cola van sus combates, al final
+  y por ronda y `slot`; sin él, al final del área con menos carga. `422` si el área no existe o es de otro torneo. Los
+  pases directos no entran a la cola; `DELETE /exhibition-brackets/{id}` saca sus combates y deja contiguos los números.
+- Áreas: `GET` y `POST /tournaments/{id}/areas`, `PATCH` y `DELETE /areas/{id}`, en cualquier estado del torneo (nombre
+  único por torneo, `409`; color `#RRGGBB`). Borrar un área pasa cada categoría (o llave de exhibición) con pendientes
+  al final del área con menos carga, en el mismo orden; `409` si es la única o tiene un combate en combate.
+- `PUT /tournaments/{id}/category-areas`: asigna el área de muchas categorías a la vez (`category_ids`, o
+  `age_division_id` y/o `gender`). Con el torneo en curso, los pendientes de cada categoría que cambió pasan al final
+  de la nueva área.
+- `POST /tournaments/{id}/start` reparte los combates en la cola de las áreas: cada categoría pelea entera en su área
+  (las sin área se reparten equilibrando la cantidad de combates) y la cola va por fase de la llave, de la primera
+  ronda a las finales.
+- `GET /areas/{id}/queue` (público; la cola con todos sus combates), `PUT /areas/{id}/queue` (reordenar los pendientes)
+  y `POST /matches/{id}/move` (pasar un combate pendiente al final de otra área), estos dos solo con el torneo en curso.
 
 ### Migración
 - `b2d7f4a91c38` crea `areas` (con las 2 áreas por defecto en cada torneo sin iniciar: `draft`, `registration_open` o
