@@ -285,3 +285,17 @@ def test_caso_12_undoing_a_forfeit_clears_finished_at(client, started):
     client.delete(_url(match, "forfeit"))
 
     assert _get(client, match)["finished_at"] is None
+
+
+def test_undoing_a_forfeit_resets_the_phase_of_the_next_match(client, started):
+    [semifinals, [final]] = started(4)
+    client.post(_url(semifinals[0], "forfeit"), json={"athlete_id": semifinals[0]["athlete_red_id"]})
+    client.post(_url(semifinals[1], "forfeit"), json={"athlete_id": semifinals[1]["athlete_red_id"]})
+    _call(client, final)
+    _inspect(client, final, red_inspected=True, blue_inspected=True)
+    assert _phase_of(client, final)[0] == "ready"
+
+    # El siguiente combate tiene rounds vacíos: el retiro se puede deshacer y la final pierde un lado.
+    assert client.delete(_url(semifinals[0], "forfeit")).status_code == 200
+
+    assert _phase_of(client, final) == ("pending", False, False)

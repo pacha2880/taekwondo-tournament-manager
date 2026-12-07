@@ -90,6 +90,7 @@ A eso le suma lo que falta. Todo es aditivo: el `status` del combate no cambia. 
   - Verificar con carga local: uvicorn limitado a ~0,1 CPU, 300 clientes SSE y un punto por segundo. Objetivo:
     p95 < 1 s del punto al cliente.
 - [ ] El bloqueo de filas de la 0.10.1 en todos los endpoints nuevos que revisan el estado antes de escribir.
+  - `POST /call`, `PUT /inspection` y `DELETE /call` ya lo usan (`_lock_match_or_404`: torneo primero, combate después).
 - [ ] Operación del día del evento, sin código: el servicio de producción no puede dormirse (plan pago de Render ese
       día, o un ping).
 

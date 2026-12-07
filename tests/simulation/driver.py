@@ -255,9 +255,14 @@ class Simulation:
         bracket = self.refresh(category_id)
         following = next((m for m in bracket["matches"] if m["id"] == match["next_match_id"]), None)
         can_undo = following is None or (following["status"] == "pending" and not following["round_scores"])
+        if can_undo and following and following["athlete_red_id"] and following["athlete_blue_id"] and following["phase"] == "pending":
+            phases.exercise(self.api, self.rng, following)  # F13: el siguiente puede quedar llamado o inspeccionado
         undone = self.api.call("DELETE", path, expected=200 if can_undo else 409)
         if can_undo:
             assert undone["status"] == "pending" and undone["winner_id"] is None, "P5: deshacer el retiro no volvió el combate a pendiente"
+            if following:
+                after = self.api.get(f"/matches/{following['id']}")
+                assert (after["phase"], after["red_inspected"], after["blue_inspected"]) == ("pending", False, False), "F13: deshacer el retiro dejó al combate siguiente con fase"
 
     # --- Fin, podio y ranking -------------------------------------------------------------------------------------
 
