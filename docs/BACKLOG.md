@@ -359,7 +359,7 @@ torneo y después el combate (orden de la 0.10.1).
 | 1 | Combate `finished` por puntos, 10 min después de cargado, con rounds corregidos que no cambian el ganador | `200` con el combate. Los rounds quedan como los enviados (numerados desde 1), y la bitácora suma una fila con `corrected_by`, `corrected_at` y `previous` (`status`, `winner_id`, `win_method`, `forfeited_athlete_id` y los rounds de antes). |
 | 2 | Sin `win_method` o con `points` | El ganador sale de los rounds, con la regla de `POST /rounds`: sin rounds empatados (`422`), y el último round es el que le da `rounds_to_win` a uno y no antes (si no, `422`). `winner_id` enviado y distinto al que sale de los rounds: `422`. |
 | 3 | `win_method` `withdrawal` o `disqualification` | `winner_id` obligatorio y uno de los dos lados (`422` si no); los rounds pueden ser menos (incluso ninguno), sin empates. Queda como la tabla «Lesión, abandono y descalificación». |
-| 4 | Corregir un `walkover` por retiro | Igual: el body dice el resultado nuevo. Un `walkover` automático, un `bye` o un `no_contest`: `409`. Un `pending`: `409` (no hay resultado que corregir). |
+| 4 | Corregir un `walkover` con `forfeited_athlete_id` (retiro o descalificación de la mesa) | Igual: el body dice el resultado nuevo. Un `walkover` automático (rival descalificado en el pesaje o sin rival), un `bye` o un `no_contest`: `409`. Un `pending`: `409` (no hay resultado que corregir). |
 | 5 | Pasaron más de `correction_window_minutes` desde `finished_at` | `409` «Pasó el plazo para corregir este combate». Sin `finished_at` (resultado de antes de la 0.11.0): `409`. |
 | 6 | Torneo `finished` | `409`: `finish` cierra las correcciones. Torneo no iniciado: no hay combates. |
 | 7 | Cambia el ganador y el combate siguiente sigue `pending` sin rounds | `200`. El ganador nuevo ocupa el lugar del anterior en el combate siguiente; las marcas de inspección de ese lado vuelven a `false` (es otra persona). |
@@ -371,6 +371,7 @@ torneo y después el combate (orden de la 0.10.1).
 | 13 | Usuario sin rol `admin` | `403`. |
 | 14 | `correction_window_minutes` | El torneo lo trae; 30 por defecto. `PATCH` solo en `draft` (`409` en otro estado); de 1 a 240, `null` `422`. |
 | 15 | Llave de exhibición | Igual que una de categoría. |
+| 16 | `withdrawal` o `disqualification` con rounds que ya le dan `rounds_to_win` a un lado | `422`, salvo que ese lado sea el `winner_id`: el combate ya estaba ganado por puntos. |
 
 #### Lesión, abandono y descalificación en medio del combate
 
@@ -386,6 +387,7 @@ exigir cero rounds.
 | 5 | Abandono con rounds en una semifinal o en la final | Perdió peleando (`finished`): puede llevar bronce o plata. La regla del podio no cambia. |
 | 6 | `DELETE /forfeit` de un abandono con rounds | Vuelve a `pending` con sus rounds (en combate), sin ganador ni `win_method`; misma condición que hoy sobre el combate siguiente. |
 | 7 | Un descalificado por la mesa | No cambia su inscripción ni el pesaje: solo pierde ese combate. |
+| 8 | `withdrawal` o `disqualification` cuando los rounds ya cargados le dan `rounds_to_win` a un lado | No pasa al registrar (ese round ya terminó el combate); en una corrección, `422` salvo que ese lado sea el `winner_id` (Corregir, 16). |
 
 #### Motivo de la victoria
 
@@ -408,7 +410,7 @@ Rol premiación o admin; torneo `in_progress` o `finished` (antes `409`).
 |---|---|---|
 | 1 | `GET /tournaments/{id}/awards` | `200` con una fila por inscripción de cada categoría: atleta (nombre, club), categoría, `place_min`, `place_max`, `award_delivered`, `award_delivered_at`, `award_delivered_by`. Sin CI, fecha de nacimiento ni peso. Por categoría (orden de `GET /categories`) y lugar. |
 | 2 | Atleta que sigue compitiendo | `place_min` y `place_max` nulos. |
-| 3 | Perdió en la ronda r de una llave de R rondas, antes de semifinales | Lugar `2^(R-r)+1`–`2^(R-r+1)`: en una llave de 8, quien pierde en la ronda 1 es 5–8; en una de 16, 9–16. |
+| 3 | Perdió en la ronda r de una llave de R rondas en total (`bracket_rounds`), antes de semifinales | Lugar `2^(R-r)+1`–`2^(R-r+1)`: en una llave de 8, quien pierde en la ronda 1 es 5–8; en una de 16, 9–16. |
 | 4 | Perdió una semifinal y la final no se definió | 3–4. Al definirse la final: 3 el bronce de `category_medals` y 4 el otro. |
 | 5 | Oro y plata | 1 y 2, de `category_medals`: siempre coinciden con el podio. El podio de un solo bronce y el ranking no cambian. |
 | 6 | Único inscrito de una categoría sin llave | 1 desde que se inicia el torneo. |
