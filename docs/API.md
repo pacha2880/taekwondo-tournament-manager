@@ -250,8 +250,9 @@ con `GET /matches/{id}`, como siempre.
 
 ## Día del evento (0.11.0, en construcción)
 
-Áreas de competición, la cola de combates de cada una, la mesa de inspección y la hora estimada. Por ahora están los
-datos; los endpoints llegan en los próximos PRs de la 0.11.0 (grupos «Áreas» y «Pantalla en vivo»).
+Áreas de competición, la cola de combates de cada una, la mesa de inspección y la hora estimada. Ya están las áreas, la
+cola y su reparto (más abajo); la inspección, la hora estimada y la pantalla en vivo llegan en los próximos PRs de la
+0.11.0 (grupo «Pantalla en vivo»).
 
 - Todo torneo nace con **2 áreas**: «Área 1» (`#1E88E5`) y «Área 2» (`#43A047`). Los torneos que ya existían sin
   iniciar (`draft`, `registration_open`, `weigh_in`) también las tienen; los ya iniciados, no.
@@ -261,6 +262,9 @@ datos; los endpoints llegan en los próximos PRs de la 0.11.0 (grupos «Áreas»
   `registration_open`, `weigh_in`; después `409`) y `null` la borra. `match_duration_minutes` va de 1 a 60 (`422`) y
   solo se cambia en `draft` (`409`).
 - Las categorías suman `area_id` (nulo mientras no se asigna).
+- Los combates suman `area_id` y `queue_position` (área y número en su cola; nulos fuera de la cola), `phase`
+  (`pending`, `called` o `ready`; aparte de `status`, que no cambia; `null` en un combate terminado), `red_inspected`, `blue_inspected` y
+  `finished_at` (hora real de fin, en UTC). «En combate» es `status` `pending` con algún round; no es una fase.
 
 **Áreas** (se pueden crear, editar y borrar en cualquier estado del torneo):
 
@@ -292,9 +296,6 @@ directos y los que ya nacen terminados no.
   que ser exactamente los pendientes (`422` si falta uno, sobra uno, hay uno repetido o de otra área). Los que no son
   pendientes conservan su número. Responde con la cola nueva.
 - Mover y reordenar solo con el torneo en curso (`409`).
-- Los combates suman `area_id` y `queue_position` (área y número en su cola; nulos fuera de la cola), `phase`
-  (`pending`, `called` o `ready`; aparte de `status`, que no cambia; `null` en un combate terminado), `red_inspected`, `blue_inspected` y
-  `finished_at` (hora real de fin, en UTC). «En combate» es `status` `pending` con algún round; no es una fase.
 
 ## Atletas
 

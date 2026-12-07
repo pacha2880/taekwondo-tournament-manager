@@ -97,6 +97,11 @@ class QueueActions:
                 assert category_areas[category_id] == area_id, f"Q4: la categoría {category_id} perdió el área que le dio el admin"
         queued_categories = {m["category_id"] for queue in queues.values() for m in queue}
         assert all(category_areas[c] is not None for c in queued_categories), "Q4: una categoría con cola quedó sin área"
+        counts = {c: sum(m["status"] == "pending" for m in b["matches"]) for c, b in self.sim.brackets.items()}
+        counts = {c: n for c, n in counts.items() if n}
+        expected = qinv.expected_distribution(counts, order, self.assigned, sorted(queues))
+        got = {c: category_areas[c] for c in expected}
+        assert got == expected, f"Q4: el reparto de las categorías sin área es {got}, debería ser {expected}"
 
     # --- Entre combates ---------------------------------------------------------------------------------------------
 

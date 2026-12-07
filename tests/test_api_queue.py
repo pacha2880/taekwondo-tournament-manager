@@ -92,7 +92,8 @@ def test_caso_4_las_categorias_sin_area_se_reparten_equilibrando_la_carga(
 
 
 def test_caso_5_las_categorias_sin_llave_no_suman_ni_cambian(client, tournament, find_category, set_tournament_status):
-    categories = enroll_field(client, find_category, tournament["id"], {"A": 1})
+    a1, a2 = areas_of(client, tournament["id"])
+    categories = enroll_field(client, find_category, tournament["id"], {"A": 1, "B": 4, "C": 2})
     festival = next(
         c for c in client.get("/api/v1/categories", params={"tournament_id": tournament["id"]}).json() if c["is_festival"]
     )
@@ -101,6 +102,8 @@ def test_caso_5_las_categorias_sin_llave_no_suman_ni_cambian(client, tournament,
 
     assigned = category_areas(client, tournament["id"])
     assert assigned[categories["A"]["id"]] is None and assigned[festival["id"]] is None
+    # B (3 combates) y C (1) se reparten solas; A y Festival no pesan en la carga.
+    assert (assigned[categories["B"]["id"]], assigned[categories["C"]["id"]]) == (a1["id"], a2["id"])
 
 
 def test_caso_6_la_cola_va_por_fase_de_la_llave_desde_la_primera_ronda(

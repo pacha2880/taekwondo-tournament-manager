@@ -228,7 +228,7 @@ def read_queue(db: Session, matches: list[Match]) -> list[ScheduledMatchRead]:
     reads = []
     for match in matches:
         bracket = match.bracket
-        match_read = ScheduledMatchRead(
+        reads.append(ScheduledMatchRead(
             **MatchRead.model_validate(match).model_dump(),
             bracket_id=bracket.id,
             category_id=bracket.category_id,
@@ -239,7 +239,8 @@ def read_queue(db: Session, matches: list[Match]) -> list[ScheduledMatchRead]:
             athlete_blue_club_name=club_names.get(match.athlete_blue_id),
             area_name=match.area.name if match.area else None,
             area_color=match.area.color if match.area else None,
-        )
-        fill_athlete_details(db, bracket.category_id, [match_read])
-        reads.append(match_read)
+        ))
+    # Los descalificados dependen de la categoría: una llamada por categoría de la cola, no por combate.
+    for category_id in {read.category_id for read in reads}:
+        fill_athlete_details(db, category_id, [read for read in reads if read.category_id == category_id])
     return reads

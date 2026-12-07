@@ -109,3 +109,21 @@ def expected_delete(queues: dict[int, list[dict]], area_id: int) -> dict[int, li
         result[target] += group
         load[target] += len(group)
     return result
+
+
+def expected_distribution(
+    counts: dict[int, int], category_order: dict[int, int], assigned: dict[int, int | None], area_ids: list[int]
+) -> dict[int, int]:
+    """Reparto al iniciar de las categorías sin área: de la que más combates tiene a la que menos (empate: orden de
+    `GET /categories`), cada una al área de menor carga (empate: menor id). `counts` son los combates que entran a la
+    cola de cada categoría con llave; la carga de cada área parte de las categorías que el admin ya le asignó."""
+    load = {area_id: 0 for area_id in area_ids}
+    for category_id, count in counts.items():
+        if assigned.get(category_id) is not None:
+            load[assigned[category_id]] += count
+    result = {}
+    for category_id in sorted((c for c in counts if assigned.get(c) is None), key=lambda c: (-counts[c], category_order[c])):
+        target = min(load, key=lambda area_id: (load[area_id], area_id))
+        result[category_id] = target
+        load[target] += counts[category_id]
+    return result

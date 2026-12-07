@@ -342,6 +342,14 @@ def test_caso_6_sin_selector_o_con_los_dos_es_422_y_no_cambia_nada(client, draft
     assert set(category_areas(client, draft_tournament["id"]).values()) == {None}
 
 
+def test_caso_6_category_ids_vacio_con_un_filtro_usa_el_filtro(client, draft_tournament):
+    a1, _ = areas_of(client, draft_tournament["id"])
+
+    changed = assign(client, draft_tournament["id"], a1["id"], category_ids=[], gender="female")
+
+    assert changed and all(c["gender"] == "female" for c in changed)
+
+
 def test_caso_7_ids_inexistentes_o_de_otro_torneo_son_422_y_no_cambian_nada(client, draft_tournament):
     a1, _ = areas_of(client, draft_tournament["id"])
     other = client.post("/api/v1/tournaments", json={"name": "Otra", "date": "2026-11-20", "location": "X"}).json()

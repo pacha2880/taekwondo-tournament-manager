@@ -984,5 +984,5 @@ Detalles técnicos que las tablas de casos no decían:
   destino; las que solo tenían esa área asignada y ningún pendiente quedan sin área.
 - Asignar `area_id` `null` con el torneo en curso solo cambia la categoría: sus combates se quedan donde están.
 - Los pendientes que pasan al cambiar el área de una categoría salen de varias colas a la vez en el orden (área, número).
-- `category_ids` vacío cuenta como «sin selector» (`422`).
+- `category_ids` vacío cuenta como ausente: solo con él (sin filtro) es `422`; con un filtro, se usa el filtro.
 - La cola se lee con `ScheduledMatchRead`; `estimated_start_at` lo llena la hora estimada cuando se integre.
