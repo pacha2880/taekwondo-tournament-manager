@@ -20,8 +20,6 @@ minor. Las reglas de las migraciones de base de datos están en
   `ready`; `null` en un combate terminado), `red_inspected`, `blue_inspected` y `finished_at`. El `status` del combate
   no cambia.
 - Fases del combate: `POST /matches/{id}/call` (llamar), `DELETE /matches/{id}/call` (deshacer) y `PUT /matches/{id}/inspection` (marcar cada lado inspeccionado; con los dos pasa solo a `ready`). `finished_at` se guarda al cargar el round que decide el combate o un retiro, y se borra al deshacer el retiro.
-- `POST /tournaments/{id}/exhibition-brackets` acepta `area_id` (opcional): el área a cuya cola van sus combates. `422`
-  si el área no existe o es de otro torneo. La cola todavía no está implementada: con `area_id` válido, hoy falla.
 - `POST /tournaments/{id}/exhibition-brackets` acepta `area_id` (opcional): el área a cuya cola van sus combates, al final
   y por ronda y `slot`; sin él, al final del área con menos carga. `422` si el área no existe o es de otro torneo. Los
   pases directos no entran a la cola; `DELETE /exhibition-brackets/{id}` saca sus combates y deja contiguos los números.
