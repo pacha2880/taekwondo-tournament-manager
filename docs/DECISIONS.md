@@ -51,6 +51,7 @@ actualiza el estado acá.
 | 2026-12-04 | [Modo caos con Hypothesis; bloqueo de filas contra requests repetidos](#2026-12-04--modo-caos-con-hypothesis-bloqueo-de-filas-contra-requests-repetidos) | Vigente |
 | 2026-12-04 | [Cola de áreas: detalles de la 0.11.0](#2026-12-04--cola-de-áreas-detalles-de-la-0110) | Vigente |
 | 2026-12-04 | [Reglas de la 0.12.0: roles, correcciones, abandono y premiación](#2026-12-04--reglas-de-la-0120-roles-correcciones-abandono-y-premiación) | Vigente |
+| 2026-12-07 | [SSE de la pantalla en vivo que escala (0.11.0)](#2026-12-07--sse-de-la-pantalla-en-vivo-que-escala-0110) | Vigente |
 
 ## 2026-09-11 — Render + Neon en vez de Railway/Fly.io/Render-Postgres
 
@@ -1013,3 +1014,27 @@ Lo que el backlog no decía al escribir las tablas de casos de la 0.12.0 (`BACKL
 - Premiación: quien no se presentó lleva el lugar de la ronda donde quedó eliminado; los descalificados del pesaje no
   tienen lugar ni entrega; Festival tiene lugar nulo pero se marca la entrega (todos reciben); la exhibición no entra.
 - El acta lleva los campos de su tabla, con token (mesa de control, premiación y admin), y solo de categorías.
+
+## 2026-12-07 — SSE de la pantalla en vivo que escala (0.11.0)
+
+**Una foto por versión y los eventos por par de versiones.** Cada commit del proceso sube un contador en memoria; la foto
+de un torneo se arma una vez por versión y los eventos (`snapshot` o `area`) una vez por par (versión previa, nueva),
+ya serializados y compartidos por todos los clientes. Cada torneo recuerda las últimas 8 fotos: un cliente cuya foto
+previa ya no está recibe el `snapshot`. Vale solo con **un proceso** (un worker de uvicorn); con varios, el contador
+saldría de la base. Un `GET /live` de un id inexistente no se guarda (no se puede llenar la memoria con ids).
+
+**El SSE se escribe a mano, sin `EventSourceResponse`, y no hay un sondeo por cliente.** Con 300 clientes medidos
+en local, el envoltorio de FastAPI (modelo por evento, ping y checkpoints por cliente) y un hilo por cliente para armar
+la foto gastaban 3 a 4 veces más CPU que lo que hace falta: un `StreamingResponse` con el evento ya codificado a bytes,
+una sola tarea que mira el contador cada 0,2 s para despertar a los que esperan, y una sola tarea que arma la foto
+mientras el resto la espera (de ~28 % a ~7 % de un núcleo). Se descartó un evento de asyncio notificado desde el
+commit (hilo del pool) porque el sondeo compartido ya cuesta casi nada.
+
+**Sin marcador en vivo**, como pidió la decisión del 2026-12-01: el combate en curso es el que ya tiene rounds.
+
+**Carga medida y CPU del día del evento.** `scripts/load_test_live.py` (300 clientes SSE, un round por segundo, base
+SQLite local): p95 del pedido al cliente de 0,36 s sin límite de CPU (el servidor usa ~7 % de un núcleo), 0,73 s a 0,3
+CPU y ≈3 s a 0,1 CPU emulada. El objetivo (p95 < 1 s) no se cumple en el plan gratis: el día del evento el servicio
+necesita **al menos 0,5 CPU** (plan pago de Render), junto con no poder dormirse. Es una cota pesimista (clientes y
+servidor comparten máquina) y mide solo el stream.
+

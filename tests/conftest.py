@@ -9,7 +9,7 @@ from sqlalchemy.pool import StaticPool
 
 from app import clock as app_clock
 from app.auth import create_access_token
-from app.database import Base, get_db
+from app.database import Base, get_db, get_session_factory
 from app.main import app
 from app.models import Category, Gender, GradeGroup
 
@@ -50,6 +50,7 @@ def open_test_database():
             db.close()
 
     app.dependency_overrides[get_db] = override_get_db
+    app.dependency_overrides[get_session_factory] = lambda: TestingSessionLocal
     return engine, TestingSessionLocal
 
 

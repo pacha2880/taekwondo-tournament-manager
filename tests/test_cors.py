@@ -125,3 +125,17 @@ def test_staging_also_allows_wildcard_origin():
     }
 
     check_production_settings(env)
+
+
+def test_preflight_allows_if_none_match_and_the_response_exposes_the_etag():
+    client = _client([ALLOWED])
+
+    preflight = client.options(
+        "/ping",
+        headers={"Origin": ALLOWED, "Access-Control-Request-Method": "GET", "Access-Control-Request-Headers": "If-None-Match"},
+    )
+    response = client.get("/ping", headers={"Origin": ALLOWED})
+
+    assert preflight.status_code == 200
+    assert "if-none-match" in preflight.headers["access-control-allow-headers"].lower()
+    assert "etag" in response.headers["access-control-expose-headers"].lower()
