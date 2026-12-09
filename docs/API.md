@@ -319,6 +319,9 @@ Roles (`TeamRole`): `admin`, `control_table`, `inspector`, `weigh_in`, `awards`;
   incorrectos». El token también lleva `roles` como información, pero no decide nada: los roles y `is_active` se leen
   de la base en cada request, así que un cambio vale desde el siguiente (un usuario desactivado recibe `401` con su
   token todavía vigente).
+- Cambiar `ADMIN_USERNAME` a un nombre que ya tiene un usuario del equipo es un error de configuración: ese nombre
+  solo entra con la contraseña del `.env`. El `username` no distingue mayúsculas al crearlo (`Mesa1` choca con `mesa1`);
+  para iniciar sesión sí.
 - `GET /api/v1/auth/me` (cualquier token) → `{"username", "roles"}`: sirve al frontend para saber qué pantallas mostrar.
 - Un token válido sin el rol que pide un endpoint recibe `403` «No tienes permiso para esta acción» (por ahora, todo lo
   que pedía token de admin: los permisos por rol de cada endpoint llegan en un PR aparte). Las lecturas de token

@@ -3,7 +3,7 @@
 import jwt
 import pytest
 
-from app.auth import TOKEN_TTL
+from app.auth import TOKEN_TTL, create_access_token as create_token
 from app.config import secret_key
 from app.models import TeamUser
 
@@ -214,3 +214,53 @@ def test_caso_16_optional_token_of_a_non_admin_role_answers_as_anonymous(client,
 
     assert len(as_admin) == 1 and as_anonymous == [] and as_mesa == []
     assert as_team_admin == as_admin
+
+
+def test_username_conflict_ignores_case(client):
+    create_user(client, username="Mesa1")
+
+    assert create_user(client, username="mesa1").status_code == 409
+    assert create_user(client, username="ADMIN").status_code == 409
+
+
+def test_roles_are_returned_sorted(client):
+    created = create_user(client, roles=["weigh_in", "admin", "inspector"]).json()
+
+    assert created["roles"] == ["admin", "inspector", "weigh_in"]
+    assert client.get("/api/v1/team-users").json()[0]["roles"] == created["roles"]
+
+
+def test_a_team_user_named_like_the_env_admin_never_becomes_admin(client, anon_client, db_session, monkeypatch):
+    create_user(client, username="jefe", roles=["awards"])
+    headers = bearer(anon_client, "jefe")
+    monkeypatch.setenv("ADMIN_USERNAME", "jefe")  # error de configuración: el nombre coincide con un usuario del equipo
+
+    assert login(anon_client, "jefe").status_code == 401  # su contraseña ya no sirve: «jefe» es el admin del .env
+    assert login(anon_client, "jefe", "admin").json()["roles"] == ["admin"]
+    me = anon_client.get("/api/v1/auth/me", headers=headers).json()
+    assert me == {"username": "jefe", "roles": ["awards"]}
+    assert anon_client.post("/api/v1/clubs", json={"name": "X"}, headers=headers).status_code == 403
+
+
+def test_token_checks_close_their_database_session():
+    from app.auth import is_admin_request
+
+    closed = []
+
+    class Session:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            closed.append(True)
+
+        def scalars(self, *args):
+            class Empty:
+                def first(self):
+                    return None
+
+            return Empty()
+
+    with pytest.raises(Exception):  # sub desconocido: 401, pero la sesión se cerró igual
+        is_admin_request(create_token("nadie"), Session)
+    assert closed == [True]

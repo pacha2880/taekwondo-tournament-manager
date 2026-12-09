@@ -31,7 +31,7 @@ def login(
         )
     roles = sorted(user.roles)
     return TokenResponse(
-        access_token=create_access_token(user.username, roles),
+        access_token=create_access_token(user.username, roles, team=not user.is_env_admin),
         expires_in=int(TOKEN_TTL.total_seconds()),
         roles=roles,
     )

@@ -13,7 +13,7 @@ from typing import NamedTuple
 from argon2 import PasswordHasher
 from argon2.exceptions import InvalidHashError, VerificationError
 from fastapi import HTTPException
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -28,6 +28,7 @@ class CurrentUser(NamedTuple):
 
     username: str
     roles: frozenset[TeamRole]
+    is_env_admin: bool = False
 
 
 def hash_password(password: str) -> str:
@@ -48,7 +49,7 @@ def _password_matches(password_hash: str, password: str) -> bool:
 
 
 def _admin_user() -> CurrentUser:
-    return CurrentUser(admin_credentials()[0], frozenset({TeamRole.ADMIN}))
+    return CurrentUser(admin_credentials()[0], frozenset({TeamRole.ADMIN}), is_env_admin=True)
 
 
 def _team_user(db: Session, username: str) -> TeamUser | None:
@@ -67,7 +68,8 @@ def authenticate(db: Session, username: str, password: str) -> CurrentUser | Non
     password_ok = secrets.compare_digest(password.encode(), admin_password.encode())
     if username_ok and password_ok:
         return _admin_user()
-    user = _team_user(db, username)
+    # Un nombre igual al del admin del `.env` (error de configuración) solo entra con la contraseña del `.env`.
+    user = None if username_ok else _team_user(db, username)
     # Sin fila también se verifica un hash: así «no existe» no tarda menos que «contraseña equivocada».
     password_matches = _password_matches(user.password_hash if user else _dummy_hash(), password)
     if user is None or not user.is_active or not password_matches:
@@ -75,10 +77,11 @@ def authenticate(db: Session, username: str, password: str) -> CurrentUser | Non
     return _as_current_user(user)
 
 
-def current_user(db: Session, username: str) -> CurrentUser | None:
+def current_user(db: Session, username: str, team_token: bool = False) -> CurrentUser | None:
     """El usuario del `sub` de un token ya verificado: el admin del `.env` o un usuario del equipo activo. None si ya
     no existe o está desactivado (401)."""
-    if secrets.compare_digest(username.encode(), admin_credentials()[0].encode()):
+    # Un token de usuario del equipo (`team_token`) nunca resuelve como el admin del `.env`, aunque el nombre coincida.
+    if not team_token and secrets.compare_digest(username.encode(), admin_credentials()[0].encode()):
         return _admin_user()
     user = _team_user(db, username)
     return _as_current_user(user) if user and user.is_active else None
@@ -87,7 +90,9 @@ def current_user(db: Session, username: str) -> CurrentUser | None:
 def create_team_user(db: Session, username: str, password: str, roles: list[TeamRole]) -> TeamUser:
     """Crea un usuario del equipo. 409 si el `username` ya existe o es el del admin del `.env`."""
     taken = HTTPException(status_code=409, detail="Ya existe un usuario con ese nombre")
-    if username == admin_credentials()[0] or _team_user(db, username):
+    if username.lower() == admin_credentials()[0].lower() or db.scalars(
+        select(TeamUser).where(func.lower(TeamUser.username) == username.lower())
+    ).first():
         raise taken
     user = TeamUser(
         username=username,

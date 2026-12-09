@@ -11,6 +11,11 @@ from app.models import TeamUser
 from app.schemas import Int4, TeamUserCreate, TeamUserRead, TeamUserUpdate
 from app.services import team
 
+def as_read(user: TeamUser) -> TeamUserRead:
+    """Con los roles siempre ordenados: el orden de la base no es el mismo en SQLite y en Postgres."""
+    return TeamUserRead(id=user.id, username=user.username, roles=sorted(user.roles), is_active=user.is_active)
+
+
 router = APIRouter(prefix="/api/v1", tags=[TAG_TEAM], dependencies=ADMIN_ONLY)
 
 
@@ -25,7 +30,7 @@ router = APIRouter(prefix="/api/v1", tags=[TAG_TEAM], dependencies=ADMIN_ONLY)
 def create_team_user(payload: TeamUserCreate, db: Session = Depends(get_db)):
     user = team.create_team_user(db, payload.username, payload.password, payload.roles)
     db.commit()
-    return user
+    return as_read(user)
 
 
 @router.get(
@@ -36,7 +41,7 @@ def create_team_user(payload: TeamUserCreate, db: Session = Depends(get_db)):
     responses=errors(auth=True),
 )
 def list_team_users(db: Session = Depends(get_db)):
-    return db.scalars(select(TeamUser).order_by(TeamUser.id)).all()
+    return [as_read(user) for user in db.scalars(select(TeamUser).order_by(TeamUser.id))]
 
 
 @router.patch(
@@ -52,4 +57,4 @@ def update_team_user(user_id: Int4, payload: TeamUserUpdate, db: Session = Depen
         raise HTTPException(status_code=404, detail="Usuario no encontrado")
     team.update_team_user(db, user, payload.password, payload.roles, payload.is_active)
     db.commit()
-    return user
+    return as_read(user)
