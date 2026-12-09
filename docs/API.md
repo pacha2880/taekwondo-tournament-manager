@@ -300,7 +300,7 @@ directos y los que ya nacen terminados no.
 
 ## Mesa, roles y correcciones (0.12.0, en construcción)
 
-Por ahora están los datos y los usuarios del equipo; el resto llega en los próximos PRs (grupo «Premiación»).
+Por ahora están los datos, los usuarios del equipo y la premiación; el resto llega en los próximos PRs.
 
 ### Usuarios del equipo (0.12.0)
 
@@ -333,6 +333,32 @@ Roles (`TeamRole`): `admin`, `control_table`, `inspector`, `weigh_in`, `awards`;
   lesionó o abandonó) o `disqualification`. Es `null` mientras no termina y en pases directos, `walkover` automáticos
   y `no_contest`. Los resultados cargados antes ya lo tienen; los nuevos lo llenan cuando llegue la carga de
   resultados de la 0.12.0.
+
+### Premiación y acta (0.12.0)
+
+Todo con token (por ahora solo admin; los roles de la 0.12.0 llegan aparte) y con el torneo `in_progress` o `finished`
+(`409` antes).
+
+- `GET /tournaments/{id}/awards`: una fila por inscripción de cada categoría, por categoría (como `GET /categories`) y
+  lugar (los que no tienen lugar, al final): `registration_id`, `athlete_id`, `athlete_name`, `club_name`,
+  `category_id`, `category_name`, `place_min`, `place_max`, `award_delivered`, `award_delivered_at` (UTC) y
+  `award_delivered_by`. Sin CI, fecha de nacimiento ni peso.
+- El lugar se conoce en cuanto el competidor queda eliminado. En una llave de R rondas, quien pierde en la ronda r
+  antes de semifinales queda `2^(R-r)+1`–`2^(R-r+1)` (en una llave de 8, la ronda 1 es 5–8; en una de 16, 9–16). Quien
+  perdió una semifinal es 3–4 hasta que se define la final; después, 3 el bronce del podio y 4 el otro. Oro y plata son
+  1 y 2: los lugares 1 a 3 son siempre los de `GET /podiums`, que no cambia. Quien no se presentó lleva el lugar de la
+  ronda donde quedó eliminado. El único inscrito de una categoría sin llave es 1 desde que se inicia el torneo.
+- `place_min` y `place_max` son nulos mientras sigue compitiendo, si quedó descalificado en el pesaje (`disqualified`,
+  `no_show`) y en Festival. Las llaves de exhibición no aparecen.
+- `PUT /registrations/{id}/award` marca que recibió lo suyo (medalla o certificado; qué se entrega no se guarda) y
+  responde con su fila; repetirlo no cambia nada. `409` si todavía no tiene lugar (sigue compitiendo o está
+  descalificado en el pesaje), salvo en Festival, donde todos reciben. `DELETE` lo desmarca (un error de la mesa).
+  `404` si la inscripción no existe.
+- `GET /categories/{id}/scoresheet`: los datos del acta. `tournament_name`, `tournament_date`, `tournament_location`,
+  `category_id`, `category_name`, `area_name`, `matches` (los combates de la llave por ronda y `slot`, con los dos lados
+  —nombre y club—, los rounds con sus puntos, `winner_id`/`winner_name`, `win_method`, `forfeited_athlete_id` y
+  `finished_at`) y `places` (como en la premiación). Una categoría sin llave (un inscrito o Festival) trae `matches`
+  vacío. Nunca CI, fecha de nacimiento ni peso. El frontend imprime: la API no genera el documento.
 
 ## Atletas
 

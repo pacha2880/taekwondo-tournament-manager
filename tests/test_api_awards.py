@@ -71,6 +71,11 @@ def places(awards, category):
     return lambda: {a["athlete_id"]: (a["place_min"], a["place_max"]) for a in awards() if a["category_id"] == category["id"]}
 
 
+def podium_of(client, tournament, category):
+    podiums = client.get(f"/api/v1/tournaments/{tournament['id']}/podiums").json()
+    return next(p for p in podiums if p["category_id"] == category["id"])
+
+
 def lost_in_round(matches, round_number):
     """Los atletas que perdieron peleando un combate de esa ronda."""
     return [
@@ -145,23 +150,23 @@ def test_caso_4_a_semifinal_loser_is_3_to_4_until_the_final_is_decided(start_wit
 
 
 def test_caso_4_once_the_final_is_decided_the_podium_bronze_is_3_and_the_other_is_4(
-    client, tournament, start_with, places, play_round, matches
+    client, tournament, category, start_with, places, play_round, matches
 ):
     start_with(4)
     play_round(1)
     play_round(2)
-    [podium] = client.get(f"/api/v1/tournaments/{tournament['id']}/podiums").json()
+    podium = podium_of(client, tournament, category)
     bronze = podium["bronze"]["id"]
     other = next(a for a in lost_in_round(matches(), 1) if a != bronze)
 
     assert (places()[bronze], places()[other]) == ((3, 3), (4, 4))
 
 
-def test_caso_5_gold_and_silver_are_1_and_2_from_the_podium(client, tournament, start_with, places, play_round):
+def test_caso_5_gold_and_silver_are_1_and_2_from_the_podium(client, tournament, category, start_with, places, play_round):
     start_with(8)
     for round_number in (1, 2, 3):
         play_round(round_number)
-    [podium] = client.get(f"/api/v1/tournaments/{tournament['id']}/podiums").json()
+    podium = podium_of(client, tournament, category)
 
     found = places()
 
@@ -169,7 +174,7 @@ def test_caso_5_gold_and_silver_are_1_and_2_from_the_podium(client, tournament, 
     assert sorted(found.values()) == [(1, 1), (2, 2), (3, 3), (4, 4), (5, 8), (5, 8), (5, 8), (5, 8)]
 
 
-def test_caso_5_reading_the_awards_does_not_change_the_podium_or_the_ranking(client, tournament, start_with, play_round):
+def test_caso_5_reading_the_awards_does_not_change_the_podium_or_the_ranking(client, tournament, category, start_with, play_round):
     start_with(4)
     play_round(1)
     play_round(2)
@@ -179,7 +184,7 @@ def test_caso_5_reading_the_awards_does_not_change_the_podium_or_the_ranking(cli
     assert client.get(f"/api/v1/tournaments/{tournament['id']}/awards").status_code == 200
 
     assert podium_and_ranking() == before
-    assert before[0][0]["bronze"] is not None
+    assert podium_of(client, tournament, category)["bronze"] is not None
 
 
 def test_caso_6_the_only_registrant_without_a_bracket_is_first_from_the_start(start_with, places):
