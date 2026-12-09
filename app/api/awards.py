@@ -10,7 +10,7 @@ from app.auth import ADMIN_ONLY, require_api_admin
 from app.database import get_db
 from app.models import Category, Registration
 from app.schemas import AwardPlaceRead, Int4, ScoresheetRead
-from app.services.awards import category_scoresheet, competitor_places, set_award_delivered
+from app.services.awards import category_places, category_scoresheet, competitor_places, set_award_delivered
 
 router = APIRouter(prefix="/api/v1", tags=[TAG_AWARDS])
 
@@ -18,7 +18,7 @@ REGISTRATION_NOT_FOUND = "Inscripción no encontrada"
 
 
 def _award_row(db: Session, registration: Registration) -> AwardPlaceRead:
-    return next(row for row in competitor_places(db, registration.category.tournament) if row.registration_id == registration.id)
+    return next(row for row in category_places(db, registration.category) if row.registration_id == registration.id)
 
 
 def _set_award(db: Session, registration_id: int, delivered: bool, by: str) -> AwardPlaceRead:

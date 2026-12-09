@@ -10,6 +10,7 @@ import threading
 
 import pytest
 
+from app.models import Registration
 from tests.chaos.invariants import find_violations
 from tests.conftest import database_is_sqlite, weigh_pending_registrations
 
@@ -187,4 +188,21 @@ def test_exhibition_bracket_create_and_delete_at_once(client, db_session, club, 
     for bracket in brackets[1:]:
         assert client.delete(f"/api/v1/exhibition-brackets/{bracket['id']}").status_code == 204
     assert_exactly_one_success(burst(client, "DELETE", f"/api/v1/exhibition-brackets/{brackets[0]['id']}"), 204)
+    assert_consistent(db_session)
+
+
+def test_same_award_delivery_at_once(client, db_session, tournament, category, club, register_n_athletes, generate_bracket, score_rounds):
+    registrations = register_n_athletes(client, club, category, 4)
+    matches = generate_bracket(client, category).json()["matches"]
+    first = next(m for m in matches if m["round_number"] == 1)
+    score_rounds(client, first["id"], (10, 0), (10, 0))
+    loser = next(r for r in registrations if r["athlete_id"] == first["athlete_blue_id"])
+
+    results = burst(client, "PUT", f"/api/v1/registrations/{loser['id']}/award")
+
+    assert_no_crash(results)
+    assert results == [200] * COPIES
+    db_session.expire_all()
+    registration = db_session.get(Registration, loser["id"])
+    assert registration.award_delivered_at is not None and registration.award_delivered_by == "admin"
     assert_consistent(db_session)

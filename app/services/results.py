@@ -68,7 +68,7 @@ class CategoryMedals(NamedTuple):
     without_fight: bool
 
 
-def _load_categories(db: Session, tournament: Tournament) -> list[Category]:
+def load_categories(db: Session, tournament: Tournament) -> list[Category]:
     return list(
         db.scalars(
             select(Category)
@@ -103,7 +103,7 @@ def _podium_athletes(db: Session, athlete_ids: set[int]) -> dict[int, PodiumAthl
 
 def list_podiums(db: Session, tournament: Tournament) -> list[CategoryPodiumRead]:
     """Podio de cada categoría que no es Festival, en el orden en que se listan las categorías (por id)."""
-    results = category_medals(_load_categories(db, tournament))
+    results = category_medals(load_categories(db, tournament))
     athletes = _podium_athletes(db, {a for r in results for a in r.medals if a is not None})
     return [
         CategoryPodiumRead(
@@ -121,7 +121,7 @@ def list_podiums(db: Session, tournament: Tournament) -> list[CategoryPodiumRead
 def exhibition_candidates(db: Session, tournament: Tournament) -> list[ExhibitionCandidateRead]:
     """Los campeones sin pelea del torneo (uno por categoría; un atleta campeón en dos categorías aparece dos veces),
     con en cuántas llaves de exhibición del torneo está cada uno. Festival nunca."""
-    champions = [(r.category, r.medals[0]) for r in category_medals(_load_categories(db, tournament)) if r.without_fight]
+    champions = [(r.category, r.medals[0]) for r in category_medals(load_categories(db, tournament)) if r.without_fight]
     in_brackets = Counter(
         athlete_id
         for bracket in tournament.exhibition_brackets
@@ -144,7 +144,7 @@ def exhibition_candidates(db: Session, tournament: Tournament) -> list[Exhibitio
 
 def club_ranking(db: Session, tournament: Tournament) -> list[ClubRankingRead]:
     """Ranking de clubes con los puntos del torneo, calculado al pedirlo. Solo clubes con algún punto, medalla o niño de Festival."""
-    categories = _load_categories(db, tournament)
+    categories = load_categories(db, tournament)
     festival_athletes = [r.athlete_id for c in categories if c.is_festival for r in c.registrations]
     # Sin llave, el único inscrito suma «sin pelea»; el campeón de una llave siempre suma oro.
     medals = [

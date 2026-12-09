@@ -14,7 +14,7 @@ from app.models import Athlete, Category, Club, Match, MatchStatus, Registration
 from app.schemas import AwardPlaceRead, ScoresheetRead
 from app.services.brackets import DISQUALIFIED_STATUSES
 from app.services.live_board import load_matches, scheduled_match_reads
-from app.services.results import _load_categories, category_medals
+from app.services.results import load_categories, category_medals
 
 Place = tuple[int, int] | None
 LOST_MATCH_STATUSES = (MatchStatus.FINISHED, MatchStatus.WALKOVER)
@@ -98,7 +98,12 @@ def competitor_places(db: Session, tournament: Tournament) -> list[AwardPlaceRea
     `2^(R-r)+1`–`2^(R-r+1)`; quien perdió una semifinal, 3–4 hasta que se define la final; quien sigue compitiendo, los
     descalificados del pesaje y Festival, lugar nulo.
     """
-    return _award_rows(db, _load_categories(db, tournament))
+    return _award_rows(db, load_categories(db, tournament))
+
+
+def category_places(db: Session, category: Category) -> list[AwardPlaceRead]:
+    """Lo mismo que `competitor_places`, solo de una categoría."""
+    return _award_rows(db, [category])
 
 
 def set_award_delivered(db: Session, registration: Registration, delivered: bool, by: str) -> None:
@@ -140,5 +145,5 @@ def category_scoresheet(db: Session, category: Category) -> ScoresheetRead:
         category_name=category.name,
         area_name=category.area.name if category.area else None,
         matches=matches,
-        places=_award_rows(db, [category]),
+        places=category_places(db, category),
     )

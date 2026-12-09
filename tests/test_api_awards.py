@@ -187,6 +187,23 @@ def test_caso_5_reading_the_awards_does_not_change_the_podium_or_the_ranking(cli
     assert podium_of(client, tournament, category)["bronze"] is not None
 
 
+def test_caso_5_with_a_withdrawal_in_a_semifinal_places_1_to_3_are_the_podium(
+    client, tournament, category, start_with, places, play_round, matches
+):
+    start_with(6)
+    play_round(1)
+    semifinals = [m for m in matches() if m["round_number"] == 2]
+    assert client.post(f"/api/v1/matches/{semifinals[0]['id']}/forfeit", json={"athlete_id": semifinals[0]["athlete_blue_id"]}).status_code == 200
+    play_round(2)
+    play_round(3)
+    podium = podium_of(client, tournament, category)
+
+    found = places()
+
+    assert [found[podium[kind]["id"]] for kind in ("gold", "silver", "bronze")] == [(1, 1), (2, 2), (3, 3)]
+    assert sorted(p for p in found.values() if p is not None and p[0] <= 3) == [(1, 1), (2, 2), (3, 3)]
+
+
 def test_caso_6_the_only_registrant_without_a_bracket_is_first_from_the_start(start_with, places):
     [registration] = start_with(1)
 
