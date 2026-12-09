@@ -9,6 +9,7 @@ from app.api.lifecycle import (
     VISIBLE_TO_PUBLIC,
     is_hidden_from_public,
     require_all_matches_played,
+    require_draft_for_correction_window,
     require_draft_for_match_duration,
     require_draft_for_ranking_points,
     require_not_started_for_matches_start,
@@ -163,13 +164,14 @@ def get_tournament_ranking(tournament_id: Int4, db: Session = Depends(get_db)):
     "antes); `null` la borra, pero solo en `draft` (422 con las inscripciones abiertas). Con atletas inscritos, la "
     "fecha del torneo no puede pasar a otro año (409): la edad de cada atleta se cuenta por el año del torneo. La hora "
     "de inicio de los combates (`matches_start_at`, con zona horaria) se cambia hasta iniciar el torneo y `null` la "
-    "borra; la duración de cada combate (`match_duration_minutes`, de 1 a 60), solo en `draft` (409 en otro estado). "
+    "borra; la duración de cada combate (`match_duration_minutes`, de 1 a 60) y el plazo para corregir un combate "
+    "(`correction_window_minutes`, de 1 a 240), solo en `draft` (409 en otro estado). "
     "Requiere token.",
     responses=errors(
         {
             404: "El torneo no existe.",
-            409: "La fecha límite solo se cambia en `draft` o `registration_open`; los puntos y la duración de los "
-            "combates, solo en `draft`; la hora de inicio de los combates, hasta iniciar; con inscritos, la fecha no "
+            409: "La fecha límite solo se cambia en `draft` o `registration_open`; los puntos, la duración de los "
+            "combates y el plazo de correcciones, solo en `draft`; la hora de inicio de los combates, hasta iniciar; con inscritos, la fecha no "
             "pasa a otro año.",
         },
         auth=True,
@@ -188,6 +190,8 @@ def update_tournament(tournament_id: Int4, payload: TournamentUpdate, db: Sessio
         _require_same_year_if_there_are_registrations(db, tournament, changes["date"])
     if "match_duration_minutes" in changes:
         require_draft_for_match_duration(tournament)
+    if "correction_window_minutes" in changes:
+        require_draft_for_correction_window(tournament)
     if "matches_start_at" in changes:
         require_not_started_for_matches_start(tournament)
         if changes["matches_start_at"] is not None:

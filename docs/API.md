@@ -132,27 +132,36 @@ La llave trae **todos los combates de todas las rondas** en una lista plana (`ma
 6. `round_scores` trae el resultado de cada round cargado, en orden (1, 2, 3…). Al cargar un round se envía su
    `round_number`, que tiene que ser el siguiente; si no, la API responde `409` sin guardar nada. Así, reenviar un
    round cuya respuesta se perdió no lo guarda dos veces: al recibir ese `409`, volver a pedir el combate. Un combate pasa a `finished` cuando un atleta gana `rounds_to_win` rounds de la
-   categoría (2 equivale a un combate al mejor de 3). En un combate `bye`, `walkover` o `no_contest` no se cargan
+   categoría (2 equivale a un combate al mejor de 3), o por un abandono o una descalificación con rounds cargados (ver
+   «Retiro, abandono y descalificación de la mesa»). `win_method` dice por qué ganó: `points` (el round que decide el
+   combate), `withdrawal` o `disqualification`; es `null` en un pase directo, un `walkover` automático y un `no_contest`. En un combate `bye`, `walkover` o `no_contest` no se cargan
    rounds: `409`.
 
 Para mostrar nombres no hace falta pedir cada atleta: cada combate trae `athlete_red_name`,
 `athlete_blue_name` y `winner_name`.
 
-### Retiro: el atleta no se presenta
+### Retiro, abandono y descalificación de la mesa
 
-Si un atleta no se presenta (o se retira) antes de pelear, el admin llama a `POST /api/v1/matches/{id}/forfeit` con
-`{"athlete_id": <el que no se presenta>}`. Solo con el torneo `in_progress` y con el combate `pending`, con sus dos
-atletas definidos y sin rounds cargados: si no, `409`; si el atleta no es uno de los dos lados, `422`. Sirve también en
-las llaves de exhibición. Responde el combate ya actualizado.
+Si un atleta no se presenta, se lesiona o abandona en medio del combate, el admin llama a
+`POST /api/v1/matches/{id}/forfeit` con `{"athlete_id": <el que se va>, "win_method": "withdrawal"}` (`win_method` es
+opcional: `withdrawal` por defecto, o `disqualification` si lo descalifica la mesa; `points` es `422`). Solo con el torneo
+`in_progress` y con el combate `pending` y con sus dos atletas definidos (puede tener rounds cargados): si no, `409`; si
+el atleta no es uno de los dos lados, `422`. Sirve también en las llaves de exhibición. Responde el combate ya
+actualizado, con `win_method` y `result_recorded_by` (quién lo registró).
 
-- **En la llave** el combate pasa a `walkover` (el mismo estado de un W.O. automático, no hay uno nuevo): `winner_id` es
+- **Con rounds cargados** (abandono o lesión en medio del combate) los rounds quedan y el combate pasa a `finished`, no a
+  `walkover` (que es «ganado sin pelear»): quien se fue perdió peleando, y puede llevar plata o bronce con la regla de
+  siempre. `forfeited_athlete_id` dice quién se fue.
+- **La descalificación de la mesa** solo hace perder ese combate: no cambia la inscripción ni el pesaje del atleta.
+
+- **Sin rounds**, en la llave el combate pasa a `walkover` (el mismo estado de un W.O. automático, no hay uno nuevo): `winner_id` es
   el otro atleta, que avanza a la siguiente ronda como siempre, y `forfeited_athlete_id` es el que no se presentó. En un
   `walkover` automático (rival descalificado o sin rival) `forfeited_athlete_id` es `null`: así se distinguen y se
   puede dibujar al ausente. Si el ganador queda frente a un combate `no_contest`, el siguiente también se resuelve por
   `walkover` (automático).
-- **Deshacer**: `DELETE /api/v1/matches/{id}/forfeit` devuelve el combate a `pending`, sin ganador, y vacía su lugar en
-  el combate siguiente. Solo con el torneo `in_progress`, si el combate es un `walkover` con `forfeited_athlete_id`
-  (`409` «Este combate no tiene un retiro para deshacer»; un W.O. automático no se deshace) y si el combate siguiente
+- **Deshacer**: `DELETE /api/v1/matches/{id}/forfeit` devuelve el combate a `pending`, sin ganador ni `win_method` (con
+  los rounds que tenía), y vacía su lugar en el combate siguiente. Solo con el torneo `in_progress`, si el combate tiene
+  `forfeited_athlete_id` (`409` «Este combate no tiene un retiro para deshacer»; un W.O. automático no se deshace) y si el combate siguiente
   sigue `pending` y sin rounds (`409` si el ganador ya avanzó y peleó, o si el siguiente se resolvió solo: por ejemplo,
   un `walkover` en cascada porque el otro lado era `no_contest`; ese caso no se puede deshacer por la API).
 - **Medallas** (ver Podios): quien se retira en la final conserva la plata; quien se retira en una semifinal lleva
@@ -300,7 +309,7 @@ directos y los que ya nacen terminados no.
 
 ## Mesa, roles y correcciones (0.12.0, en construcción)
 
-Por ahora están los datos, los usuarios del equipo y la premiación; el resto llega en los próximos PRs.
+Ya están los usuarios del equipo, la premiación, las correcciones, el abandono y el motivo de la victoria.
 
 ### Usuarios del equipo (0.12.0)
 
@@ -327,12 +336,32 @@ Roles (`TeamRole`): `admin`, `control_table`, `inspector`, `weigh_in`, `awards`;
   que pedía token de admin: los permisos por rol de cada endpoint llegan en un PR aparte). Las lecturas de token
   opcional responden como sin token si el rol no es `admin`.
 
+### Correcciones, abandono y motivo de la victoria (0.12.0)
 - El torneo suma `correction_window_minutes` (30 por defecto): los minutos que tendrá el admin para corregir un combate
   desde que se cargó su resultado.
 - Los combates suman `win_method`, el motivo de la victoria: `points`, `withdrawal` (el rival no se presentó, se
   lesionó o abandonó) o `disqualification`. Es `null` mientras no termina y en pases directos, `walkover` automáticos
-  y `no_contest`. Los resultados cargados antes ya lo tienen; los nuevos lo llenan cuando llegue la carga de
-  resultados de la 0.12.0.
+  y `no_contest`. El round que decide el combate lo deja en `points`; `forfeit`, en `withdrawal` o `disqualification`.
+- **Corregir un combate ya cargado** (solo admin): `POST /matches/{id}/corrections` con el resultado nuevo y completo,
+  `{"round_scores": [{"red_points": 8, "blue_points": 5}, ...], "win_method": "points", "winner_id": null}`. Responde el
+  combate. Con `points` (por defecto) el ganador sale de los rounds: ninguno empata, el último es el que le da
+  `rounds_to_win` a un lado y no antes, y un `winner_id` distinto al que sale es `422`. Con `withdrawal` o
+  `disqualification`, `winner_id` es obligatorio (uno de los dos lados), los rounds pueden ser menos o ninguno
+  (`walkover`, sin rounds; `finished`, con ellos), y `422` si los rounds ya le dan `rounds_to_win` al otro lado.
+  - Se corrige un `finished` o un `walkover` con `forfeited_athlete_id`; un pase directo, un `walkover` automático, un
+    `no_contest` o un `pending` dan `409`.
+  - Solo con el torneo `in_progress` (`finish` cierra las correcciones) y hasta `correction_window_minutes` después de
+    `finished_at` (`409` «Pasó el plazo para corregir este combate»; también si no tiene `finished_at`). `finished_at` no
+    cambia con la corrección: el plazo corre desde el resultado original.
+  - Si cambia el ganador, el nuevo ocupa su lugar en el combate siguiente (con la inspección de ese lado en `false`)
+    mientras ese combate siga `pending` y sin rounds; si ya se peleó (o se resolvió por `walkover`), `409` y no cambia
+    nada. El podio y el ranking se recalculan solos.
+  - Un combate de una llave de exhibición se corrige igual.
+- `GET /matches/{id}/corrections` (solo admin): la bitácora, de la más vieja a la más nueva. Cada fila trae
+  `corrected_by`, `corrected_at` (UTC) y `previous`, el resultado de justo antes (`status`, `winner_id`, `win_method`,
+  `forfeited_athlete_id` y `round_scores`).
+- `PATCH /tournaments/{id}` acepta `correction_window_minutes` (de 1 a 240; solo en `draft`, `409` después).
+- Quién cargó cada cosa: cada round guarda `recorded_by`; el retiro, abandono o descalificación, `result_recorded_by`.
 
 ### Premiación y acta (0.12.0)
 
@@ -463,7 +492,7 @@ Los errores responden `{"detail": "mensaje en español"}`, pensado para mostrarl
 | `401` | Falta el token, es inválido o venció | volver a iniciar sesión |
 | `403` | Lectura que sin token no se ve | lista de inscritos y filtro `has_registrants` antes del Pesaje, sin token |
 | `404` | No existe | id inexistente; llave todavía no sorteada |
-| `409` | Choca con datos existentes o con el estado actual | nombre de club o CI repetido; atleta ya inscrito en esa u otra categoría del torneo; combate ya terminado, o `bye`, `walkover` o `no_contest` (no admiten rounds); retiro de un combate que no está pendiente, sin sus dos atletas o con rounds; deshacer un retiro cuyo combate siguiente ya avanzó; round que no es el siguiente; torneo que ya empezó o que todavía tiene combates por jugar; edición de atleta (ver arriba) |
+| `409` | Choca con datos existentes o con el estado actual | nombre de club o CI repetido; atleta ya inscrito en esa u otra categoría del torneo; combate ya terminado, o `bye`, `walkover` o `no_contest` (no admiten rounds); retiro de un combate que no está pendiente o sin sus dos atletas; corrección de un combate sin resultado corregible, fuera del plazo, con el torneo terminado o cuyo combate siguiente ya se peleó; deshacer un retiro cuyo combate siguiente ya avanzó; round que no es el siguiente; torneo que ya empezó o que todavía tiene combates por jugar; edición de atleta (ver arriba) |
 | `422` | No cumple una regla, o el cuerpo no tiene el formato esperado | atleta que no encaja en la categoría; round empatado; retiro de un atleta que no es lado del combate; fecha inválida |
 
 En los `422` de formato (campo faltante, tipo incorrecto), `detail` no es un texto sino una **lista** con

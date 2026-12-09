@@ -205,4 +205,49 @@ def test_same_award_delivery_at_once(client, db_session, tournament, category, c
     db_session.expire_all()
     registration = db_session.get(Registration, loser["id"])
     assert registration.award_delivered_at is not None and registration.award_delivered_by == "admin"
+
+
+def _semifinals_with_a_corrected_winner_and_a_final(client, category, club, register_n_athletes, generate_bracket, score_rounds):
+    register_n_athletes(client, club, category, 4)
+    matches = generate_bracket(client, category).json()["matches"]
+    semifinals = [m for m in matches if m["round_number"] == 1]
+    final = next(m for m in matches if m["round_number"] == 2)
+    score_rounds(client, semifinals[0]["id"], (10, 5), (10, 5))
+    score_rounds(client, semifinals[1]["id"], (10, 5), (10, 5))
+    return semifinals, final
+
+
+def test_correcting_a_winner_while_the_next_match_gets_its_first_round(
+    client, db_session, category, club, register_n_athletes, generate_bracket, score_rounds
+):
+    """Corregir el ganador de una semifinal a la vez que se carga el primer round de la final: o gana la corrección
+    (la final sigue sin rounds) o gana el round (la corrección da 409); nunca las dos."""
+    semifinals, final = _semifinals_with_a_corrected_winner_and_a_final(
+        client, category, club, register_n_athletes, generate_bracket, score_rounds
+    )
+    correction = ("POST", f"/api/v1/matches/{semifinals[0]['id']}/corrections", {"json": {"round_scores": [{"red_points": 1, "blue_points": 9}] * 2}})
+    first_round = ("POST", f"/api/v1/matches/{final['id']}/rounds", {"json": {"round_number": 1, "red_points": 5, "blue_points": 1}})
+
+    results = burst_mixed(client, [correction, first_round] * 4)
+
+    assert_no_crash(results)
+    assert sorted(set(results) - {409}) in ([200, 201], [201], [200]), results
+    corrected = client.get(f"/api/v1/matches/{semifinals[0]['id']}").json()
+    final_now = client.get(f"/api/v1/matches/{final['id']}").json()
+    assert final_now["athlete_red_id"] == corrected["winner_id"]
+    assert_consistent(db_session)
+
+
+def test_same_correction_at_once(client, db_session, category, club, register_n_athletes, generate_bracket, score_rounds):
+    semifinals, _ = _semifinals_with_a_corrected_winner_and_a_final(
+        client, category, club, register_n_athletes, generate_bracket, score_rounds
+    )
+    url = f"/api/v1/matches/{semifinals[0]['id']}/corrections"
+
+    results = burst(client, "POST", url, json={"round_scores": [{"red_points": 1, "blue_points": 9}] * 2})
+
+    # Cada copia reemplaza el resultado entero con el mismo cuerpo: todas entran, y la bitácora tiene una fila por copia.
+    assert_no_crash(results)
+    assert set(results) == {200}
+    assert len(client.get(url).json()) == COPIES
     assert_consistent(db_session)

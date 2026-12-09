@@ -279,13 +279,13 @@ Lo que ve Abel está en [`para-abel/mesa-roles-y-correcciones.md`](para-abel/mes
     recibió lo suyo (medalla o certificado; qué se entrega lo decide la persona). Podio y ranking no cambian.
     Endpoints hechos (`GET /tournaments/{id}/awards`, `PUT` y `DELETE /registrations/{id}/award`); falta el permiso por rol.
   - El admin puede todo. Solo el admin crea torneos.
-- [ ] **Corregir un combate ya cargado** (rounds o ganador), solo el admin, con bitácora (quién, cuándo y el valor
+- [x] **Corregir un combate ya cargado** (rounds o ganador), solo el admin, con bitácora (quién, cuándo y el valor
       anterior). Reemplaza a «editar un round».
   - Hasta 30 minutos después de cargado el resultado (Abel: es el plazo de los reclamos del jefe de Kwan). El plazo
     es un campo del torneo, 30 min por defecto, editable en `draft`. Pasado el plazo, 409.
   - Si cambia el ganador, la llave se corrige sola mientras el combate siguiente no se haya peleado; si ya se peleó,
     409.
-- [ ] **Lesión o abandono en medio del combate** (hoy el retiro exige cero rounds): los rounds cargados quedan y gana
+- [x] **Lesión o abandono en medio del combate** (hoy el retiro exige cero rounds): los rounds cargados quedan y gana
       el rival. Y **motivo de la victoria**, lo mínimo: puntos, retiro o descalificación.
 - [x] Datos para el acta imprimible: el frontend imprime; la API no genera `.docx`.
 - Un round empatado sigue rechazándose (422): la mesa carga la diferencia (decisión del 2026-12-01).

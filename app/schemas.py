@@ -289,6 +289,13 @@ class TournamentUpdate(BaseModel):
         description="Nueva duración de cada combate para la hora estimada, en minutos (de 1 a 60). Solo en `draft` "
         "(409 en otro estado). Si no se envía, no cambia.",
     )
+    correction_window_minutes: int | None = Field(
+        default=None,
+        ge=1,
+        le=240,
+        description="Nuevo plazo para corregir un combate desde que se cargó su resultado, en minutos (de 1 a 240). "
+        "Solo en `draft` (409 en otro estado). Si no se envía, no cambia.",
+    )
 
     name: str | None = Field(default=None, max_length=150, description="Nuevo nombre. Si no se envía, no cambia.")
     date: datetime.date | None = Field(default=None, description="Nueva fecha (`YYYY-MM-DD`). Si no se envía, no cambia.")
@@ -627,6 +634,18 @@ class ForfeitCreate(BaseModel):
     athlete_id: Int4Id = Field(
         description="Id del atleta que no se presenta al combate: tiene que ser uno de sus dos lados.", examples=[12]
     )
+    win_method: WinMethod = Field(
+        default=WinMethod.WITHDRAWAL,
+        description="Motivo: `withdrawal` (por defecto: no se presentó, se lesionó o abandonó) o `disqualification` "
+        "(lo marca la mesa). `points` no se admite (422).",
+    )
+
+    @field_validator("win_method")
+    @classmethod
+    def _not_points(cls, value: WinMethod) -> WinMethod:
+        if value == WinMethod.POINTS:
+            raise ValueError("Un retiro o una descalificación no es una victoria por puntos")
+        return value
 
 
 class RoundScoreRead(RoundScoreCreate):

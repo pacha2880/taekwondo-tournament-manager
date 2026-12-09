@@ -67,6 +67,16 @@ minor. Las reglas de las migraciones de base de datos están en
   - `GET /categories/{id}/scoresheet`: los datos del acta de la categoría (torneo, área, combates con rounds, ganador y
     motivo, y los lugares). El frontend imprime; la API no genera el documento.
 
+- Correcciones (0.12.0): `POST /matches/{id}/corrections` (solo admin) reemplaza el resultado entero de un combate ya
+  cargado y `GET /matches/{id}/corrections` lee la bitácora (quién, cuándo y el resultado de antes). Hasta
+  `correction_window_minutes` (30 por defecto, de 1 a 240, `PATCH` del torneo solo en `draft`) después de cargado el
+  resultado y solo con el torneo en curso. Si cambia el ganador, la llave se corrige mientras el combate siguiente no se
+  haya peleado (`409` si ya se peleó).
+- Abandono y descalificación (0.12.0): `POST /matches/{id}/forfeit` ya no exige cero rounds y suma `win_method`
+  (`withdrawal` por defecto, o `disqualification` de la mesa). Con rounds cargados el combate queda `finished` (perdió
+  peleando) y los rounds se conservan; `DELETE` lo deshace. El motivo de la victoria (`win_method`) ya se llena: `points`
+  en el round que decide el combate. Se guarda quién cargó cada round y cada retiro (`recorded_by`, `result_recorded_by`).
+
 ### Migración
 - `b2d7f4a91c38` crea `areas` (con las 2 áreas por defecto en cada torneo sin iniciar: `draft`, `registration_open` o
   `weigh_in`; los ya iniciados o `finished` quedan sin áreas porque no tienen cola), suma `area_id` a

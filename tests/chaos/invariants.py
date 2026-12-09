@@ -195,6 +195,9 @@ def _match_problems(db: Session, match: Match, by_id: dict, disqualified: set[in
     if match.status == MatchStatus.PENDING:
         if winner is not None or any(count >= rounds_to_win for count in wins.values()):
             problems.append("pendiente con ganador")
+    elif match.status == MatchStatus.FINISHED and match.forfeited_athlete_id is not None:  # abandono con rounds
+        if len(sides) != 2 or winner is None or not rounds or wins[_other(match, winner)] >= rounds_to_win:
+            problems.append(f"abandono mal registrado ({dict(wins)})")
     elif match.status == MatchStatus.FINISHED:
         if len(sides) != 2 or winner is None or wins[winner] != rounds_to_win or wins[_other(match, winner)] >= rounds_to_win:
             problems.append(f"finalizado sin {rounds_to_win} rounds ganados por el ganador ({dict(wins)})")
@@ -208,8 +211,11 @@ def _match_problems(db: Session, match: Match, by_id: dict, disqualified: set[in
         if match.status == MatchStatus.NO_CONTEST and winner is not None:
             problems.append("sin combate pero con ganador")
     if match.forfeited_athlete_id is not None:
-        if match.status != MatchStatus.WALKOVER or match.forfeited_athlete_id not in sides or winner != _other(
-            match, match.forfeited_athlete_id
+        if (
+            match.status not in (MatchStatus.WALKOVER, MatchStatus.FINISHED)
+            or bool(rounds) != (match.status == MatchStatus.FINISHED)
+            or match.forfeited_athlete_id not in sides
+            or winner != _other(match, match.forfeited_athlete_id)
         ):
             problems.append(f"retiro de {match.forfeited_athlete_id} mal registrado (ganó {winner}, {match.status.value})")
 

@@ -218,6 +218,7 @@ class Simulation:
     def refresh(self, category_id: int) -> dict:
         bracket = self.api.get(f"/categories/{category_id}/bracket")
         inv.check_bracket_progress(bracket, self.disqualified)
+        inv.check_win_methods(bracket)
         phases.check_phases(bracket, self.seen_phase)
         self.brackets[category_id] = bracket
         return bracket
@@ -258,11 +259,16 @@ class Simulation:
         if self.rng.random() < FINISHED_RESEND_RATE:
             self.api.post(path, {"round_number": len(order) + 1, "red_points": 1, "blue_points": 0}, expected=409)  # terminado
 
+    def forfeit_payload(self, athlete_id: int) -> dict:
+        return {"athlete_id": athlete_id}
+
     def forfeit(self, category_id: int, match: dict) -> None:
         path = f"/matches/{match['id']}/forfeit"
         athlete_id = self.rng.choice([match["athlete_red_id"], match["athlete_blue_id"]])
-        result = self.api.post(path, {"athlete_id": athlete_id})
+        payload = self.forfeit_payload(athlete_id)
+        result = self.api.post(path, payload)
         assert result["status"] == "walkover" and result["forfeited_athlete_id"] == athlete_id, "P5: el retiro no quedó registrado"
+        assert result["win_method"] == payload.get("win_method", "withdrawal"), "K1: el retiro no guardó su motivo"
         if self.rng.random() >= UNDO_FORFEIT_RATE:
             return
         bracket = self.refresh(category_id)

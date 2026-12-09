@@ -139,7 +139,6 @@ def test_caso_6_a_finished_tournament_closes_the_corrections(client, db_session,
 def test_caso_7_a_new_winner_takes_the_place_in_the_next_match_and_resets_its_inspection(client, finished_semifinal):
     [semifinals, final] = finished_semifinal
     match = semifinals[0]
-    client.post(f"/api/v1/matches/{final['id']}/call")  # sin los dos lados: no se puede llamar; se prueba abajo con el otro
     assert _get(client, final)["athlete_red_id"] == match["athlete_red_id"]
 
     resp = _correct(client, match, [(5, 10), (5, 10)])
@@ -194,13 +193,17 @@ def test_caso_9_changing_the_winner_of_the_final_recalculates_the_podium(client,
         score_rounds(client, semifinal["id"], (10, 5), (10, 5))
     final = _get(client, final)
     score_rounds(client, final["id"], (10, 5), (10, 5))
-    podium = lambda: next(p for p in client.get(f"/api/v1/tournaments/{category['tournament_id']}/podiums").json())  # noqa: E731
-    assert podium()["gold"]["athlete_id"] == final["athlete_red_id"]
+
+    def podium():
+        podiums = client.get(f"/api/v1/tournaments/{category['tournament_id']}/podiums").json()
+        return next(p for p in podiums if p["category_id"] == category["id"])
+
+    assert podium()["gold"]["id"] == final["athlete_red_id"]
 
     assert _correct(client, final, [(5, 10), (5, 10)]).status_code == 200
 
-    assert podium()["gold"]["athlete_id"] == final["athlete_blue_id"]
-    assert podium()["silver"]["athlete_id"] == final["athlete_red_id"]
+    assert podium()["gold"]["id"] == final["athlete_blue_id"]
+    assert podium()["silver"]["id"] == final["athlete_red_id"]
 
 
 def test_caso_10_finished_at_does_not_move_with_a_correction(client, clock, finished_semifinal):

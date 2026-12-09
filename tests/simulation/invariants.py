@@ -151,17 +151,21 @@ def check_bracket_progress(bracket: dict, disqualified: set[int]) -> None:
             expected = m["athlete_red_id"] if rs["red_points"] > rs["blue_points"] else m["athlete_blue_id"]
             assert rs["round_winner_id"] == expected, f"P3: {where} round {rs['round_number']} con ganador equivocado"
             wins[rs["round_winner_id"]] += 1
-        if m["status"] == "finished":
+        if m["status"] == "finished" and m["forfeited_athlete_id"] is None:
             loser = _fought_loser(m)
             assert wins[m["winner_id"]] == ROUNDS_TO_WIN > wins[loser], f"P3: {where} terminado con rounds {dict(wins)}"
             assert scores[-1]["round_winner_id"] == m["winner_id"], f"P3: {where} el último round no es del ganador"
+        elif m["status"] == "finished":  # abandono o descalificación en medio del combate, o corregido: los rounds quedan
+            assert scores, f"P3: {where} terminado por abandono sin rounds (sería un walkover)"
+            assert all(w < ROUNDS_TO_WIN for side, w in wins.items() if side != m["winner_id"]), f"P3: {where} lo pierde por abandono quien ya había ganado {dict(wins)}"
         else:
             assert all(w < ROUNDS_TO_WIN for w in wins.values()), f"P3: {where} sin terminar con {dict(wins)}"
         # P5
         if m["status"] in NOT_FOUGHT:
             assert not scores, f"P5: {where} no se pelea y tiene rounds"
         if m["forfeited_athlete_id"] is not None:
-            assert m["status"] == "walkover" and m["forfeited_athlete_id"] in sides, f"P5: {where} con retiro inconsistente"
+            assert m["status"] in ("walkover", "finished") and m["forfeited_athlete_id"] in sides, f"P5: {where} con retiro inconsistente"
+            assert (m["status"] == "finished") == bool(scores), f"P5: {where} con retiro: `finished` si y solo si tiene rounds"
             assert m["winner_id"] != m["forfeited_athlete_id"], f"P5: {where} lo gana quien se retiró"
         # P4
         if r > 1:
@@ -178,6 +182,19 @@ def check_bracket_progress(bracket: dict, disqualified: set[int]) -> None:
     for r in range(1, rounds + 1):
         in_round = [a for (rr, _), m in matches.items() if rr == r for a in _sides(m)]
         assert len(in_round) == len(set(in_round)), f"P7: un atleta aparece dos veces en la ronda {r}"
+
+
+def check_win_methods(bracket: dict) -> None:
+    """K1: `win_method` es `points` si terminó por los rounds, `withdrawal` o `disqualification` si hubo retiro
+    (`forfeited_athlete_id`), y nulo en lo demás (pase directo, `walkover` automático, `no_contest`, sin terminar)."""
+    for m in bracket["matches"]:
+        where = f"combate {m['id']} ({m['status']})"
+        if m["forfeited_athlete_id"] is not None:
+            assert m["win_method"] in ("withdrawal", "disqualification"), f"K1: {where} con retiro y `win_method` {m['win_method']}"
+        elif m["status"] == "finished":
+            assert m["win_method"] == "points", f"K1: {where} terminado por puntos y `win_method` {m['win_method']}"
+        else:
+            assert m["win_method"] is None, f"K1: {where} con `win_method` {m['win_method']}"
 
 
 def is_finished(bracket: dict) -> bool:
