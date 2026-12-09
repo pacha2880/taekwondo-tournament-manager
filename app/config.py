@@ -48,3 +48,23 @@ def check_production_settings(env: Mapping[str, str] = os.environ) -> None:
             f"APP_ENV={app_env} requiere un SECRET_KEY de {MIN_SECRET_KEY_BYTES} bytes o más "
             f"(tiene {secret_key_bytes})"
         )
+
+
+def firebase_project_id() -> str | None:
+    """Id del proyecto de Firebase con el que se verifican los ID tokens de las cuentas; sin él se rechazan (401)."""
+    return os.environ.get("FIREBASE_PROJECT_ID") or None
+
+
+def brevo_api_key() -> str | None:
+    """Clave de la API de Brevo; sin ella los correos quedan retenidos en la bandeja, sin enviarse."""
+    return os.environ.get("BREVO_API_KEY") or None
+
+
+def mail_from() -> str | None:
+    """Remitente de los correos (Brevo exige uno verificado en la cuenta)."""
+    return os.environ.get("MAIL_FROM") or None
+
+
+def organizer_email() -> str | None:
+    """A dónde va la copia de las listas de cierre de inscripciones; sin él no hay copia."""
+    return os.environ.get("ORGANIZER_EMAIL") or None

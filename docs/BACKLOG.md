@@ -464,14 +464,161 @@ cuentas de instructores, padres y atletas. Sin cambio incompatible para el front
 - [ ] **Correo al cerrar inscripciones** con [Brevo](https://www.brevo.com) (300 por día gratis): cada cuenta recibe
       su lista de inscritos (atletas, categorías y modalidades) y el organizador una copia de cada lista. Sin correo
       por cada inscripción. Los correos de Firebase (verificación, contraseña) van aparte.
-  - Sale en el momento en que vence la fecha límite, sin cron: un vigilante dentro del proceso revisa cada minuto
-    los torneos vencidos sin enviar, y cualquier request a un torneo vencido también lo dispara (por si el servicio
-    estaba dormido). Una sola vez por torneo.
-  - Sin la clave de Brevo en el entorno, los correos quedan en una bandeja que ve el admin, sin enviarse.
+  - Sale en el momento en que vence la fecha límite, sin cron: un vigilante dentro del proceso revisa al arrancar y
+    cada minuto los torneos vencidos sin enviar. Si el servicio estaba dormido, el primer request lo arranca y el
+    vigilante revisa en ese momento (reemplaza al disparo por request, DECISIONS 2026-12-09). Una sola vez por torneo.
+  - Sin la clave de Brevo en el entorno, los correos quedan en una bandeja que ve el admin, sin enviarse; el admin
+    puede reintentarlos a mano.
 - Pagos: no se registran (Abel: después del cierre, el instructor lo arregla con el organizador).
 - [ ] **Club de una lista**: el competidor elige entre los clubes existentes; si el suyo falta, lo crea el admin.
 - [ ] **Atletas duplicados sin CI**: el sistema avisa al cargar uno parecido, sin bloquear; el admin corrige los
       casos raros. El criterio de «parecido» se define acá.
+
+### Tablas de casos de la 0.13.0
+
+Nombres del esqueleto: `Account` (`firebase_uid` único, `email`, `name`, `is_active`, `created_at`); en el atleta
+`account_id` (a lo sumo una cuenta); en la inscripción `registered_by_account_id` (nulo = la inscribió el organizador);
+`OutboxEmail` (`tournament_id`, `account_id` nulo para la copia del organizador, `to_email`, `subject`, `body`,
+`status`, `attempts`, `sent_at`, `last_error`, `created_at`) con el enum `OutboxStatus` (`pending`, `sent`, `failed`,
+`held`); en el torneo `closing_emails_queued_at`. Servicios: `app/services/firebase_auth.py`, `accounts.py`,
+`athlete_duplicates.py`, `mailer.py` y `closing_emails.py`. Variables de entorno: `FIREBASE_PROJECT_ID`,
+`BREVO_API_KEY`, `MAIL_FROM` y `ORGANIZER_EMAIL`. Las rutas son la propuesta para los carriles; lo de la cuenta va
+bajo `/api/v1/account`, aparte de los routers del admin. Las reglas que el backlog no decía se confirmaron el
+2026-12-09 (`DECISIONS.md`, «Reglas de la 0.13.0»).
+
+#### Cuentas con Firebase
+
+El frontend inicia sesión con Firebase y manda el ID token como `Authorization: Bearer`. La API lo verifica con las
+claves públicas de Google (`securetoken@system.gserviceaccount.com`) y el id del proyecto (`FIREBASE_PROJECT_ID`), sin
+cuenta de servicio (DECISIONS 2026-12-04).
+
+El carril de cuentas cambia en `app/auth.py` `_user_of` e `is_admin_request`: con `is_firebase_token`
+(`app/services/firebase_auth.py`) mandan un token `RS256` al verificador de Firebase en vez del de `HS256`. Un ID token
+de Firebase nunca da acceso a un endpoint del admin ni de un rol del equipo: verificado, `403`; inválido, `401`.
+
+| # | Situación | Resultado esperado |
+|---|---|---|
+| 1 | `GET /account` con un ID token válido de un uid que todavía no tiene cuenta | `200` con `id`, `email`, `name` y `is_active` (`true`): la cuenta se crea en ese request (primer login). La API no tiene registro propio: crear la cuenta con correo y contraseña es de Firebase. |
+| 2 | El mismo uid otra vez, en cualquier endpoint de la cuenta | La misma cuenta; `email` y `name` se actualizan desde el token si cambiaron en Firebase. |
+| 3 | Dos primeros requests a la vez del mismo uid | Una sola cuenta (`firebase_uid` único); ninguno da `5xx`. |
+| 4 | Token vencido | `401` «El token venció; inicia sesión de nuevo», como hoy. |
+| 5 | Firma que no es de una clave de Google, `alg` distinto de `RS256` (la lista de algoritmos es fija: nunca la del encabezado), `aud` distinto de `FIREBASE_PROJECT_ID`, `iss` distinto de `https://securetoken.google.com/<proyecto>`, `sub` vacío, `iat` o `auth_time` en el futuro (con el mismo margen de 30 s del login actual), o **falta** alguno de `exp`, `iat`, `aud`, `iss`, `sub` o `auth_time` | `401` «Token inválido». |
+| 5b | `kid` que Google no publica (ni tras refrescar sus claves) | `401` «Token inválido». |
+| 5c | No se pueden bajar las claves de Google (red, timeout, respuesta inválida) y no hay una en caché para ese `kid` | `503` «No se pudo verificar la sesión; intenta de nuevo». Nunca se acepta el token sin verificar la firma. |
+| 6 | Sin `FIREBASE_PROJECT_ID` en el entorno | Un ID token de Firebase da `401` «Token inválido»; la app arranca igual y el login actual no cambia. Los tests usan un doble que firma tokens locales con los mismos claims; entra solo con `app.dependency_overrides` sobre la dependencia `get_signing_key` (por defecto, `google_signing_key`). Nada en `app/` importa `tests`. |
+| 7 | ID token válido con `email_verified` falso, o sin `email` (cuenta sin correo cuenta como no verificada) | `403` «Verifica tu correo para continuar»; nunca `5xx`. |
+| 8 | Cuenta desactivada (`is_active: false`) | `401` «Token inválido» en su próximo request, como un usuario del equipo desactivado. |
+| 9 | `POST /auth/login` del admin y del equipo | Sin cambios. Sus tokens en `/account`: `403` «Esta acción es solo para cuentas». |
+| 10 | ID token de Firebase en un endpoint del admin o de un rol del equipo | Verificado: `403` «No tienes permiso para esta acción» (token válido sin el rol; fila 12 de «Usuarios y roles»), sin acceso ni efecto. Inválido: `401`. |
+| 11 | ID token de Firebase en una lectura de token opcional | Se responde como sin token. |
+| 12 | Roles de una cuenta | Ninguno del equipo: la cuenta solo hace lo suyo; el equipo sigue con el login actual. |
+| 13 | `GET /accounts` (admin), con `q` opcional | `200` con las cuentas (`id`, `email`, `name`, `is_active`) por correo; `q` busca en correo y nombre sin distinguir mayúsculas ni tildes. Sirve para elegir a quién vincular un atleta. |
+| 14 | `PATCH /accounts/{id}` `{"is_active": false}` (admin) | `200`; desde su próximo request la cuenta da `401`. `true` la reactiva. No se borran cuentas. Inexistente `404`. |
+| 15 | Privacidad | Ningún endpoint público devuelve el correo ni el nombre de una cuenta. |
+
+#### Una cuenta maneja sus atletas
+
+`GET` y `POST /account/athletes`, `GET` y `PATCH /account/athletes/{id}` y
+`GET /account/athletes/{id}/eligible-categories`, con el mismo body y la misma respuesta que los de `/athletes`.
+
+| # | Situación | Resultado esperado |
+|---|---|---|
+| 1 | `POST /account/athletes` con los datos y un `club_id` de la lista | `201` con el atleta, su `account_id` (la cuenta) y `similar_athlete_ids` (ver «Duplicados sin CI»). |
+| 2 | CI que ya tiene otro atleta (con cuenta o sin ella, incluso uno de la misma cuenta) | `409` «Ya existe un atleta con ese CI. Pídele al organizador que lo vincule a tu cuenta». No crea nada: nunca se vincula solo con el CI. |
+| 3 | `GET /account/athletes` | Solo los atletas de la cuenta, por nombre, con CI, fecha de nacimiento y peso (son suyos). |
+| 4 | `GET`, `PATCH` o `eligible-categories` de un atleta de otra cuenta o sin cuenta | `404` «Atleta no encontrado»: no revela que existe. |
+| 5 | `PATCH /account/athletes/{id}` | La regla del `PATCH /athletes/{id}` de hoy: campos opcionales; CI repetido `409` con el mensaje de la fila 2; con inscripciones abiertas, si deja de encajar, `409` con las categorías y retiro con `confirm_withdrawal=true`; en un torneo en pesaje o en curso, `409` si deja de encajar; en uno finalizado no toca la inscripción. |
+| 6 | Un cambio que lo saca de su categoría en un torneo en pesaje | `409` como en la fila 5: esa corrección la hace el admin («El admin corrige hasta iniciar»). |
+| 7 | `GET /account/athletes/{id}/eligible-categories?tournament_id=` | Como el del admin, para sus atletas. |
+| 8 | `PUT /athletes/{id}/account` `{"account_id": …}` (admin) | `200` con el atleta y su `account_id`. Atleta o cuenta inexistente `404`. Si ya tenía otra cuenta, pasa a la nueva. |
+| 9 | `DELETE /athletes/{id}/account` (admin) | `200` con el atleta sin cuenta. Sus inscripciones no cambian. |
+| 10 | Cuántas cuentas por atleta | A lo sumo una (`athletes.account_id`); una cuenta tiene cero o más atletas. |
+| 11 | El admin con `/athletes` | Ve y edita todos, con cuenta o sin ella; `AthleteRead` suma `account_id` (nulo sin cuenta). |
+| 12 | Borrar un atleta | No existe, ni para la cuenta ni para el admin (como hoy). |
+
+#### Inscripción pública
+
+`GET /account/registrations` (`tournament_id` opcional), `POST /account/registrations` (mismo body que
+`POST /registrations`) y `DELETE /account/registrations/{id}`.
+
+| # | Situación | Resultado esperado |
+|---|---|---|
+| 1 | `POST` de un atleta suyo en una categoría donde encaja, con el torneo en `registration_open` | `201`: inscrito al enviar, sin aprobación. `registered_by_account_id` es la cuenta. |
+| 2 | Las reglas de `POST /registrations` | Torneo no abierto `409` «Las inscripciones no están abiertas», no encaja `422`, ya inscrito en esa categoría o en otra del torneo `409`, en Festival nace `not_required`. Una sola regla para las dos rutas. |
+| 3 | Atleta que no es suyo | `404` «Atleta no encontrado». Categoría inexistente `404`. |
+| 4 | Dos `POST` a la vez del mismo atleta | Una sola inscripción: bloquea el torneo como `POST /registrations` (DECISIONS 2026-12-04). |
+| 5 | `DELETE /account/registrations/{id}` de un atleta suyo con el torneo en `registration_open` | `204`, aunque lo haya inscrito el organizador. |
+| 6 | `DELETE` con el torneo en pesaje o después | `409` «Las inscripciones no están abiertas»: desde ahí retira solo el admin. |
+| 7 | `DELETE` de una inscripción de un atleta ajeno, o inexistente | `404` «Inscripción no encontrada». |
+| 8 | `GET /account/registrations` | Las inscripciones de sus atletas, en el orden en que se hicieron, con la forma de `RegistrationRead` (pesos incluidos: son suyos). |
+| 9 | El admin | Sigue inscribiendo con `POST /registrations` a cualquier atleta, con cuenta o sin ella; `registered_by_account_id` queda nulo. `RegistrationRead` suma `registered_by_account_id`. |
+| 10 | Pagos | No se registran. |
+
+#### El admin corrige hasta iniciar
+
+Hoy, con el torneo en `weigh_in`: `PATCH /athletes/{id}` da `409` si el atleta deja de encajar en su categoría;
+`POST` y `DELETE /registrations` exigen `registration_open` (`409`); no hay cambio de categoría. El pesaje
+(`weigh-in`, `second-weigh-in`, `disqualify`, borrar el pesaje) ya funciona solo en `weigh_in`. Con este bloque, solo
+el admin:
+
+| # | Situación | Resultado esperado |
+|---|---|---|
+| 1 | `POST /registrations` con el torneo en `weigh_in` | `201` con las mismas reglas de encaje; nace `pending` (Festival `not_required`). |
+| 2 | `DELETE /registrations/{id}` en `weigh_in` | `204`, con pesaje cargado o sin él. |
+| 3 | `PATCH /registrations/{id}` `{"category_id": …}` en `registration_open` o `weigh_in` | `200`. Otra categoría del mismo torneo (`422` si no) donde el atleta encaje (`422`); la misma categoría no cambia nada. El pesaje vuelve a `pending` y se borran los pesos, o `not_required` si la nueva es Festival. Bloquea el torneo. |
+| 4 | `PATCH /athletes/{id}` en `weigh_in` con un cambio que lo saca de su categoría | Como con inscripciones abiertas: `409` con las categorías afectadas, y con `confirm_withdrawal=true` se lo retira; después el admin lo inscribe en la nueva. |
+| 5 | `PATCH /athletes/{id}` en `weigh_in` que no lo saca de su categoría | `200`, como hoy. |
+| 6 | Torneo `in_progress` o `finished` | Inscribir, retirar y cambiar de categoría: `409`. El `PATCH` del atleta sigue como hoy (`409` si deja de encajar en un torneo en curso; en uno finalizado se permite). |
+| 7 | `draft` | Inscribir y cambiar de categoría `409`, como hoy. |
+| 8 | La cuenta con el torneo en `weigh_in` | No inscribe ni retira (`409`); el `PATCH` de sus atletas sigue la regla de hoy (fila 5 de «Una cuenta maneja sus atletas»). |
+| 9 | Un cambio del admin después de los correos de cierre | No manda otro correo: salen una sola vez por torneo. |
+| 10 | `start` | Sortea con las inscripciones de ese momento; después todo queda congelado. |
+
+#### Correo al vencer la fecha límite
+
+| # | Situación | Resultado esperado |
+|---|---|---|
+| 1 | Vence la fecha límite (o el admin usa `close-registration`, que la pone en ahora) | El vigilante, dentro del minuto, arma los correos del torneo, los guarda en la bandeja y llena `closing_emails_queued_at`, todo en una transacción con el torneo bloqueado. Después los envía. |
+| 2 | Cada cuenta con al menos un atleta suyo inscrito en el torneo | Un correo a su `email`: el torneo (nombre, fecha y lugar) y, por atleta, nombre, categoría (`name`) y modalidad. Sin CI, fecha de nacimiento ni peso. Se agrupa por la cuenta dueña del atleta, no por quién lo inscribió. |
+| 3 | Cuenta sin atletas inscritos en ese torneo | Sin correo. |
+| 4 | Copia al organizador | Un solo correo a `ORGANIZER_EMAIL` con la lista de cada cuenta. Sin `ORGANIZER_EMAIL` no hay copia. Los atletas sin cuenta no van. |
+| 5 | Una sola vez | Con `closing_emails_queued_at` lleno no se vuelve a armar: ni en la vuelta siguiente, ni con un request, ni tras un reinicio, ni con dos vueltas a la vez. |
+| 6 | Con `BREVO_API_KEY` | Cada correo `pending` sale por la API de Brevo (`httpx`), con `MAIL_FROM` de remitente; si sale bien queda `sent` con `sent_at`. |
+| 7 | Brevo falla (red, `4xx`, `5xx`) | `attempts` + 1 y `last_error`; se reintenta en la vuelta siguiente; con 5 intentos queda `failed` y no se reintenta. Un correo que falla no frena a los demás. |
+| 8 | Sin `BREVO_API_KEY` | Los correos se guardan `held`: quedan en la bandeja sin enviarse. Si después se configura la clave no salen solos. |
+| 8b | `POST /tournaments/{id}/outbox/retry` (admin) | `200` con la bandeja: los `held` y `failed` del torneo vuelven a `pending` con `attempts` en 0 y `last_error` nulo, y salen en la vuelta siguiente del vigilante. Sin `BREVO_API_KEY`: `409` «No hay clave de Brevo configurada». Los `sent` no cambian. Torneo inexistente `404`. |
+| 9 | `GET /tournaments/{id}/outbox` (admin) | `200` con los correos del torneo por id: destinatario, asunto, cuerpo, estado, intentos, `sent_at`, `last_error`. Torneo inexistente `404`; sin el rol admin `403`. |
+| 10 | El vigilante | Una tarea dentro del proceso (un worker, DECISIONS 2026-12-07) que revisa al arrancar y cada 60 s; sin cron. El error de una vuelta va al log y no la detiene. |
+| 11 | El servicio estaba dormido al vencer la fecha | El primer request lo despierta, el vigilante arranca y revisa en ese momento. No hay disparo aparte por request. |
+| 12 | Torneos ya vencidos al aplicar la migración | Quedan marcados: no se manda nada viejo. |
+| 13 | Torneo sin inscripciones de cuentas | Se marca igual y no se encola nada. |
+| 14 | Correos de Firebase (verificación, contraseña) | Los manda Firebase; no pasan por la bandeja. |
+| 15 | Correo por cada inscripción | No existe. |
+
+#### Duplicados sin CI
+
+Parecido = mismo nombre normalizado (sin tildes, sin mayúsculas y sin espacios de más) y misma fecha de nacimiento
+(DECISIONS 2026-12-04).
+
+| # | Situación | Resultado esperado |
+|---|---|---|
+| 1 | `POST /athletes` o `POST /account/athletes` de un atleta parecido a otro | `201` igual (no bloquea), con `similar_athlete_ids`: los ids de los parecidos. |
+| 2 | Sin parecidos | `similar_athlete_ids: []`. |
+| 3 | Mismo nombre con otra fecha, o misma fecha con otro nombre | No es parecido. |
+| 4 | Uno de los dos tiene CI | Se avisa igual; si los dos tienen CI (distintos) no es parecido. |
+| 5 | `PATCH` que cambia el nombre o la fecha | También responde `similar_athlete_ids`, sin contarse a sí mismo. |
+| 6 | La cuenta recibe ids de atletas que no puede ver | Sí: solo el id, que no le da acceso (`404`); el aviso le dice que hable con el organizador. |
+| 7 | Qué hace el admin | Edita o vincula el atleta correcto; no hay fusión de atletas (YAGNI). |
+
+#### Club de una lista
+
+| # | Situación | Resultado esperado |
+|---|---|---|
+| 1 | `GET /clubs` | Público, como hoy: es la lista para elegir. |
+| 2 | La cuenta crea o edita un atleta con un `club_id` de la lista | `201` o `200`. |
+| 3 | `club_id` inexistente | `404` «Club no encontrado», como hoy. |
+| 4 | Un token de cuenta en `POST` o `PATCH /clubs` | `403`: los clubes los crea el admin. |
+| 5 | Club escrito a mano | No existe: el body solo acepta `club_id`. |
 
 ## 0.14.0 — Poomsae y las dos modalidades
 

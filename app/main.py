@@ -2,6 +2,8 @@ from fastapi import FastAPI
 from fastapi.responses import RedirectResponse
 
 from app.api import (
+    account,
+    accounts,
     areas,
     athletes,
     auth,
@@ -13,6 +15,7 @@ from app.api import (
     exhibition,
     live,
     matches,
+    outbox,
     registrations,
     team_users,
     tournaments,
@@ -49,6 +52,9 @@ app.include_router(areas.router)
 app.include_router(live.router)
 app.include_router(team_users.router)
 app.include_router(awards.router)
+app.include_router(account.router)
+app.include_router(accounts.router)
+app.include_router(outbox.router)
 
 
 @app.get("/", include_in_schema=False)

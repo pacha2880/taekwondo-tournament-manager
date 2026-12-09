@@ -1,7 +1,7 @@
 import enum
 from datetime import date, datetime
 
-from sqlalchemy import JSON, Boolean, Date, DateTime, Enum, Float, ForeignKey, Integer, String, UniqueConstraint, false, true
+from sqlalchemy import JSON, Boolean, Date, DateTime, Enum, Float, ForeignKey, Integer, String, Text, UniqueConstraint, false, true
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app import clock
@@ -101,6 +101,19 @@ class TeamRole(str, enum.Enum):
     AWARDS = "awards"
 
 
+class OutboxStatus(str, enum.Enum):
+    """Estado de un correo de la bandeja: `pending` (por enviar con Brevo), `sent` (enviado), `failed` (Brevo falló en
+    todos los intentos) y `held` (retenido: no había clave de Brevo al armarlo; queda en la bandeja sin enviarse)."""
+
+    PENDING = "pending"
+    SENT = "sent"
+    FAILED = "failed"
+    HELD = "held"
+
+
+# Largo máximo de una dirección de correo (RFC 5321).
+EMAIL_LENGTH = 254
+
 # Largo de un `username` y de las columnas «quién», que guardan el del admin del `.env` (sin fila en `team_users`) o
 # el de un usuario del equipo.
 USERNAME_LENGTH = 60
@@ -155,8 +168,11 @@ class Athlete(Base):
     weight_kg: Mapped[float] = mapped_column(Float, nullable=False)
     height_cm: Mapped[int | None] = mapped_column(Integer, nullable=True)
     club_id: Mapped[int] = mapped_column(ForeignKey("clubs.id"), nullable=False)
+    # La cuenta que maneja al atleta (a lo sumo una); nulo si lo carga solo el organizador.
+    account_id: Mapped[int | None] = mapped_column(ForeignKey("accounts.id"), nullable=True, index=True)
 
     club: Mapped["Club"] = relationship(back_populates="athletes")
+    account: Mapped["Account | None"] = relationship(back_populates="athletes")
     registrations: Mapped[list["Registration"]] = relationship(back_populates="athlete")
 
 
@@ -183,6 +199,8 @@ class Tournament(Base):
     match_duration_minutes: Mapped[int] = mapped_column(Integer, nullable=False, default=10, server_default="10")
     # Minutos para corregir un combate desde su `finished_at` (Abel: el plazo de los reclamos); se cambia solo en `draft`.
     correction_window_minutes: Mapped[int] = mapped_column(Integer, nullable=False, default=30, server_default="30")
+    # Cuándo (UTC sin zona) se armaron los correos de cierre de inscripciones; lleno, no se vuelven a armar.
+    closing_emails_queued_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
 
     categories: Mapped[list["Category"]] = relationship(
         back_populates="tournament", cascade="all, delete-orphan"
@@ -324,6 +342,8 @@ class Registration(Base):
     # Premiación: cuándo (UTC sin zona) y quién marcó entregado lo que le tocaba. Qué se entregó no se guarda.
     award_delivered_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
     award_delivered_by: Mapped[str | None] = mapped_column(String(USERNAME_LENGTH), nullable=True)
+    # La cuenta que inscribió; nulo si lo hizo el organizador.
+    registered_by_account_id: Mapped[int | None] = mapped_column(ForeignKey("accounts.id"), nullable=True)
 
     athlete: Mapped["Athlete"] = relationship(back_populates="registrations")
     category: Mapped["Category"] = relationship(back_populates="registrations")
@@ -483,3 +503,38 @@ class Area(Base):
     tournament: Mapped["Tournament"] = relationship(back_populates="areas")
     categories: Mapped[list["Category"]] = relationship(back_populates="area")
     matches: Mapped[list["Match"]] = relationship(back_populates="area", order_by="Match.queue_position")
+
+
+class Account(Base):
+    """Cuenta de Firebase (instructor, padre o atleta) que maneja sus atletas. Se crea al primer request con su ID token;
+    `email` y `name` se copian del token. No se borran, se desactivan."""
+
+    __tablename__ = "accounts"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    firebase_uid: Mapped[str] = mapped_column(String(128), unique=True, nullable=False)
+    email: Mapped[str] = mapped_column(String(EMAIL_LENGTH), nullable=False)
+    name: Mapped[str | None] = mapped_column(String(120), nullable=True)
+    is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, server_default=true())
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+
+    athletes: Mapped[list["Athlete"]] = relationship(back_populates="account")
+
+
+class OutboxEmail(Base):
+    """Bandeja de salida: un correo de cierre de inscripciones de un torneo. `account_id` nulo = la copia del
+    organizador. Las horas van en UTC sin zona."""
+
+    __tablename__ = "outbox_emails"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tournament_id: Mapped[int] = mapped_column(ForeignKey("tournaments.id"), nullable=False, index=True)
+    account_id: Mapped[int | None] = mapped_column(ForeignKey("accounts.id"), nullable=True)
+    to_email: Mapped[str] = mapped_column(String(EMAIL_LENGTH), nullable=False)
+    subject: Mapped[str] = mapped_column(String(200), nullable=False)
+    body: Mapped[str] = mapped_column(Text, nullable=False)
+    status: Mapped[OutboxStatus] = mapped_column(Enum(OutboxStatus), nullable=False)
+    attempts: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
+    last_error: Mapped[str | None] = mapped_column(String(500), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+    sent_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)

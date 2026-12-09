@@ -104,6 +104,9 @@ La consulta inversa es `GET /api/v1/athletes/{id}/eligible-categories?tournament
 es obligatorio): devuelve las categorías de ese torneo en las que encaja el atleta, ordenadas por id, sin mirar si ya
 está inscrito ni el estado del torneo. Con la estructura de la Copa Diamante normalmente es una sola. `404` si el atleta o el torneo no existen.
 
+Cada inscripción trae `registered_by_account_id`: la cuenta que la hizo, o `null` si la hizo el organizador. Hasta que
+lleguen las cuentas (0.13.0, en construcción) siempre es `null`.
+
 ## Cómo leer una llave
 
 La llave trae **todos los combates de todas las rondas** en una lista plana (`matches`). Para dibujar el
@@ -390,6 +393,9 @@ Todo con token (por ahora solo admin; los roles de la 0.12.0 llegan aparte) y co
   vacío. Nunca CI, fecha de nacimiento ni peso. El frontend imprime: la API no genera el documento.
 
 ## Atletas
+
+**Cuenta:** cada atleta trae `account_id`, la cuenta que lo maneja, o `null` si no tiene. Hasta que lleguen las
+cuentas (0.13.0, en construcción) siempre es `null`.
 
 **Estatura:** `height_cm` es opcional, un entero de 50 a 250 (cm); fuera de rango o con decimales responde `422`.
 Solo informa: ninguna regla de categorías la usa. Como el peso, no sale en los endpoints públicos.
