@@ -26,6 +26,8 @@ todavía sin arreglar se marca en `KNOWN_BUGS` de `test_simulation.py` (`xfail` 
 | `reads.py` | `ReadingSimulation`: el `Simulation` más lecturas públicas al azar (cola con hora estimada, `/live`, «Mis combates»); es el que corre `test_simulation.py`. |
 | `read_invariants.py` | Invariantes de esas lecturas (`R1` a `R5`): sin datos personales, la hora no baja dentro de un área, un terminado no tiene hora, «Mis combates» sin pases directos. |
 | `team_actions.py`, `test_team_simulation.py` | Usuarios del equipo al azar (0.12.0): crea usuarios con roles, los edita y desactiva, y se loguea. Invariantes `U1` a `U5` (sin contraseñas ni hashes en las respuestas, el login trae los roles asignados, el mismo 401 siempre, los cambios valen con el token de antes, nunca 5xx). Mismas `SIM_SEEDS`. |
+| `corrections.py` | `CorrectingSimulation`: la `ReadingSimulation` más abandonos con rounds, descalificaciones de la mesa y correcciones del admin (válidas, inválidas, fuera de plazo y con el torneo terminado). Es la que corre `test_simulation.py`. |
+| `correction_invariants.py` | Oráculo de las correcciones (`C1` a `C6`) y de `win_method` (`K1`): la bitácora reconstruye el valor anterior, la llave queda consistente, nada responde 5xx. |
 | `test_simulation.py` | Parametriza por semilla y fija el sorteo de las llaves (único punto donde toca `app`). |
 
 ## Registro de invariantes

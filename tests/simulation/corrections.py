@@ -20,6 +20,7 @@ class CorrectingSimulation(ReadingSimulation):
         super().__init__(*args, **kwargs)
         self.corr_rng = random.Random(f"corrections-{self.spec.seed}")
         self.window = 30
+        self.corrections_paused = False  # mientras se juega un retiro o abandono, que se puede deshacer a continuación
 
     def create_tournament(self) -> None:
         super().create_tournament()
@@ -33,10 +34,21 @@ class CorrectingSimulation(ReadingSimulation):
             return {"athlete_id": athlete_id, "win_method": "disqualification"}
         return {"athlete_id": athlete_id}
 
+    def forfeit(self, category_id: int, match: dict) -> None:
+        self.corrections_paused = True
+        try:
+            super().forfeit(category_id, match)
+        finally:
+            self.corrections_paused = False
+
     def fight(self, match: dict) -> None:
         if self.corr_rng.random() >= ABANDON_RATE:
             return super().fight(match)
-        self.abandon(match)
+        self.corrections_paused = True
+        try:
+            self.abandon(match)
+        finally:
+            self.corrections_paused = False
 
     def abandon(self, match: dict) -> None:
         """Un round cargado y se va uno de los dos: el combate queda `finished` con su round, gana el rival."""
@@ -53,7 +65,9 @@ class CorrectingSimulation(ReadingSimulation):
         self.api.post(f"{path}/forfeit", {"athlete_id": leaver}, expected=409)  # ya terminó
         if self.corr_rng.random() >= UNDO_ABANDON_RATE:
             return
-        category_id = next(c for c, b in self.brackets.items() if any(m["id"] == match["id"] for m in b["matches"]))
+        category_id = next((c for c, b in self.brackets.items() if any(m["id"] == match["id"] for m in b["matches"])), None)
+        if category_id is None:  # llave de exhibición: no está en `self.brackets`
+            return
         bracket = self.refresh(category_id)
         following = next((m for m in bracket["matches"] if m["id"] == match["next_match_id"]), None)
         can_undo = following is None or (following["status"] == "pending" and not following["round_scores"])
@@ -71,7 +85,7 @@ class CorrectingSimulation(ReadingSimulation):
         bracket = super().refresh(category_id)
         if self.corr_rng.random() < LATE_RATE:
             self.clock.advance(minutes=self.window + 1)
-        if self.corr_rng.random() < CORRECT_RATE:
+        if not self.corrections_paused and self.corr_rng.random() < CORRECT_RATE:
             self.correct_some_match(category_id, bracket)
             bracket = super().refresh(category_id)
         return bracket
