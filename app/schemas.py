@@ -12,9 +12,11 @@ from app.models import (
     USERNAME_LENGTH,
     Discipline,
     Gender,
+    EMAIL_LENGTH,
     Grade,
     MatchPhase,
     MatchStatus,
+    OutboxStatus,
     TeamRole,
     TournamentStatus,
     WeighInStatus,
@@ -228,6 +230,33 @@ class AthleteRead(AthleteBase):
 
     id: int = Field(description="Identificador del atleta.")
     club: ClubRead = Field(description="Club al que pertenece el atleta.")
+    account_id: int | None = Field(description="Cuenta que maneja al atleta. `null` si no tiene cuenta.")
+
+
+class AthleteSavedRead(AthleteRead):
+    similar_athlete_ids: list[int] = Field(
+        description="Ids de atletas parecidos (mismo nombre sin tildes ni mayúsculas y misma fecha de nacimiento). "
+        "Es solo un aviso: el atleta se guardó igual."
+    )
+
+
+class AthleteAccountLink(BaseModel):
+    account_id: Int4Id = Field(description="Id de la cuenta a la que se vincula el atleta. La cuenta debe existir.")
+
+
+class AccountRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int = Field(description="Identificador de la cuenta.")
+    email: str = Field(max_length=EMAIL_LENGTH, description="Correo de la cuenta, tal como lo da Firebase.")
+    name: str | None = Field(description="Nombre que dio la cuenta en Firebase. `null` si no dio ninguno.")
+    is_active: bool = Field(description="`false` si el admin la desactivó (no se borran cuentas).")
+
+
+class AccountUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    is_active: bool = Field(description="`false` desactiva la cuenta: su token deja de servir. `true` la reactiva.")
 
 
 class TournamentBase(BaseModel):
@@ -898,6 +927,13 @@ class RegistrationRead(RegistrationBase):
     weigh_in_status: WeighInStatus = Field(description="Estado del pesaje de la inscripción.")
     first_weight_kg: float | None = Field(description="Peso del primer pesaje en kg. `null` si todavía no se pesó.")
     second_weight_kg: float | None = Field(description="Peso del segundo pesaje en kg. `null` si no hubo segundo pesaje.")
+    registered_by_account_id: int | None = Field(
+        description="Cuenta que hizo la inscripción. `null` si la hizo el organizador."
+    )
+
+
+class RegistrationCategoryUpdate(BaseModel):
+    category_id: Int4Id = Field(description="Id de la nueva categoría, del mismo torneo.")
 
 
 class CorrectedRound(BaseModel):
@@ -984,3 +1020,19 @@ class WeighInCreate(BaseModel):
     weight_kg: WeightKg = Field(
         gt=0, description="Peso medido en la balanza, en kilogramos, con un decimal como máximo.", examples=[48.3]
     )
+
+
+class OutboxEmailRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int = Field(description="Identificador del correo.")
+    tournament_id: int = Field(description="Torneo cuyo cierre de inscripciones lo generó.")
+    account_id: int | None = Field(description="Cuenta destinataria. `null` en la copia del organizador.")
+    to_email: str = Field(description="Destinatario.")
+    subject: str = Field(description="Asunto.")
+    body: str = Field(description="Cuerpo, en texto plano.")
+    status: OutboxStatus = Field(description="Estado del envío.")
+    attempts: int = Field(description="Intentos de envío con Brevo.")
+    last_error: str | None = Field(description="Error del último intento fallido. `null` si no falló.")
+    created_at: StoredUtc = Field(description="Cuándo se armó.")
+    sent_at: StoredUtc | None = Field(description="Cuándo salió. `null` si no salió.")

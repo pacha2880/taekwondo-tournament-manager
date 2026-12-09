@@ -11,6 +11,9 @@ minor. Las reglas de las migraciones de base de datos están en
 ## [Unreleased]
 
 ### Added
+- Cuentas e inscripción pública (0.13.0, primeros datos; los endpoints llegan después): los atletas suman `account_id`
+  (la cuenta que los maneja) y las inscripciones `registered_by_account_id` (la cuenta que inscribió; `null` si fue el
+  organizador). Por ahora siempre son `null`.
 - Usuarios del equipo (0.12.0): `POST`, `GET` y `PATCH /team-users` (solo admin; sin borrado, se desactivan; contraseñas
   con Argon2, nunca devueltas) y `GET /auth/me`. `POST /auth/login` también acepta a esos usuarios (mismo `401` si la
   contraseña es mala, el usuario no existe o está desactivado) y su respuesta y su token traen `roles`; el admin del

@@ -54,6 +54,7 @@ actualiza el estado acá.
 | 2026-12-09 | [Premiación: lugar provisional, entrega que no se revierte y desmarcar](#2026-12-09--premiación-lugar-provisional-entrega-que-no-se-revierte-y-desmarcar) | Vigente |
 | 2026-12-09 | [Correcciones y abandono: detalles técnicos de la 0.12.0](#2026-12-09--correcciones-y-abandono-detalles-técnicos-de-la-0120) | Vigente |
 | 2026-12-07 | [SSE de la pantalla en vivo que escala (0.11.0)](#2026-12-07--sse-de-la-pantalla-en-vivo-que-escala-0110) | Vigente |
+| 2026-12-09 | [Esqueleto de la 0.13.0: tokens de Firebase con PyJWT, rutas de la cuenta y bandeja de correos](#2026-12-09--esqueleto-de-la-0130-tokens-de-firebase-con-pyjwt-rutas-de-la-cuenta-y-bandeja-de-correos) | Vigente |
 
 ## 2026-09-11 — Render + Neon en vez de Railway/Fly.io/Render-Postgres
 
@@ -1066,3 +1067,21 @@ Detalles que las tablas de casos no decían:
 - **Si el ganador cambia, el lado reemplazado en el combate siguiente vuelve a «sin inspeccionar»** y un siguiente
   `ready` pasa a `called` (queda el otro lado inspeccionado).
 - **Los permisos por rol no están hechos:** los endpoints nuevos son solo del admin y guardan su `username`.
+
+## 2026-12-09 — Esqueleto de la 0.13.0: tokens de Firebase con PyJWT, rutas de la cuenta y bandeja de correos
+
+Decisiones técnicas del esqueleto; las de negocio que faltaban están como «(a confirmar)» en las tablas de la 0.13.0.
+
+**El ID token de Firebase se verifica con PyJWT + `cryptography`.** PyJWT ya estaba (el login actual) y su
+`PyJWKClient` baja y cachea el JWKS de Google; solo suma `cryptography` para `RS256`. `google-auth` arrastra
+`requests`, `rsa`, `pyasn1` y `cachetools`, y `firebase-admin` además el cliente de Google Cloud y una cuenta de
+servicio que no hace falta: verificar solo necesita el id del proyecto. Los tests firman tokens locales con
+`tests/firebase_double.py` y nunca salen a internet.
+
+**Las rutas de la cuenta van aparte, bajo `/api/v1/account`.** Lo que hace una cuenta es un subconjunto de lo del admin
+(solo sus atletas, solo con inscripciones abiertas), con otro tipo de token. En rutas propias cada endpoint tiene un
+solo dueño y una sola regla de permisos, y los routers del admin no cambian de forma; las reglas compartidas (encajar
+en una categoría, el retiro al editar) se usan desde un servicio, no se copian.
+
+**Todo correo pasa por la bandeja.** Se guarda en la misma transacción que marca el torneo y se envía después: si
+Brevo falla o el proceso se cae, el correo sigue en la base y se reintenta; y el admin ve lo mismo con clave o sin ella.
