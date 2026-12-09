@@ -278,8 +278,8 @@ def test_caso_12_the_log_is_oldest_first_and_a_missing_match_is_404(client, cloc
 
 
 def test_caso_13_without_a_token_it_is_401(anon_client, finished_semifinal):
-    """Sin token, 401. El 403 para un usuario sin rol `admin` llega con los roles (otro carril): hasta entonces todo
-    token válido es admin."""
+    """Sin token, 401. Un usuario del equipo sin rol `admin` recibe 403 (lo cubren los tests de roles); los permisos por
+    rol de los demás endpoints llegan en otro carril."""
     [semifinals, _] = finished_semifinal
     url = f"/api/v1/matches/{semifinals[0]['id']}/corrections"
 
