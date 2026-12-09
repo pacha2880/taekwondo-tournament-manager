@@ -3,7 +3,7 @@ dos roles, admin del equipo o admin del `.env`) contra un endpoint al azar, en c
 
 No importa `app`: el oráculo es `tests/permissions.py`, la tabla del backlog. Invariantes (códigos `G1`..`G3` del README):
 G1 una acción permitida al rol nunca da 401 ni 403; G2 una no permitida siempre da 403 (401 sin token); G3 nunca un 5xx;
-G4 una lectura pública responde lo mismo con el token de un rol que no es admin que sin token (una lectura pública puede
+G4 una lectura pública responde lo mismo (código y cuerpo) con el token de un rol que no es admin que sin token (una lectura pública puede
 dar 403 por una regla de negocio, como la lista de inscritos antes del pesaje, pero igual para todos).
 """
 
@@ -105,7 +105,7 @@ class RoleSimulation:
             assert resp.status_code != 401, f"G1: pública y pide token: {what}"
             if method == "GET" and roles is not None and ADMIN not in roles:
                 anonymous = self.anon.get(path)
-                assert anonymous.status_code == resp.status_code, f"G4: {what} pero sin token da {anonymous.status_code}"
+                assert (anonymous.status_code, anonymous.json()) == (resp.status_code, resp.json()), f"G4: {what} pero sin token da {anonymous.status_code} o un cuerpo distinto"
         elif can(roles, permission):
             assert resp.status_code not in (401, 403), f"G1: permitida y rechazada: {what}"
         else:

@@ -355,7 +355,6 @@ combates») no cambian.
 | `POST` y `DELETE /registrations/{id}/weigh-in`, `POST /registrations/{id}/second-weigh-in` y `/disqualify` | | | sí | |
 | `GET /tournaments/{id}/awards`, `PUT` y `DELETE /registrations/{id}/award` | | | | sí |
 | `GET /categories/{id}/scoresheet` | sí | | | sí |
-| `GET /auth/me` | cualquier token | | | |
 
 Se guarda el usuario que cargó cada round, retiro, abandono o descalificación, corrección y entrega de premiación; el
 pesaje, el llamado y la inspección no guardan quién.

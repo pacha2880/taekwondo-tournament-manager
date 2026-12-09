@@ -61,3 +61,39 @@ def test_a_user_with_two_roles_can_do_what_both_can(client, anon_client):
     assert anon_client.put("/api/v1/matches/1/inspection", headers=headers, json={}).status_code == 404
     assert anon_client.get("/api/v1/registrations", headers=headers).status_code == 200
     assert anon_client.post("/api/v1/matches/1/call", headers=headers).status_code == 403
+
+
+@pytest.mark.parametrize("stage", ["draft", "registration_open"])
+@pytest.mark.parametrize("role", TEAM_ROLES)
+def test_optional_token_reads_answer_a_non_admin_role_exactly_like_an_anonymous_request(
+    role, stage, client, anon_client, club, find_category, register_n_athletes, set_tournament_status
+):
+    """Fila 16: mismo código y mismo cuerpo que sin token, con un torneo en draft y con inscripciones sin pesar."""
+    from tests.test_api_auth import OPTIONAL_TOKEN_ENDPOINTS
+
+    tournament = client.post(
+        "/api/v1/tournaments", json={"name": "Copa Fila 16", "date": "2026-11-15", "location": "San Salvador"}
+    ).json()
+    category = find_category(tournament["id"], "male", "Cadete", "37.1–41 kg")
+    athlete_id = client.post(
+        "/api/v1/athletes",
+        json={"name": "Ana", "ci": "9999999", "birth_date": "2012-01-01", "gender": "male", "grade": "kup_6", "weight_kg": 40, "club_id": club["id"]},
+    ).json()["id"]
+    if stage == "registration_open":
+        set_tournament_status(client, tournament["id"], "registration_open")
+        register_n_athletes(client, club, category, 2)
+    resp = client.post("/api/v1/team-users", json={"username": "lector", "password": "clave-de-prueba", "roles": [role]})
+    assert resp.status_code == 201
+    role_headers = {"Authorization": f"Bearer {create_access_token('lector', team=True)}"}
+    area_id = client.get(f"/api/v1/tournaments/{tournament['id']}/areas").json()[0]["id"]
+    values = dict(tournament_id=tournament["id"], category_id=category["id"], club_id=club["id"], athlete_id=athlete_id, area_id=area_id, bracket_id=1)
+
+    compared = 0
+    for method, path in sorted(OPTIONAL_TOKEN_ENDPOINTS):
+        if path.endswith("/live/stream"):  # no termina: lo cubre el simulador
+            continue
+        url = path.format(**values)
+        anonymous, as_role = anon_client.get(url), anon_client.get(url, headers=role_headers)
+        assert (as_role.status_code, as_role.json()) == (anonymous.status_code, anonymous.json()), f"{role} en {stage}: {path}"
+        compared += 1
+    assert compared >= 14

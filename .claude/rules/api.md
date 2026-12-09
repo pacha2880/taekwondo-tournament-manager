@@ -8,7 +8,7 @@ paths:
 # Endpoints de `/api/v1`
 
 - **Permisos**: por defecto `dependencies=ADMIN_ONLY`. Si otro rol puede usarlo, la lista de `app/auth.py`
-  (`CONTROL_TABLE`, `INSPECTOR`, `WEIGH_IN`, `AWARDS`, o una nueva con `require_roles(TeamRole.X, ...)`; el admin siempre
+  (`CONTROL_TABLE`, `INSPECTOR`, `WEIGH_IN`, `AWARDS`, `CONTROL_TABLE_OR_AWARDS`, o una nueva con `require_roles(TeamRole.X, ...)`; el admin siempre
   pasa); si además guarda quién lo hizo, `username: str = Depends(require_...)`. Todo endpoint nuevo se suma a
   `PERMISSIONS` de `tests/permissions.py` (`test_every_endpoint_has_its_permissions_decided` falla si falta) y, si
   cambia lo que puede un rol, a la tabla de `docs/API.md`.
