@@ -1,6 +1,6 @@
 import jwt
 
-from app.services.firebase_auth import ISSUER_PREFIX
+from app.services.firebase_auth import ISSUER_PREFIX, get_signing_key, google_signing_key
 from tests.firebase_double import FirebaseDouble
 
 
@@ -22,3 +22,7 @@ def test_the_double_drops_claims_set_to_none():
     claims = jwt.decode(FirebaseDouble().id_token(sub=None), options={"verify_signature": False})
 
     assert "sub" not in claims
+
+
+def test_without_an_override_the_signing_key_is_googles():
+    assert get_signing_key() is google_signing_key

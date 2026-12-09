@@ -17,8 +17,9 @@ from app.services.firebase_auth import FirebaseIdentity
 
 def require_account(token: str | None = Depends(oauth2_scheme), db: Session = Depends(get_db)) -> Account:
     """Dependencia de las rutas de la cuenta: verifica el ID token, crea la cuenta al primer request y copia `email` y
-    `name` del token. `401` sin token, con token inválido o con la cuenta desactivada; `403` con el correo sin verificar
-    o con un token del login actual («Esta acción es solo para cuentas»)."""
+    `name` del token. La clave llega por `get_signing_key` (`app/services/firebase_auth.py`). `401` sin token, con token
+    inválido o con la cuenta desactivada; `403` con el correo sin verificar o ausente, o con un token del login actual
+    («Esta acción es solo para cuentas»); `503` si no se pueden bajar las claves de Google."""
     raise NotImplementedError("0.13.0: carril de cuentas")
 
 

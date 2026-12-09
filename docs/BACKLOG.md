@@ -492,18 +492,24 @@ El frontend inicia sesión con Firebase y manda el ID token como `Authorization:
 claves públicas de Google (`securetoken@system.gserviceaccount.com`) y el id del proyecto (`FIREBASE_PROJECT_ID`), sin
 cuenta de servicio (DECISIONS 2026-12-04).
 
+El carril de cuentas cambia en `app/auth.py` `_user_of` e `is_admin_request`: con `is_firebase_token`
+(`app/services/firebase_auth.py`) mandan un token `RS256` al verificador de Firebase en vez del de `HS256`. Un ID token
+de Firebase nunca da acceso a un endpoint del admin ni de un rol del equipo: verificado, `403`; inválido, `401`.
+
 | # | Situación | Resultado esperado |
 |---|---|---|
 | 1 | `GET /account` con un ID token válido de un uid que todavía no tiene cuenta | `200` con `id`, `email`, `name` y `is_active` (`true`): la cuenta se crea en ese request (primer login). La API no tiene registro propio: crear la cuenta con correo y contraseña es de Firebase. |
 | 2 | El mismo uid otra vez, en cualquier endpoint de la cuenta | La misma cuenta; `email` y `name` se actualizan desde el token si cambiaron en Firebase. |
 | 3 | Dos primeros requests a la vez del mismo uid | Una sola cuenta (`firebase_uid` único); ninguno da `5xx`. |
 | 4 | Token vencido | `401` «El token venció; inicia sesión de nuevo», como hoy. |
-| 5 | Firma que no es de una clave de Google, `kid` desconocido, `alg` distinto de `RS256`, `aud` distinto de `FIREBASE_PROJECT_ID`, `iss` distinto de `https://securetoken.google.com/<proyecto>`, `sub` vacío, o `iat` o `auth_time` en el futuro (con el mismo margen de 30 s del login actual) | `401` «Token inválido». |
-| 6 | Sin `FIREBASE_PROJECT_ID` en el entorno | Un ID token de Firebase da `401` «Token inválido»; la app arranca igual y el login actual no cambia. Los tests usan un doble que firma tokens locales con los mismos claims. |
-| 7 | Correo sin verificar (`email_verified: false`) | `403` «Verifica tu correo para continuar». |
+| 5 | Firma que no es de una clave de Google, `alg` distinto de `RS256` (la lista de algoritmos es fija: nunca la del encabezado), `aud` distinto de `FIREBASE_PROJECT_ID`, `iss` distinto de `https://securetoken.google.com/<proyecto>`, `sub` vacío, `iat` o `auth_time` en el futuro (con el mismo margen de 30 s del login actual), o **falta** alguno de `exp`, `iat`, `aud`, `iss`, `sub` o `auth_time` | `401` «Token inválido». |
+| 5b | `kid` que Google no publica (ni tras refrescar sus claves) | `401` «Token inválido». |
+| 5c | No se pueden bajar las claves de Google (red, timeout, respuesta inválida) y no hay una en caché para ese `kid` | `503` «No se pudo verificar la sesión; intenta de nuevo». Nunca se acepta el token sin verificar la firma. |
+| 6 | Sin `FIREBASE_PROJECT_ID` en el entorno | Un ID token de Firebase da `401` «Token inválido»; la app arranca igual y el login actual no cambia. Los tests usan un doble que firma tokens locales con los mismos claims; entra solo con `app.dependency_overrides` sobre la dependencia `get_signing_key` (por defecto, `google_signing_key`). Nada en `app/` importa `tests`. |
+| 7 | ID token válido con `email_verified` falso, o sin `email` (cuenta sin correo cuenta como no verificada) | `403` «Verifica tu correo para continuar»; nunca `5xx`. |
 | 8 | Cuenta desactivada (`is_active: false`) | `401` «Token inválido» en su próximo request, como un usuario del equipo desactivado. |
 | 9 | `POST /auth/login` del admin y del equipo | Sin cambios. Sus tokens en `/account`: `403` «Esta acción es solo para cuentas». |
-| 10 | ID token de Firebase en un endpoint del admin o de un rol del equipo | `403` «No tienes permiso para esta acción» (token válido sin el rol; fila 12 de «Usuarios y roles»). |
+| 10 | ID token de Firebase en un endpoint del admin o de un rol del equipo | Verificado: `403` «No tienes permiso para esta acción» (token válido sin el rol; fila 12 de «Usuarios y roles»), sin acceso ni efecto. Inválido: `401`. |
 | 11 | ID token de Firebase en una lectura de token opcional | Se responde como sin token. |
 | 12 | Roles de una cuenta | Ninguno del equipo: la cuenta solo hace lo suyo; el equipo sigue con el login actual. |
 | 13 | `GET /accounts` (admin), con `q` opcional | `200` con las cuentas (`id`, `email`, `name`, `is_active`) por correo; `q` busca en correo y nombre sin distinguir mayúsculas ni tildes. Sirve para elegir a quién vincular un atleta. |

@@ -1081,6 +1081,16 @@ Decisiones técnicas del esqueleto; las de negocio que faltaban están en «Regl
 servicio que no hace falta: verificar solo necesita el id del proyecto. Los tests firman tokens locales con
 `tests/firebase_double.py` y nunca salen a internet.
 
+**Verificación sin atajos.** `algorithms=["RS256"]` fijo (nunca el `alg` del encabezado) y
+`options={"require": ["exp", "iat", "aud", "iss", "sub", "auth_time"]}`: un claim que falta es `401`, igual que uno
+equivocado. Sin `email` o con `email_verified` falso, `403`. Las claves de Google se bajan con timeout corto, se
+refrescan como mucho cada 60 s (un `kid` desconocido no puede forzar una bajada por request) y se recuerdan los `kid`
+rechazados; si no se pueden bajar y no hay una clave en caché, `503`: nunca se acepta un token sin verificar su firma.
+
+**El doble entra solo por `app.dependency_overrides`.** Las rutas reciben la clave con la dependencia `get_signing_key`,
+que por defecto devuelve `google_signing_key`; los tests la reemplazan por la del doble. Nada en `app/` importa
+`tests` ni lee una variable de entorno para cambiar de verificador: en producción no hay forma de activar el doble.
+
 **Las rutas de la cuenta van aparte, bajo `/api/v1/account`.** Lo que hace una cuenta es un subconjunto de lo del admin
 (solo sus atletas, solo con inscripciones abiertas), con otro tipo de token. En rutas propias cada endpoint tiene un
 solo dueño y una sola regla de permisos, y los routers del admin no cambian de forma; las reglas compartidas (encajar
