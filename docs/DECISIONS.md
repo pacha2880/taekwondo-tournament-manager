@@ -54,6 +54,7 @@ actualiza el estado acá.
 | 2026-12-09 | [Premiación: lugar provisional, entrega que no se revierte y desmarcar](#2026-12-09--premiación-lugar-provisional-entrega-que-no-se-revierte-y-desmarcar) | Vigente |
 | 2026-12-09 | [Correcciones y abandono: detalles técnicos de la 0.12.0](#2026-12-09--correcciones-y-abandono-detalles-técnicos-de-la-0120) | Vigente |
 | 2026-12-07 | [SSE de la pantalla en vivo que escala (0.11.0)](#2026-12-07--sse-de-la-pantalla-en-vivo-que-escala-0110) | Vigente |
+| 2026-12-09 | [Reglas de la 0.13.0: cuentas, inscripción pública y correos de cierre](#2026-12-09--reglas-de-la-0130-cuentas-inscripción-pública-y-correos-de-cierre) | Vigente |
 | 2026-12-09 | [Esqueleto de la 0.13.0: tokens de Firebase con PyJWT, rutas de la cuenta y bandeja de correos](#2026-12-09--esqueleto-de-la-0130-tokens-de-firebase-con-pyjwt-rutas-de-la-cuenta-y-bandeja-de-correos) | Vigente |
 
 ## 2026-09-11 — Render + Neon en vez de Railway/Fly.io/Render-Postgres
@@ -944,7 +945,9 @@ e invariantes. Hypothesis queda en `requirements-dev.txt`, fuera de la imagen de
   se mueve conservando la fase y las marcas, como al borrar un área.
 - Un round se carga aunque el combate no haya sido llamado.
 
-**Decisiones del usuario del mismo día:** el correo sale al vencer la fecha límite sin cron; el motivo de la victoria
+**Decisiones del usuario del mismo día:** el correo sale al vencer la fecha límite sin cron (un vigilante en el
+proceso que revisa al arrancar y cada minuto; el disparo por request se reemplazó por la revisión al arrancar, ver
+2026-12-09 «Reglas de la 0.13.0»); el motivo de la victoria
 es lo mínimo (puntos, retiro, descalificación); el login actual convive con Firebase; poomsae no entra a la cola.
 
 ## 2026-12-04 — Simulador: el sorteo se fija desde el test
@@ -1070,7 +1073,7 @@ Detalles que las tablas de casos no decían:
 
 ## 2026-12-09 — Esqueleto de la 0.13.0: tokens de Firebase con PyJWT, rutas de la cuenta y bandeja de correos
 
-Decisiones técnicas del esqueleto; las de negocio que faltaban están como «(a confirmar)» en las tablas de la 0.13.0.
+Decisiones técnicas del esqueleto; las de negocio que faltaban están en «Reglas de la 0.13.0».
 
 **El ID token de Firebase se verifica con PyJWT + `cryptography`.** PyJWT ya estaba (el login actual) y su
 `PyJWKClient` baja y cachea el JWKS de Google; solo suma `cryptography` para `RS256`. `google-auth` arrastra
@@ -1085,3 +1088,31 @@ en una categoría, el retiro al editar) se usan desde un servicio, no se copian.
 
 **Todo correo pasa por la bandeja.** Se guarda en la misma transacción que marca el torneo y se envía después: si
 Brevo falla o el proceso se cae, el correo sigue en la base y se reintenta; y el admin ve lo mismo con clave o sin ella.
+
+## 2026-12-09 — Reglas de la 0.13.0: cuentas, inscripción pública y correos de cierre
+
+Lo que el backlog no decía al escribir las tablas de casos de la 0.13.0 (`BACKLOG.md`); recomendaciones aceptadas el
+mismo día.
+
+- **Correo sin verificar: `403`** hasta verificarlo. Los correos de cierre van a esa dirección: sin verificar,
+  cualquiera podría mandar listas a un correo ajeno.
+- **Las cuentas no tienen roles del equipo.** El equipo sigue con el login actual (2026-12-04); dar un rol a una cuenta
+  sería un bloque aparte si se pide.
+- **Vincular un atleta que ya tiene cuenta lo pasa a la nueva** (un alumno que cambia de instructor), sin desvincular
+  antes.
+- **La cuenta retira también lo que inscribió el organizador**, mientras las inscripciones estén abiertas: el atleta es
+  suyo.
+- **Cambiar de categoría reinicia el pesaje** (`pending`, sin pesos; `not_required` en Festival): el peso se juzga
+  contra la categoría nueva.
+- **En el pesaje, editar un atleta que deja de encajar** pide confirmar el retiro, como con inscripciones abiertas, y
+  el admin lo vuelve a inscribir. Aceptar el cambio y dejar la inscripción hasta cambiar la categoría se descartó: se
+  puede olvidar.
+- **La lista de cada cuenta va por dueño del atleta**, la inscriba quien la inscriba.
+- **Copia al organizador: un solo correo** con todas las listas a `ORGANIZER_EMAIL` (cuida los 300 por día de Brevo).
+- **Los correos retenidos sin clave no salen solos** si después se configura la clave (evita mandar listas viejas
+  desde `dev`). El admin los reintenta a mano con `POST /tournaments/{id}/outbox/retry`, que también reactiva los
+  `failed`: es barato (cambiar estados) y los manda la vuelta siguiente del vigilante.
+- **Sin disparo por request.** El vigilante revisa al arrancar y cada minuto; el servicio dormido arranca con el
+  primer request, así que ese arranque cubre lo que hacía el disparo, sin repetir la revisión en cada ruta de torneo.
+- **Duplicados también con CI de un solo lado** (un niño cargado antes sin CI); si los dos tienen CI distintos, no
+  son parecidos.
