@@ -1,2 +1,4 @@
 # Semillas que siempre corren, aunque SIM_SEEDS sea chico. Una semilla que falló una vez se agrega acá
 # (una por línea, con un comentario de qué rompió); queda fija aunque el bug se arregle.
+25  # 0.12.0: abandono en una llave de exhibición (el simulador no la tenía en self.brackets)
+27  # 0.12.0: una corrección entre el retiro y su deshacer lo volvía no deshacible (artefacto del simulador)

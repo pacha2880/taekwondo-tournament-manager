@@ -76,6 +76,14 @@ def require_draft_for_match_duration(tournament: Tournament) -> None:
     )
 
 
+def require_draft_for_correction_window(tournament: Tournament) -> None:
+    require_tournament_status(
+        tournament,
+        TournamentStatus.DRAFT,
+        "El plazo para corregir combates solo se cambia con el torneo en preparación",
+    )
+
+
 def require_draft_for_ranking_points(tournament: Tournament) -> None:
     require_tournament_status(
         tournament,

@@ -506,7 +506,7 @@ class ChaosMachine(RuleBasedStateMachine):
                 match = db.get(Match, match_id)
                 next_match = db.get(Match, match.next_match_id) if match.next_match_id else None
                 undoable = (
-                    match.status == MatchStatus.WALKOVER
+                    match.status in (MatchStatus.WALKOVER, MatchStatus.FINISHED)
                     and match.forfeited_athlete_id is not None
                     and (next_match is None or (next_match.status == MatchStatus.PENDING and not next_match.round_scores))
                 )
@@ -606,8 +606,6 @@ def expected_forfeit_status(match: Match, athlete_id: int, status: TournamentSta
     if status != TournamentStatus.IN_PROGRESS:
         return 409
     if match.status != MatchStatus.PENDING or match.athlete_red_id is None or match.athlete_blue_id is None:
-        return 409
-    if match.round_scores:
         return 409
     return 200 if athlete_id in (match.athlete_red_id, match.athlete_blue_id) else 422
 

@@ -279,13 +279,13 @@ Lo que ve Abel está en [`para-abel/mesa-roles-y-correcciones.md`](para-abel/mes
     recibió lo suyo (medalla o certificado; qué se entrega lo decide la persona). Podio y ranking no cambian.
     Endpoints hechos (`GET /tournaments/{id}/awards`, `PUT` y `DELETE /registrations/{id}/award`); falta el permiso por rol.
   - El admin puede todo. Solo el admin crea torneos.
-- [ ] **Corregir un combate ya cargado** (rounds o ganador), solo el admin, con bitácora (quién, cuándo y el valor
+- [x] **Corregir un combate ya cargado** (rounds o ganador), solo el admin, con bitácora (quién, cuándo y el valor
       anterior). Reemplaza a «editar un round».
   - Hasta 30 minutos después de cargado el resultado (Abel: es el plazo de los reclamos del jefe de Kwan). El plazo
     es un campo del torneo, 30 min por defecto, editable en `draft`. Pasado el plazo, 409.
   - Si cambia el ganador, la llave se corrige sola mientras el combate siguiente no se haya peleado; si ya se peleó,
     409.
-- [ ] **Lesión o abandono en medio del combate** (hoy el retiro exige cero rounds): los rounds cargados quedan y gana
+- [x] **Lesión o abandono en medio del combate** (hoy el retiro exige cero rounds): los rounds cargados quedan y gana
       el rival. Y **motivo de la victoria**, lo mínimo: puntos, retiro o descalificación.
 - [x] Datos para el acta imprimible: el frontend imprime; la API no genera `.docx`.
 - Un round empatado sigue rechazándose (422): la mesa carga la diferencia (decisión del 2026-12-01).
@@ -385,7 +385,7 @@ exigir cero rounds.
 
 | # | Situación | Resultado esperado |
 |---|---|---|
-| 1 | Combate `pending` con 1 round cargado; `forfeit` del rojo (se lesionó) | `200`. Los rounds quedan; gana el azul y avanza; `status` `finished` (se peleó), `win_method` `withdrawal`, `forfeited_athlete_id` el rojo, `finished_at` y `result_recorded_by`. |
+| 1 | Combate `pending` con 1 round cargado; `forfeit` del rojo (se lesionó) | `200`. Los rounds quedan; gana el azul y avanza; `status` `finished` (se peleó), `win_method` `withdrawal`, `forfeited_athlete_id` el rojo, `finished_at`; se guarda `result_recorded_by` (no se devuelve). |
 | 2 | Igual, sin rounds | Como en la 0.10.0: `walkover`, ahora con `win_method` `withdrawal`. |
 | 3 | `{"athlete_id": rojo, "win_method": "disqualification"}` (lo marca la mesa) | Igual que 1 o 2 según tenga rounds, con `win_method` `disqualification`. |
 | 4 | Combate terminado, sin los dos atletas, o atleta que no es de los lados | `409`, `409` y `422`, como hoy. |

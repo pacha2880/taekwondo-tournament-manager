@@ -52,6 +52,7 @@ actualiza el estado acá.
 | 2026-12-04 | [Cola de áreas: detalles de la 0.11.0](#2026-12-04--cola-de-áreas-detalles-de-la-0110) | Vigente |
 | 2026-12-04 | [Reglas de la 0.12.0: roles, correcciones, abandono y premiación](#2026-12-04--reglas-de-la-0120-roles-correcciones-abandono-y-premiación) | Vigente |
 | 2026-12-09 | [Premiación: lugar provisional, entrega que no se revierte y desmarcar](#2026-12-09--premiación-lugar-provisional-entrega-que-no-se-revierte-y-desmarcar) | Vigente |
+| 2026-12-09 | [Correcciones y abandono: detalles técnicos de la 0.12.0](#2026-12-09--correcciones-y-abandono-detalles-técnicos-de-la-0120) | Vigente |
 | 2026-12-07 | [SSE de la pantalla en vivo que escala (0.11.0)](#2026-12-07--sse-de-la-pantalla-en-vivo-que-escala-0110) | Vigente |
 
 ## 2026-09-11 — Render + Neon en vez de Railway/Fly.io/Render-Postgres
@@ -1051,3 +1052,17 @@ CPU y ≈3 s a 0,1 CPU emulada. El objetivo (p95 < 1 s) no se cumple en el plan 
 necesita **al menos 0,5 CPU** (plan pago de Render), junto con no poder dormirse. Es una cota pesimista (clientes y
 servidor comparten máquina) y mide solo el stream.
 
+## 2026-12-09 — Correcciones y abandono: detalles técnicos de la 0.12.0
+
+Detalles que las tablas de casos no decían:
+
+- **Orden de las comprobaciones de una corrección:** resultado corregible y plazo (`409`), después el cuerpo (`422`) y
+  al final el combate siguiente ya peleado (`409`). Con varios errores a la vez gana el primero.
+- **Una corrección por abandono o descalificación** (`withdrawal`/`disqualification`) deja `forfeited_athlete_id` en el
+  lado que no es el ganador y `result_recorded_by` con el admin; una corrección por puntos los borra (`recorded_by` de
+  los rounds nuevos es el admin que corrigió). Sin rounds queda `walkover`; con rounds, `finished`, igual que `forfeit`.
+- **Deshacer un retiro cuyos rounds ya dan `rounds_to_win` a un lado** es `409`: puede pasar tras una corrección
+  `withdrawal` con el ganador ganando por puntos, y volver a `pending` dejaría un combate decidido sin terminar.
+- **Si el ganador cambia, el lado reemplazado en el combate siguiente vuelve a «sin inspeccionar»** y un siguiente
+  `ready` pasa a `called` (queda el otro lado inspeccionado).
+- **Los permisos por rol no están hechos:** los endpoints nuevos son solo del admin y guardan su `username`.

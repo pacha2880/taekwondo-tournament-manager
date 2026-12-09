@@ -56,7 +56,8 @@ class Grade(str, enum.Enum):
 
 class MatchStatus(str, enum.Enum):
     """Estado del combate: `pending` (pendiente: por jugar o esperando a sus atletas), `bye` (pase directo:
-    el atleta avanza sin pelear), `finished` (terminado: ya tiene ganador), `walkover` (ganado sin pelear: un lado
+    el atleta avanza sin pelear), `finished` (terminado: ya tiene ganador; también por abandono con rounds cargados, con `Match.forfeited_athlete_id`
+    del que se fue), `walkover` (ganado sin pelear: un lado
     quedó descalificado, su rival vino de un combate sin ganador, o el rival no se presentó y el admin registró su
     retiro, en cuyo caso `Match.forfeited_athlete_id` dice quién; gana el otro y avanza) y `no_contest` (sin
     combate: los dos lados quedaron descalificados o sin atleta; no hay ganador y nadie avanza)."""

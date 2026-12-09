@@ -64,16 +64,6 @@ def test_forfeit_of_an_athlete_who_is_not_in_the_match_is_422(client, started):
     assert _get(client, semifinals[0])["status"] == "pending"
 
 
-def test_forfeit_with_rounds_loaded_is_409(client, started, score_rounds):
-    [semifinals, _] = started(4)
-    score_rounds(client, semifinals[0]["id"], (10, 5))
-
-    resp = _forfeit(client, semifinals[0], semifinals[0]["athlete_red_id"])
-
-    assert resp.status_code == 409
-    assert _get(client, semifinals[0])["status"] == "pending"
-
-
 def test_forfeit_of_a_finished_match_is_409(client, started, score_rounds):
     [semifinals, _] = started(4)
     score_rounds(client, semifinals[0]["id"], (10, 5), (10, 5))

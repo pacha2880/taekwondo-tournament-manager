@@ -1,14 +1,25 @@
 from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.api_docs import TAG_MATCHES, errors
-from app.auth import ADMIN_ONLY
+from app.auth import ADMIN_ONLY, require_api_admin
 from app.database import get_db
 from app.api.lifecycle import require_tournament_status
 from app.api.tournaments import lock_tournament_or_404
-from app.models import Match, TournamentStatus
-from app.schemas import ForfeitCreate, Int4, MatchInspectionUpdate, MatchRead, RoundScoreCreate, RoundScoreRead
+from app.models import Match, MatchCorrection, TournamentStatus
+from app.schemas import (
+    ForfeitCreate,
+    Int4,
+    MatchCorrectionCreate,
+    MatchCorrectionRead,
+    MatchInspectionUpdate,
+    MatchRead,
+    RoundScoreCreate,
+    RoundScoreRead,
+)
 from app.services.brackets import fill_athlete_details
+from app.services.corrections import CorrectionNotAllowed, InvalidCorrection, correct_match
 from app.services.scoring import (
     AthleteNotInMatch,
     ForfeitNotAllowed,
@@ -70,19 +81,20 @@ def get_match(match_id: Int4, db: Session = Depends(get_db)):
     "/{match_id}/rounds",
     response_model=RoundScoreRead,
     status_code=201,
-    dependencies=ADMIN_ONLY,
     summary="Cargar el resultado de un round",
     description="Solo se pueden cargar resultados con el torneo en curso (409). Se envía el número del round y los puntos de cada lado. El número tiene que ser el siguiente al último guardado (1, 2, 3…); si no lo es, responde 409 y no guarda nada: así un reenvío (por ejemplo, porque la respuesta anterior se perdió) no queda guardado como el round siguiente. "
-    "Gana el round el lado con más puntos; un round no puede terminar en empate (422). Cuando un atleta llega a `rounds_to_win` rounds ganados, el combate pasa a `finished` y su ganador avanza a la siguiente ronda. Requiere token.",
+    "Gana el round el lado con más puntos; un round no puede terminar en empate (422). Cuando un atleta llega a `rounds_to_win` rounds ganados, el combate pasa a `finished` con `win_method` `points` y su ganador avanza a la siguiente ronda. Guarda quién cargó el round. Requiere token.",
     responses=errors({400: "El combate todavía no tiene a sus dos atletas definidos.", 404: "El combate no existe.", 409: "El torneo no está en curso, el combate ya terminó o no se pelea (pase directo, ganado sin pelear o sin combate), o el número de round no es el siguiente."}, auth=True),
 )
-def create_round_score(match_id: Int4, payload: RoundScoreCreate, db: Session = Depends(get_db)):
+def create_round_score(
+    match_id: Int4, payload: RoundScoreCreate, db: Session = Depends(get_db), username: str = Depends(require_api_admin)
+):
     match = _lock_match_or_404(db, match_id)
     require_tournament_status(
         match.bracket.tournament, TournamentStatus.IN_PROGRESS, "Solo se pueden cargar resultados con el torneo en curso"
     )
     try:
-        return record_round(db, match, payload.round_number, payload.red_points, payload.blue_points)
+        return record_round(db, match, payload.round_number, payload.red_points, payload.blue_points, username)
     except MatchNotReady as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except (MatchAlreadyFinished, MatchWithoutFight, RoundOutOfOrder) as exc:
@@ -94,19 +106,18 @@ def create_round_score(match_id: Int4, payload: RoundScoreCreate, db: Session = 
 @router.post(
     "/{match_id}/forfeit",
     response_model=MatchRead,
-    dependencies=ADMIN_ONLY,
-    summary="Registrar que un atleta no se presenta a su combate",
-    description="Para cuando un atleta no se presenta (o se retira) antes de pelear. Solo con el torneo en curso, y con el combate pendiente, con sus dos atletas definidos y sin rounds cargados (409). Se envía el `athlete_id` del que no se presenta; si no es uno de los dos lados del combate, responde 422. "
-    "El combate pasa a `walkover`, gana el otro atleta y avanza a la siguiente ronda; `forfeited_athlete_id` dice quién no se presentó. Funciona también en las llaves de exhibición. En los podios, quien se retira en la final conserva la plata y quien se retira en una semifinal no lleva bronce. Para corregir un error, `DELETE` en la misma ruta. Requiere token.",
-    responses=errors({404: "El combate no existe.", 409: "El torneo no está en curso, el combate no está pendiente, todavía no tiene a sus dos atletas definidos o ya tiene rounds cargados."}, auth=True),
+    summary="Registrar el retiro, el abandono o la descalificación de un atleta",
+    description="Para cuando un atleta no se presenta, se lesiona o abandona (`win_method` `withdrawal`, el valor por defecto) o lo descalifica la mesa (`disqualification`; solo pierde ese combate, su inscripción y su pesaje no cambian). Solo con el torneo en curso, y con el combate pendiente y con sus dos atletas definidos (409); puede tener rounds cargados. Se envía el `athlete_id` del que se va; si no es uno de los dos lados del combate, responde 422. "
+    "Sin rounds el combate pasa a `walkover`; con rounds cargados, a `finished` (perdió peleando) y los rounds quedan. Gana el otro atleta y avanza a la siguiente ronda; `forfeited_athlete_id` dice quién se fue. Funciona también en las llaves de exhibición. En los podios, un `walkover` en la final conserva la plata y en una semifinal no lleva bronce; un abandono con rounds cuenta como perdido peleando. Guarda quién lo registró, sin devolverlo. Para corregir un error, `DELETE` en la misma ruta. Requiere token.",
+    responses=errors({404: "El combate no existe.", 409: "El torneo no está en curso, el combate no está pendiente o todavía no tiene a sus dos atletas definidos."}, auth=True),
 )
-def forfeit_match(match_id: Int4, payload: ForfeitCreate, db: Session = Depends(get_db)):
+def forfeit_match(match_id: Int4, payload: ForfeitCreate, db: Session = Depends(get_db), username: str = Depends(require_api_admin)):
     match = _lock_match_or_404(db, match_id)
     require_tournament_status(
         match.bracket.tournament, TournamentStatus.IN_PROGRESS, "Solo se puede registrar un retiro con el torneo en curso"
     )
     try:
-        record_forfeit(db, match, payload.athlete_id)
+        record_forfeit(db, match, payload.athlete_id, payload.win_method, username)
     except ForfeitNotAllowed as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     except AthleteNotInMatch as exc:
@@ -119,8 +130,8 @@ def forfeit_match(match_id: Int4, payload: ForfeitCreate, db: Session = Depends(
     response_model=MatchRead,
     dependencies=ADMIN_ONLY,
     summary="Deshacer el retiro de un atleta",
-    description="Deshace un retiro registrado por error. Solo con el torneo en curso, y si el combate es un `walkover` por retiro (con `forfeited_athlete_id`); un `walkover` automático no se deshace (409). El combate vuelve a `pending`, sin ganador, y el ganador sale de la siguiente ronda. Si el combate siguiente ya se resolvió o tiene rounds cargados, responde 409 y no cambia nada. Requiere token.",
-    responses=errors({404: "El combate no existe.", 409: "El torneo no está en curso, el combate no tiene un retiro para deshacer o el combate siguiente ya se resolvió o tiene rounds."}, auth=True),
+    description="Deshace un retiro, abandono o descalificación registrado por error. Solo con el torneo en curso, y si el combate tiene un `forfeited_athlete_id` (`walkover` por retiro o `finished` por abandono con rounds); un `walkover` automático no se deshace (409). El combate vuelve a `pending`, sin ganador ni `win_method` y con los rounds que tenía, y el ganador sale de la siguiente ronda. Si los rounds cargados ya le dan `rounds_to_win` a un lado (pasa tras una corrección por retiro con el ganador ganando por puntos), responde 409: no hay retiro que deshacer. Si el combate siguiente ya se resolvió o tiene rounds cargados, responde 409 y no cambia nada. Requiere token.",
+    responses=errors({404: "El combate no existe.", 409: "El torneo no está en curso, el combate no tiene un retiro para deshacer (o sus rounds ya dan la victoria por puntos) o el combate siguiente ya se resolvió o tiene rounds."}, auth=True),
 )
 def undo_forfeit(match_id: Int4, db: Session = Depends(get_db)):
     match = _lock_match_or_404(db, match_id)
@@ -132,6 +143,49 @@ def undo_forfeit(match_id: Int4, db: Session = Depends(get_db)):
     except ForfeitNotAllowed as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
     return _match_read(db, match)
+
+
+@router.post(
+    "/{match_id}/corrections",
+    response_model=MatchRead,
+    summary="Corregir el resultado de un combate ya cargado",
+    description="Solo el admin. Reemplaza el resultado entero del combate (rounds, motivo y ganador) y anota en la bitácora quién, cuándo y el resultado de justo antes. "
+    "Con `win_method` `points` (por defecto) el ganador sale de los rounds: ninguno puede empatar, el último es el que le da `rounds_to_win` a un lado y no antes, y un `winner_id` distinto al que sale es 422. Un `winner_id` que no es uno de los dos lados también es 422. Con `withdrawal` o `disqualification`, `winner_id` es obligatorio y los rounds pueden ser menos o ninguno (422 si ya le dan `rounds_to_win` al otro lado). "
+    "Se corrige un combate `finished` o un `walkover` con `forfeited_athlete_id`; un pase directo, un `walkover` automático, un `no_contest` o un combate pendiente responden 409. "
+    "Solo con el torneo en curso (`finish` cierra las correcciones) y hasta `correction_window_minutes` después de cargado el resultado (`finished_at`, que no cambia con la corrección); pasado el plazo, 409. "
+    "Si cambia el ganador, el nuevo ocupa su lugar en el combate siguiente (con la inspección de ese lado en `false`) mientras ese combate no se haya peleado: si ya tiene rounds o no está pendiente, 409 y no cambia nada. El podio y el ranking se recalculan solos. Requiere token.",
+    responses=errors({404: "El combate no existe.", 409: "El torneo no está en curso, el combate no tiene un resultado corregible, pasó el plazo o el combate siguiente ya se peleó."}, auth=True),
+)
+def create_match_correction(
+    match_id: Int4, payload: MatchCorrectionCreate, db: Session = Depends(get_db), username: str = Depends(require_api_admin)
+):
+    match = _lock_match_or_404(db, match_id)
+    require_tournament_status(
+        match.bracket.tournament, TournamentStatus.IN_PROGRESS, "Solo se puede corregir un combate con el torneo en curso"
+    )
+    try:
+        correct_match(db, match, payload, username)
+    except CorrectionNotAllowed as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except InvalidCorrection as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    db.commit()
+    return _match_read(db, match)
+
+
+@router.get(
+    "/{match_id}/corrections",
+    response_model=list[MatchCorrectionRead],
+    dependencies=ADMIN_ONLY,
+    summary="Leer la bitácora de correcciones de un combate",
+    description="Las correcciones del combate, de la más vieja a la más nueva: quién corrigió, cuándo (UTC) y el resultado de justo antes de cada una (`previous`). Solo el admin. Requiere token.",
+    responses=errors({404: "El combate no existe."}, auth=True),
+)
+def list_match_corrections(match_id: Int4, db: Session = Depends(get_db)):
+    _get_match_or_404(db, match_id)
+    return db.scalars(
+        select(MatchCorrection).where(MatchCorrection.match_id == match_id).order_by(MatchCorrection.corrected_at, MatchCorrection.id)
+    ).all()
 
 
 def _phase_change(db: Session, match_id: int, message: str, change) -> MatchRead:

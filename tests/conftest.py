@@ -279,3 +279,15 @@ def register_n_athletes():
         return registrations
 
     return _register
+
+
+@pytest.fixture()
+def started_bracket(client, club, category, register_n_athletes, generate_bracket):
+    """Inscribe `n` atletas, inicia el torneo y devuelve las rondas de la llave: `rounds[0]` es la primera."""
+
+    def _start(n):
+        register_n_athletes(client, club, category, n)
+        matches = generate_bracket(client, category).json()["matches"]
+        return [[m for m in matches if m["round_number"] == r] for r in range(1, max(m["round_number"] for m in matches) + 1)]
+
+    return _start
