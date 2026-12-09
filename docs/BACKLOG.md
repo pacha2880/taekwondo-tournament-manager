@@ -269,6 +269,8 @@ Lo que ve Abel está en [`para-abel/mesa-roles-y-correcciones.md`](para-abel/mes
 - [ ] **Roles** con el login actual, sin Firebase. Los usuarios los crea el admin, y se guardan en una tabla de
       usuarios independiente de quién emite el token. Un usuario puede tener varios roles (por ejemplo, inspector y
       pesaje). Cada acción queda con el usuario que la hizo. [Notion](https://app.notion.com/p/415fae3be03b8164b7b5e59d660226c7)
+  - [x] Identidad: `POST/GET/PATCH /team-users`, login de esos usuarios y `GET /auth/me` (filas 1 a 11, 13 a 16 de
+        «Usuarios y roles»). Faltan los permisos por endpoint (fila 12 en cada ruta) y el «quién» (fila 17).
   - **Mesa de control:** una por área (Abel). Llama a los atletas al área y carga rounds y retiros. El rol no se
     ata a un área: cualquier mesa de control opera cualquier área y el frontend filtra (YAGNI).
   - **Inspector:** la mesa de inspección, una sola para todas las áreas. Marca a los inspeccionados.
