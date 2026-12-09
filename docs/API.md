@@ -335,9 +335,30 @@ Roles (`TeamRole`): `admin`, `control_table`, `inspector`, `weigh_in`, `awards`;
   solo entra con la contraseña del `.env`. El `username` no distingue mayúsculas al crearlo (`Mesa1` choca con `mesa1`);
   para iniciar sesión sí.
 - `GET /api/v1/auth/me` (cualquier token) → `{"username", "roles"}`: sirve al frontend para saber qué pantallas mostrar.
-- Un token válido sin el rol que pide un endpoint recibe `403` «No tienes permiso para esta acción» (por ahora, todo lo
-  que pedía token de admin: los permisos por rol de cada endpoint llegan en un PR aparte). Las lecturas de token
-  opcional responden como sin token si el rol no es `admin`.
+- Un token válido sin el rol que pide un endpoint recibe `403` «No tienes permiso para esta acción»; sin token o con
+  uno inválido, `401`. Las lecturas de token opcional responden como sin token si el rol no es `admin`.
+
+### Qué puede cada rol (0.12.0)
+
+El admin (el del `.env` o un usuario con `admin`) puede todo. Con varios roles vale la unión. Lo que no está en la tabla
+es solo del admin: clubes, atletas, `eligible-*`, crear y editar torneos y su ciclo de vida, `category-structure`,
+inscripciones (`POST` y `DELETE`), exhibición, áreas, mover y reordenar combates, correcciones y `/team-users`. Las
+lecturas públicas (torneos, categorías, llaves, combates, inscritos, podios, ranking, áreas, colas, `/live`, «Mis
+combates») no cambian.
+
+| Endpoint | Mesa de control | Inspector | Pesaje | Premiación |
+|---|---|---|---|---|
+| `POST` y `DELETE /matches/{id}/call` | sí | | | |
+| `POST /matches/{id}/rounds`, `POST` y `DELETE /matches/{id}/forfeit` | sí | | | |
+| `PUT /matches/{id}/inspection` | | sí | | |
+| `GET /registrations` | | | sí | |
+| `POST` y `DELETE /registrations/{id}/weigh-in`, `POST /registrations/{id}/second-weigh-in` y `/disqualify` | | | sí | |
+| `GET /tournaments/{id}/awards`, `PUT` y `DELETE /registrations/{id}/award` | | | | sí |
+| `GET /categories/{id}/scoresheet` | sí | | | sí |
+| `GET /auth/me` | cualquier token | | | |
+
+Se guarda el usuario que cargó cada round, retiro, abandono o descalificación, corrección y entrega de premiación; el
+pesaje, el llamado y la inspección no guardan quién.
 
 ### Correcciones, abandono y motivo de la victoria (0.12.0)
 - El torneo suma `correction_window_minutes` (30 por defecto): los minutos que tendrá el admin para corregir un combate
@@ -368,7 +389,7 @@ Roles (`TeamRole`): `admin`, `control_table`, `inspector`, `weigh_in`, `awards`;
 
 ### Premiación y acta (0.12.0)
 
-Todo con token (por ahora solo admin; los roles de la 0.12.0 llegan aparte) y con el torneo `in_progress` o `finished`
+Todo con token (premiación y admin; el acta también la mesa de control) y con el torneo `in_progress` o `finished`
 (`409` antes).
 
 - `GET /tournaments/{id}/awards`: una fila por inscripción de cada categoría, por categoría (como `GET /categories`) y

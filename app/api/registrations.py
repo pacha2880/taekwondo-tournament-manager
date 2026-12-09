@@ -6,7 +6,7 @@ from app.api.athletes import get_athlete_or_404
 from app.api.lifecycle import require_tournament_status
 from app.api.tournaments import lock_tournament_or_404
 from app.api_docs import TAG_REGISTRATIONS, errors
-from app.auth import ADMIN_ONLY
+from app.auth import ADMIN_ONLY, WEIGH_IN
 from app.database import get_db
 from app.models import Category, Registration, TournamentStatus, WeighInStatus
 from app.schemas import Int4, RegistrationCreate, RegistrationRead, WeighInCreate
@@ -70,9 +70,9 @@ def create_registration(payload: RegistrationCreate, db: Session = Depends(get_d
 @router.get(
     "",
     response_model=list[RegistrationRead],
-    dependencies=ADMIN_ONLY,
+    dependencies=WEIGH_IN,
     summary="Listar inscripciones",
-    description="Devuelve las inscripciones con los datos del atleta y de la categoría, en el orden en que se hicieron. Con `category_id` devuelve solo las de esa categoría y con `tournament_id` solo las de ese torneo; si se envían ambos, se aplican los dos filtros. Incluye fecha de nacimiento y peso de los atletas, por eso requiere token.",
+    description="Devuelve las inscripciones con los datos del atleta y de la categoría, en el orden en que se hicieron. Con `category_id` devuelve solo las de esa categoría y con `tournament_id` solo las de ese torneo; si se envían ambos, se aplican los dos filtros. Incluye fecha de nacimiento y peso de los atletas, por eso requiere token con el rol de pesaje (`weigh_in`) o admin.",
     responses=errors(auth=True),
 )
 def list_registrations(
@@ -149,9 +149,9 @@ def require_weigh_in_status(registration: Registration, *allowed: WeighInStatus)
 @router.post(
     "/{registration_id}/weigh-in",
     response_model=RegistrationRead,
-    dependencies=ADMIN_ONLY,
+    dependencies=WEIGH_IN,
     summary="Cargar el peso de un atleta",
-    description="Con la inscripción en `pending` guarda el primer peso (un decimal como máximo, 422 si no); si entra en la categoría pasa a `cleared` y si no, a `failed_first` (queda esperando la decisión del admin). Con la inscripción en `second_allowed` guarda el segundo peso; si entra pasa a `cleared` y si no, a `disqualified`. Que el atleta no entre no es un error: responde 200 y el estado lo dice. Solo con el torneo en `weigh_in`; en otro estado de la inscripción, o en Festival (no se pesa), responde 409. Requiere token.",
+    description="Con la inscripción en `pending` guarda el primer peso (un decimal como máximo, 422 si no); si entra en la categoría pasa a `cleared` y si no, a `failed_first` (queda esperando la decisión del pesaje). Con la inscripción en `second_allowed` guarda el segundo peso; si entra pasa a `cleared` y si no, a `disqualified`. Que el atleta no entre no es un error: responde 200 y el estado lo dice. Solo con el torneo en `weigh_in`; en otro estado de la inscripción, o en Festival (no se pesa), responde 409. Requiere token con el rol de pesaje (`weigh_in`) o admin.",
     responses=errors({404: "La inscripción no existe.", 409: "El torneo no está en pesaje, la inscripción no admite un peso en su estado actual o es de Festival."}, auth=True),
 )
 def record_weigh_in(registration_id: Int4, payload: WeighInCreate, db: Session = Depends(get_db)):
@@ -172,9 +172,9 @@ def record_weigh_in(registration_id: Int4, payload: WeighInCreate, db: Session =
 @router.post(
     "/{registration_id}/second-weigh-in",
     response_model=RegistrationRead,
-    dependencies=ADMIN_ONLY,
+    dependencies=WEIGH_IN,
     summary="Habilitar el segundo pesaje",
-    description="Pasa la inscripción de `failed_first` a `second_allowed`, para que se pueda cargar un segundo peso. Solo con el torneo en `weigh_in`; desde cualquier otro estado de la inscripción, o en Festival, responde 409. Requiere token.",
+    description="Pasa la inscripción de `failed_first` a `second_allowed`, para que se pueda cargar un segundo peso. Solo con el torneo en `weigh_in`; desde cualquier otro estado de la inscripción, o en Festival, responde 409. Requiere token con el rol de pesaje (`weigh_in`) o admin.",
     responses=errors({404: "La inscripción no existe.", 409: "El torneo no está en pesaje, la inscripción no está en `failed_first` o es de Festival."}, auth=True),
 )
 def allow_second_weigh_in(registration_id: Int4, db: Session = Depends(get_db)):
@@ -189,9 +189,9 @@ def allow_second_weigh_in(registration_id: Int4, db: Session = Depends(get_db)):
 @router.post(
     "/{registration_id}/disqualify",
     response_model=RegistrationRead,
-    dependencies=ADMIN_ONLY,
+    dependencies=WEIGH_IN,
     summary="Descalificar a un atleta por peso",
-    description="Pasa la inscripción de `failed_first` a `disqualified`. Solo con el torneo en `weigh_in`; desde cualquier otro estado de la inscripción, o en Festival, responde 409. Requiere token.",
+    description="Pasa la inscripción de `failed_first` a `disqualified`. Solo con el torneo en `weigh_in`; desde cualquier otro estado de la inscripción, o en Festival, responde 409. Requiere token con el rol de pesaje (`weigh_in`) o admin.",
     responses=errors({404: "La inscripción no existe.", 409: "El torneo no está en pesaje, la inscripción no está en `failed_first` o es de Festival."}, auth=True),
 )
 def disqualify_for_weight(registration_id: Int4, db: Session = Depends(get_db)):
@@ -206,9 +206,9 @@ def disqualify_for_weight(registration_id: Int4, db: Session = Depends(get_db)):
 @router.delete(
     "/{registration_id}/weigh-in",
     response_model=RegistrationRead,
-    dependencies=ADMIN_ONLY,
+    dependencies=WEIGH_IN,
     summary="Borrar el pesaje de un atleta",
-    description="Para corregir un error de carga: vuelve la inscripción a `pending` y borra los dos pesos. Sobre una inscripción ya en `pending` no cambia nada. Solo con el torneo en `weigh_in`; en Festival responde 409. Requiere token.",
+    description="Para corregir un error de carga: vuelve la inscripción a `pending` y borra los dos pesos. Sobre una inscripción ya en `pending` no cambia nada. Solo con el torneo en `weigh_in`; en Festival responde 409. Requiere token con el rol de pesaje (`weigh_in`) o admin.",
     responses=errors({404: "La inscripción no existe.", 409: "El torneo no está en pesaje o la inscripción es de Festival."}, auth=True),
 )
 def clear_weigh_in(registration_id: Int4, db: Session = Depends(get_db)):

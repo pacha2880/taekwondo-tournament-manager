@@ -3,7 +3,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.api_docs import TAG_MATCHES, errors
-from app.auth import ADMIN_ONLY, require_api_admin
+from app.auth import ADMIN_ONLY, CONTROL_TABLE, INSPECTOR, require_api_admin, require_control_table
 from app.database import get_db
 from app.api.lifecycle import require_tournament_status
 from app.api.tournaments import lock_tournament_or_404
@@ -83,11 +83,11 @@ def get_match(match_id: Int4, db: Session = Depends(get_db)):
     status_code=201,
     summary="Cargar el resultado de un round",
     description="Solo se pueden cargar resultados con el torneo en curso (409). Se envía el número del round y los puntos de cada lado. El número tiene que ser el siguiente al último guardado (1, 2, 3…); si no lo es, responde 409 y no guarda nada: así un reenvío (por ejemplo, porque la respuesta anterior se perdió) no queda guardado como el round siguiente. "
-    "Gana el round el lado con más puntos; un round no puede terminar en empate (422). Cuando un atleta llega a `rounds_to_win` rounds ganados, el combate pasa a `finished` con `win_method` `points` y su ganador avanza a la siguiente ronda. Guarda quién cargó el round. Requiere token.",
+    "Gana el round el lado con más puntos; un round no puede terminar en empate (422). Cuando un atleta llega a `rounds_to_win` rounds ganados, el combate pasa a `finished` con `win_method` `points` y su ganador avanza a la siguiente ronda. Guarda quién cargó el round. Requiere token con el rol de mesa de control (`control_table`) o admin.",
     responses=errors({400: "El combate todavía no tiene a sus dos atletas definidos.", 404: "El combate no existe.", 409: "El torneo no está en curso, el combate ya terminó o no se pelea (pase directo, ganado sin pelear o sin combate), o el número de round no es el siguiente."}, auth=True),
 )
 def create_round_score(
-    match_id: Int4, payload: RoundScoreCreate, db: Session = Depends(get_db), username: str = Depends(require_api_admin)
+    match_id: Int4, payload: RoundScoreCreate, db: Session = Depends(get_db), username: str = Depends(require_control_table)
 ):
     match = _lock_match_or_404(db, match_id)
     require_tournament_status(
@@ -108,10 +108,10 @@ def create_round_score(
     response_model=MatchRead,
     summary="Registrar el retiro, el abandono o la descalificación de un atleta",
     description="Para cuando un atleta no se presenta, se lesiona o abandona (`win_method` `withdrawal`, el valor por defecto) o lo descalifica la mesa (`disqualification`; solo pierde ese combate, su inscripción y su pesaje no cambian). Solo con el torneo en curso, y con el combate pendiente y con sus dos atletas definidos (409); puede tener rounds cargados. Se envía el `athlete_id` del que se va; si no es uno de los dos lados del combate, responde 422. "
-    "Sin rounds el combate pasa a `walkover`; con rounds cargados, a `finished` (perdió peleando) y los rounds quedan. Gana el otro atleta y avanza a la siguiente ronda; `forfeited_athlete_id` dice quién se fue. Funciona también en las llaves de exhibición. En los podios, un `walkover` en la final conserva la plata y en una semifinal no lleva bronce; un abandono con rounds cuenta como perdido peleando. Guarda quién lo registró, sin devolverlo. Para corregir un error, `DELETE` en la misma ruta. Requiere token.",
+    "Sin rounds el combate pasa a `walkover`; con rounds cargados, a `finished` (perdió peleando) y los rounds quedan. Gana el otro atleta y avanza a la siguiente ronda; `forfeited_athlete_id` dice quién se fue. Funciona también en las llaves de exhibición. En los podios, un `walkover` en la final conserva la plata y en una semifinal no lleva bronce; un abandono con rounds cuenta como perdido peleando. Guarda quién lo registró, sin devolverlo. Para corregir un error, `DELETE` en la misma ruta. Requiere token con el rol de mesa de control (`control_table`) o admin.",
     responses=errors({404: "El combate no existe.", 409: "El torneo no está en curso, el combate no está pendiente o todavía no tiene a sus dos atletas definidos."}, auth=True),
 )
-def forfeit_match(match_id: Int4, payload: ForfeitCreate, db: Session = Depends(get_db), username: str = Depends(require_api_admin)):
+def forfeit_match(match_id: Int4, payload: ForfeitCreate, db: Session = Depends(get_db), username: str = Depends(require_control_table)):
     match = _lock_match_or_404(db, match_id)
     require_tournament_status(
         match.bracket.tournament, TournamentStatus.IN_PROGRESS, "Solo se puede registrar un retiro con el torneo en curso"
@@ -128,9 +128,9 @@ def forfeit_match(match_id: Int4, payload: ForfeitCreate, db: Session = Depends(
 @router.delete(
     "/{match_id}/forfeit",
     response_model=MatchRead,
-    dependencies=ADMIN_ONLY,
+    dependencies=CONTROL_TABLE,
     summary="Deshacer el retiro de un atleta",
-    description="Deshace un retiro, abandono o descalificación registrado por error. Solo con el torneo en curso, y si el combate tiene un `forfeited_athlete_id` (`walkover` por retiro o `finished` por abandono con rounds); un `walkover` automático no se deshace (409). El combate vuelve a `pending`, sin ganador ni `win_method` y con los rounds que tenía, y el ganador sale de la siguiente ronda. Si los rounds cargados ya le dan `rounds_to_win` a un lado (pasa tras una corrección por retiro con el ganador ganando por puntos), responde 409: no hay retiro que deshacer. Si el combate siguiente ya se resolvió o tiene rounds cargados, responde 409 y no cambia nada. Requiere token.",
+    description="Deshace un retiro, abandono o descalificación registrado por error. Solo con el torneo en curso, y si el combate tiene un `forfeited_athlete_id` (`walkover` por retiro o `finished` por abandono con rounds); un `walkover` automático no se deshace (409). El combate vuelve a `pending`, sin ganador ni `win_method` y con los rounds que tenía, y el ganador sale de la siguiente ronda. Si los rounds cargados ya le dan `rounds_to_win` a un lado (pasa tras una corrección por retiro con el ganador ganando por puntos), responde 409: no hay retiro que deshacer. Si el combate siguiente ya se resolvió o tiene rounds cargados, responde 409 y no cambia nada. Requiere token con el rol de mesa de control (`control_table`) o admin.",
     responses=errors({404: "El combate no existe.", 409: "El torneo no está en curso, el combate no tiene un retiro para deshacer (o sus rounds ya dan la victoria por puntos) o el combate siguiente ya se resolvió o tiene rounds."}, auth=True),
 )
 def undo_forfeit(match_id: Int4, db: Session = Depends(get_db)):
@@ -202,9 +202,9 @@ def _phase_change(db: Session, match_id: int, message: str, change) -> MatchRead
 @router.post(
     "/{match_id}/call",
     response_model=MatchRead,
-    dependencies=ADMIN_ONLY,
+    dependencies=CONTROL_TABLE,
     summary="Llamar un combate a la mesa de inspección",
-    description="Pasa el combate de `phase` `pending` a `called`: los atletas van a la mesa de inspección, que es una sola para todas las áreas, y se pueden llamar varios combates a la vez. Solo con el torneo en curso, y con el combate pendiente, con sus dos atletas definidos y sin rounds cargados; si ya fue llamado, tiene rounds, terminó o le falta un atleta, responde 409. Requiere token.",
+    description="Pasa el combate de `phase` `pending` a `called`: los atletas van a la mesa de inspección, que es una sola para todas las áreas, y se pueden llamar varios combates a la vez. Solo con el torneo en curso, y con el combate pendiente, con sus dos atletas definidos y sin rounds cargados; si ya fue llamado, tiene rounds, terminó o le falta un atleta, responde 409. Requiere token con el rol de mesa de control (`control_table`) o admin.",
     responses=errors({404: "El combate no existe.", 409: "El torneo no está en curso, el combate ya fue llamado, ya tiene rounds o terminó, o todavía no tiene a sus dos atletas definidos."}, auth=True),
 )
 def call_match_to_inspection(match_id: Int4, db: Session = Depends(get_db)):
@@ -214,9 +214,9 @@ def call_match_to_inspection(match_id: Int4, db: Session = Depends(get_db)):
 @router.delete(
     "/{match_id}/call",
     response_model=MatchRead,
-    dependencies=ADMIN_ONLY,
+    dependencies=CONTROL_TABLE,
     summary="Deshacer el llamado de un combate",
-    description="Deshace un llamado (o una inspección) hecho por error: el combate vuelve a `phase` `pending` y las dos marcas de inspección a `false`. Solo con el torneo en curso, y mientras el combate no tenga rounds cargados ni haya terminado; si no fue llamado, responde 409. Requiere token.",
+    description="Deshace un llamado (o una inspección) hecho por error: el combate vuelve a `phase` `pending` y las dos marcas de inspección a `false`. Solo con el torneo en curso, y mientras el combate no tenga rounds cargados ni haya terminado; si no fue llamado, responde 409. Requiere token con el rol de mesa de control (`control_table`) o admin.",
     responses=errors({404: "El combate no existe.", 409: "El torneo no está en curso, el combate no fue llamado, ya tiene rounds o terminó."}, auth=True),
 )
 def undo_match_call(match_id: Int4, db: Session = Depends(get_db)):
@@ -226,9 +226,9 @@ def undo_match_call(match_id: Int4, db: Session = Depends(get_db)):
 @router.put(
     "/{match_id}/inspection",
     response_model=MatchRead,
-    dependencies=ADMIN_ONLY,
+    dependencies=INSPECTOR,
     summary="Marcar la inspección de los lados de un combate",
-    description="Marca o desmarca como inspeccionado al lado rojo y al azul (`red_inspected`, `blue_inspected`); lo que no se envía no cambia. Cuando los dos lados están inspeccionados el combate pasa solo a `phase` `ready` (nadie lo marca a mano); si se desmarca uno, vuelve a `called`. Solo con el torneo en curso, y con el combate llamado (`called` o `ready`) y sin rounds cargados; si no, responde 409. Requiere token.",
+    description="Marca o desmarca como inspeccionado al lado rojo y al azul (`red_inspected`, `blue_inspected`); lo que no se envía no cambia. Cuando los dos lados están inspeccionados el combate pasa solo a `phase` `ready` (nadie lo marca a mano); si se desmarca uno, vuelve a `called`. Solo con el torneo en curso, y con el combate llamado (`called` o `ready`) y sin rounds cargados; si no, responde 409. Requiere token con el rol de inspector (`inspector`) o admin.",
     responses=errors({404: "El combate no existe.", 409: "El torneo no está en curso, el combate no fue llamado, ya tiene rounds o terminó."}, auth=True),
 )
 def set_match_inspection(match_id: Int4, payload: MatchInspectionUpdate, db: Session = Depends(get_db)):

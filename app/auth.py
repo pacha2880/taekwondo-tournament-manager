@@ -66,10 +66,26 @@ def require_user(token: str | None = Depends(oauth2_scheme), session_factory=Dep
     return _user_of(token, session_factory)
 
 
-def require_api_admin(user: team.CurrentUser = Depends(require_user)) -> str:
-    if TeamRole.ADMIN not in user.roles:
-        raise HTTPException(status_code=403, detail="No tienes permiso para esta acción")
-    return user.username
+def require_roles(*roles: TeamRole):
+    """Dependencia que deja pasar a quien tenga alguno de `roles` (o `admin`, que siempre pasa) y devuelve su `username`,
+    para las columnas «quién». Sin roles, es solo admin. Los permisos de cada endpoint están en la tabla «Permisos por
+    endpoint» de docs/BACKLOG.md y en `tests/test_api_permissions.py`."""
+    allowed = {TeamRole.ADMIN, *roles}
+
+    def check_roles(user: team.CurrentUser = Depends(require_user)) -> str:
+        if not allowed & user.roles:
+            raise HTTPException(status_code=403, detail="No tienes permiso para esta acción")
+        return user.username
+
+    return check_roles
+
+
+require_api_admin = require_roles()
+require_control_table = require_roles(TeamRole.CONTROL_TABLE)
+require_inspector = require_roles(TeamRole.INSPECTOR)
+require_weigh_in = require_roles(TeamRole.WEIGH_IN)
+require_awards = require_roles(TeamRole.AWARDS)
+require_control_table_or_awards = require_roles(TeamRole.CONTROL_TABLE, TeamRole.AWARDS)
 
 
 def is_admin_request(token: str | None = Depends(oauth2_scheme), session_factory=Depends(get_session_factory)) -> bool:
@@ -81,6 +97,11 @@ def is_admin_request(token: str | None = Depends(oauth2_scheme), session_factory
 
 
 ADMIN_ONLY = [Depends(require_api_admin)]
+CONTROL_TABLE = [Depends(require_control_table)]
+INSPECTOR = [Depends(require_inspector)]
+WEIGH_IN = [Depends(require_weigh_in)]
+AWARDS = [Depends(require_awards)]
+CONTROL_TABLE_OR_AWARDS = [Depends(require_control_table_or_awards)]
 # El esquema de `is_admin_request` ya queda en `security`; esto le suma la alternativa vacía (sin token) para que
 # OpenAPI y Swagger lo muestren como opcional. FastAPI concatena las listas de `security`.
 OPTIONAL_TOKEN = {"security": [{}]}
