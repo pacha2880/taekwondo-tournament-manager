@@ -108,7 +108,7 @@ def create_round_score(
     response_model=MatchRead,
     summary="Registrar el retiro, el abandono o la descalificación de un atleta",
     description="Para cuando un atleta no se presenta, se lesiona o abandona (`win_method` `withdrawal`, el valor por defecto) o lo descalifica la mesa (`disqualification`; solo pierde ese combate, su inscripción y su pesaje no cambian). Solo con el torneo en curso, y con el combate pendiente y con sus dos atletas definidos (409); puede tener rounds cargados. Se envía el `athlete_id` del que se va; si no es uno de los dos lados del combate, responde 422. "
-    "Sin rounds el combate pasa a `walkover`; con rounds cargados, a `finished` (perdió peleando) y los rounds quedan. Gana el otro atleta y avanza a la siguiente ronda; `forfeited_athlete_id` dice quién se fue. Funciona también en las llaves de exhibición. En los podios, un `walkover` en la final conserva la plata y en una semifinal no lleva bronce; un abandono con rounds cuenta como perdido peleando. Guarda quién lo registró (`result_recorded_by`). Para corregir un error, `DELETE` en la misma ruta. Requiere token.",
+    "Sin rounds el combate pasa a `walkover`; con rounds cargados, a `finished` (perdió peleando) y los rounds quedan. Gana el otro atleta y avanza a la siguiente ronda; `forfeited_athlete_id` dice quién se fue. Funciona también en las llaves de exhibición. En los podios, un `walkover` en la final conserva la plata y en una semifinal no lleva bronce; un abandono con rounds cuenta como perdido peleando. Guarda quién lo registró, sin devolverlo. Para corregir un error, `DELETE` en la misma ruta. Requiere token.",
     responses=errors({404: "El combate no existe.", 409: "El torneo no está en curso, el combate no está pendiente o todavía no tiene a sus dos atletas definidos."}, auth=True),
 )
 def forfeit_match(match_id: Int4, payload: ForfeitCreate, db: Session = Depends(get_db), username: str = Depends(require_api_admin)):
@@ -130,8 +130,8 @@ def forfeit_match(match_id: Int4, payload: ForfeitCreate, db: Session = Depends(
     response_model=MatchRead,
     dependencies=ADMIN_ONLY,
     summary="Deshacer el retiro de un atleta",
-    description="Deshace un retiro, abandono o descalificación registrado por error. Solo con el torneo en curso, y si el combate tiene un `forfeited_athlete_id` (`walkover` por retiro o `finished` por abandono con rounds); un `walkover` automático no se deshace (409). El combate vuelve a `pending`, sin ganador ni `win_method` y con los rounds que tenía, y el ganador sale de la siguiente ronda. Si el combate siguiente ya se resolvió o tiene rounds cargados, responde 409 y no cambia nada. Requiere token.",
-    responses=errors({404: "El combate no existe.", 409: "El torneo no está en curso, el combate no tiene un retiro para deshacer o el combate siguiente ya se resolvió o tiene rounds."}, auth=True),
+    description="Deshace un retiro, abandono o descalificación registrado por error. Solo con el torneo en curso, y si el combate tiene un `forfeited_athlete_id` (`walkover` por retiro o `finished` por abandono con rounds); un `walkover` automático no se deshace (409). El combate vuelve a `pending`, sin ganador ni `win_method` y con los rounds que tenía, y el ganador sale de la siguiente ronda. Si los rounds cargados ya le dan `rounds_to_win` a un lado (pasa tras una corrección por retiro con el ganador ganando por puntos), responde 409: no hay retiro que deshacer. Si el combate siguiente ya se resolvió o tiene rounds cargados, responde 409 y no cambia nada. Requiere token.",
+    responses=errors({404: "El combate no existe.", 409: "El torneo no está en curso, el combate no tiene un retiro para deshacer (o sus rounds ya dan la victoria por puntos) o el combate siguiente ya se resolvió o tiene rounds."}, auth=True),
 )
 def undo_forfeit(match_id: Int4, db: Session = Depends(get_db)):
     match = _lock_match_or_404(db, match_id)

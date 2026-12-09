@@ -105,6 +105,15 @@ def test_caso_4_a_forfeit_can_be_corrected_but_automatic_results_and_pending_mat
     assert _correct(client, semifinals[1], [], winner_id=semifinals[1]["athlete_red_id"], win_method="withdrawal").status_code == 409
 
 
+def test_caso_4_no_contest_is_409(client, db_session, started_bracket):
+    [semifinals, _] = started_bracket(4)
+    row = db_session.get(Match, semifinals[0]["id"])
+    row.status, row.athlete_red_id, row.athlete_blue_id = MatchStatus.NO_CONTEST, None, None
+    db_session.commit()
+
+    assert _correct(client, semifinals[0], [], winner_id=1, win_method="withdrawal").status_code == 409
+
+
 def test_caso_4_bye_is_409(client, started_bracket):
     [first_round, _] = started_bracket(3)
     bye = next(m for m in first_round if m["status"] == "bye")
@@ -161,6 +170,31 @@ def test_caso_7_inspection_of_the_replaced_side_goes_back_to_false(client, score
     assert (after["red_inspected"], after["blue_inspected"]) == (False, True)
     assert after["athlete_red_id"] == semifinals[0]["athlete_blue_id"]
     assert after["phase"] == "called"
+
+
+def test_caso_7_the_blue_side_too(client, score_rounds, started_bracket):
+    [semifinals, [final]] = started_bracket(4)
+    score_rounds(client, semifinals[0]["id"], (10, 5), (10, 5))
+    score_rounds(client, semifinals[1]["id"], (10, 5), (10, 5))
+    client.post(f"/api/v1/matches/{final['id']}/call")
+    client.put(f"/api/v1/matches/{final['id']}/inspection", json={"red_inspected": True, "blue_inspected": True})
+
+    assert _correct(client, semifinals[1], [(5, 10), (5, 10)]).status_code == 200
+
+    after = _get(client, final)
+    assert (after["red_inspected"], after["blue_inspected"], after["phase"]) == (True, False, "called")
+    assert after["athlete_blue_id"] == semifinals[1]["athlete_blue_id"]
+
+
+def test_undo_forfeit_after_a_correction_that_wins_by_points_is_409(client, finished_semifinal):
+    [semifinals, _] = finished_semifinal
+    match = semifinals[0]
+    assert _correct(client, match, [(10, 5), (10, 5)], winner_id=match["athlete_red_id"], win_method="withdrawal").status_code == 200
+
+    resp = client.delete(f"/api/v1/matches/{match['id']}/forfeit")
+
+    assert resp.status_code == 409
+    assert _get(client, match)["status"] == "finished"
 
 
 def test_caso_8_if_the_next_match_was_fought_changing_the_winner_is_409_and_nothing_changes(client, score_rounds, started_bracket):
@@ -244,6 +278,8 @@ def test_caso_12_the_log_is_oldest_first_and_a_missing_match_is_404(client, cloc
 
 
 def test_caso_13_without_a_token_it_is_401(anon_client, finished_semifinal):
+    """Sin token, 401. El 403 para un usuario sin rol `admin` llega con los roles (otro carril): hasta entonces todo
+    token válido es admin."""
     [semifinals, _] = finished_semifinal
     url = f"/api/v1/matches/{semifinals[0]['id']}/corrections"
 

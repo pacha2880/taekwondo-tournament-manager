@@ -385,7 +385,7 @@ exigir cero rounds.
 
 | # | Situación | Resultado esperado |
 |---|---|---|
-| 1 | Combate `pending` con 1 round cargado; `forfeit` del rojo (se lesionó) | `200`. Los rounds quedan; gana el azul y avanza; `status` `finished` (se peleó), `win_method` `withdrawal`, `forfeited_athlete_id` el rojo, `finished_at` y `result_recorded_by`. |
+| 1 | Combate `pending` con 1 round cargado; `forfeit` del rojo (se lesionó) | `200`. Los rounds quedan; gana el azul y avanza; `status` `finished` (se peleó), `win_method` `withdrawal`, `forfeited_athlete_id` el rojo, `finished_at`; se guarda `result_recorded_by` (no se devuelve). |
 | 2 | Igual, sin rounds | Como en la 0.10.0: `walkover`, ahora con `win_method` `withdrawal`. |
 | 3 | `{"athlete_id": rojo, "win_method": "disqualification"}` (lo marca la mesa) | Igual que 1 o 2 según tenga rounds, con `win_method` `disqualification`. |
 | 4 | Combate terminado, sin los dos atletas, o atleta que no es de los lados | `409`, `409` y `422`, como hoy. |

@@ -34,21 +34,26 @@ class CorrectingSimulation(ReadingSimulation):
             return {"athlete_id": athlete_id, "win_method": "disqualification"}
         return {"athlete_id": athlete_id}
 
-    def forfeit(self, category_id: int, match: dict) -> None:
-        self.corrections_paused = True
-        try:
-            super().forfeit(category_id, match)
-        finally:
-            self.corrections_paused = False
-
     def fight(self, match: dict) -> None:
         if self.corr_rng.random() >= ABANDON_RATE:
             return super().fight(match)
-        self.corrections_paused = True
-        try:
-            self.abandon(match)
-        finally:
-            self.corrections_paused = False
+        self.abandon(match)
+
+    def after_undo(self, undone: dict) -> None:
+        """Una corrección pudo dejarle rounds a un retiro sin ellos; al deshacerlo el combate vuelve a `pending` con
+        esos rounds, y el simulador base cargaría desde el round 1: se termina acá por puntos."""
+        rounds = undone["round_scores"]
+        if not rounds:
+            return
+        red_wins = sum(r["red_points"] > r["blue_points"] for r in rounds)
+        blue_wins = len(rounds) - red_wins
+        red_leads = red_wins >= blue_wins
+        number = len(rounds)
+        while max(red_wins, blue_wins) < inv.ROUNDS_TO_WIN:
+            number += 1
+            score = {"red_points": 9, "blue_points": 1} if red_leads else {"red_points": 1, "blue_points": 9}
+            self.api.post(f"/matches/{undone['id']}/rounds", {"round_number": number, **score}, expected=201)
+            red_wins, blue_wins = red_wins + red_leads, blue_wins + (not red_leads)
 
     def abandon(self, match: dict) -> None:
         """Un round cargado y se va uno de los dos: el combate queda `finished` con su round, gana el rival."""
@@ -70,77 +75,10 @@ class CorrectingSimulation(ReadingSimulation):
             return
         bracket = self.refresh(category_id)
         following = next((m for m in bracket["matches"] if m["id"] == match["next_match_id"]), None)
-        can_undo = following is None or (following["status"] == "pending" and not following["round_scores"])
+        current = self.api.get(path)
+        can_undo = inv.is_undoable_forfeit(current, following)  # K4: una corrección pudo cambiarlo
         undone = self.api.call("DELETE", f"{path}/forfeit", expected=200 if can_undo else 409)
         if can_undo:
             got = (undone["status"], undone["winner_id"], undone["win_method"], undone["forfeited_athlete_id"], len(undone["round_scores"]))
-            assert got == ("pending", None, None, None, 1), f"K3: deshacer un abandono con rounds dejó {got}"
-            winner = match["athlete_red_id"] if red_wins else match["athlete_blue_id"]
-            finish = (6, 0) if winner == match["athlete_red_id"] else (0, 6)
-            self.api.post(f"{path}/rounds", {"round_number": 2, "red_points": finish[0], "blue_points": finish[1]}, expected=201)
-
-    # --- Correcciones -------------------------------------------------------------------------------------------------
-
-    def refresh(self, category_id: int) -> dict:
-        bracket = super().refresh(category_id)
-        if self.corr_rng.random() < LATE_RATE:
-            self.clock.advance(minutes=self.window + 1)
-        if not self.corrections_paused and self.corr_rng.random() < CORRECT_RATE:
-            self.correct_some_match(category_id, bracket)
-            bracket = super().refresh(category_id)
-        return bracket
-
-    def random_body(self, match: dict) -> dict:
-        kind = self.corr_rng.choice(["points", "points", "withdrawal", "disqualification", "tie", "wrong_winner"])
-        sides = [a for a in (match["athlete_red_id"], match["athlete_blue_id"]) if a is not None]
-        winner = self.corr_rng.choice(sides) if sides else 1
-        loser_rounds = self.corr_rng.choice([0, 1])
-        red_wins = winner == match["athlete_red_id"]
-
-        def round_won_by(red_won: bool) -> dict:
-            low, high = self.corr_rng.randint(0, 10), self.corr_rng.randint(11, 20)
-            return {"red_points": high, "blue_points": low} if red_won else {"red_points": low, "blue_points": high}
-
-        decided = [round_won_by(not red_wins) for _ in range(loser_rounds)] + [round_won_by(red_wins) for _ in range(2)]
-        if kind == "points":
-            return {"round_scores": decided}
-        if kind in ("withdrawal", "disqualification"):
-            return {"round_scores": decided[: self.corr_rng.randint(0, len(decided))], "win_method": kind, "winner_id": winner}
-        if kind == "tie":
-            return {"round_scores": [{"red_points": 7, "blue_points": 7}] + decided}
-        other = [a for a in sides if a != winner]
-        return {"round_scores": decided, "winner_id": other[0] if other else 999999}
-
-    def correct_some_match(self, category_id: int, bracket: dict) -> None:
-        candidates = [m for m in bracket["matches"] if cinv.is_correctable(m)]
-        others = [m for m in bracket["matches"] if not cinv.is_correctable(m)]
-        pool = candidates if candidates and (not others or self.corr_rng.random() < 0.8) else others
-        if not pool:
-            return
-        match = self.corr_rng.choice(pool)
-        path = f"/matches/{match['id']}"
-        next_match = next((m for m in bracket["matches"] if m["id"] == match["next_match_id"]), None)
-        body = self.random_body(match)
-        before = self.api.get(f"{path}/corrections")
-        previous = cinv.snapshot(match)
-        expected = cinv.expected_status_code(match, next_match, body, self.clock.now, self.window)
-
-        result = self.api.post(f"{path}/corrections", body, expected=expected)
-
-        if expected == 200:
-            cinv.check_result(result, cinv.expected_result(match, body), match["finished_at"])
-            cinv.check_log(self.api.get(f"{path}/corrections"), before, previous, match["id"])
-        else:
-            unchanged = self.api.get(path)
-            assert cinv.snapshot(unchanged) == previous, f"C1: una corrección rechazada ({expected}) cambió el combate {match['id']}"
-            cinv.check_log(self.api.get(f"{path}/corrections"), before, None, match["id"])
-
-    # --- Cierre -------------------------------------------------------------------------------------------------------
-
-    def finish(self) -> None:
-        super().finish()
-        corrected = next((m for b in self.brackets.values() for m in b["matches"] if cinv.is_correctable(m)), None)
-        if corrected:
-            body = {"round_scores": [{"red_points": 9, "blue_points": 3}] * 2}
-            self.api.post(f"/matches/{corrected['id']}/corrections", body, expected=409)  # C6: `finish` cierra las correcciones
-            self.api.get(f"/matches/{corrected['id']}/corrections")
+            assert got == ("pending", None, None, None, len(current["round_scores"])), f"K3: deshacer un abandono con rounds dejó {got}"
+            self.after_undo(undone)

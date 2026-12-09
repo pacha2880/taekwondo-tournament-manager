@@ -197,6 +197,15 @@ def check_win_methods(bracket: dict) -> None:
             assert m["win_method"] is None, f"K1: {where} con `win_method` {m['win_method']}"
 
 
+def is_undoable_forfeit(match: dict, following: dict | None) -> bool:
+    """K4: se deshace un retiro si el combate tiene `forfeited_athlete_id`, ningún lado ganó ya por puntos los rounds
+    cargados y el combate siguiente sigue `pending` y sin rounds."""
+    wins = Counter(r["round_winner_id"] for r in match["round_scores"])
+    if match["forfeited_athlete_id"] is None or any(count >= ROUNDS_TO_WIN for count in wins.values()):
+        return False
+    return following is None or (following["status"] == "pending" and not following["round_scores"])
+
+
 def is_finished(bracket: dict) -> bool:
     return all(m["status"] in FINAL_STATUSES for m in bracket["matches"])
 

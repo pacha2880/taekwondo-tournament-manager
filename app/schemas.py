@@ -696,8 +696,9 @@ class MatchRead(BaseModel):
     )
     forfeited_athlete_id: int | None = Field(
         default=None,
-        description="Id del atleta que no se presentó al combate, registrado con `POST /matches/{id}/forfeit`. Es nulo "
-        "salvo en un `walkover` por retiro; en un `walkover` automático (rival descalificado o sin rival) también es nulo.",
+        description="Id del atleta que se fue del combate (no se presentó, se lesionó, abandonó o lo descalificó la mesa), "
+        "registrado con `POST /matches/{id}/forfeit`. Es nulo salvo en un `walkover` por retiro y en un `finished` por "
+        "abandono con rounds cargados; en un `walkover` automático (rival descalificado o sin rival) también es nulo.",
     )
     status: MatchStatus = Field(
         description="Estado del combate: `pending` (por jugar o esperando a sus atletas), `bye` (pase directo), "
@@ -926,7 +927,7 @@ class MatchResultSnapshot(BaseModel):
     status: MatchStatus = Field(description="Estado del combate.")
     winner_id: int | None = Field(description="Ganador.")
     win_method: WinMethod | None = Field(description="Motivo de la victoria.")
-    forfeited_athlete_id: int | None = Field(description="Quien se retiró, abandonó o fue descalificado por la mesa.")
+    forfeited_athlete_id: int | None = Field(description="Quien se retiró, abandonó o fue descalificado por la mesa (`walkover` por retiro, o `finished` por abandono con rounds).")
     round_scores: list[RoundScoreCreate] = Field(description="Rounds, en orden.")
 
 

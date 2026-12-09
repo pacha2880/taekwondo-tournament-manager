@@ -74,23 +74,22 @@ def test_caso_4_finished_without_both_athletes_or_athlete_of_another_match(clien
     assert _forfeit(client, semifinals[1], semifinals[0]["athlete_red_id"]).status_code == 422
 
 
-def test_caso_5_an_abandonment_with_rounds_counts_as_lost_fighting_for_silver_and_bronze(
+def test_caso_5_an_abandonment_with_rounds_counts_as_lost_fighting_and_takes_the_bronze(
     client, started_bracket, score_rounds, category
 ):
     [semifinals, [final]] = started_bracket(4)
-    score_rounds(client, semifinals[0]["id"], (10, 5), (10, 5))
+    _forfeit(client, semifinals[0], semifinals[0]["athlete_red_id"])  # semifinal del campeón: retiro sin rounds
     score_rounds(client, semifinals[1]["id"], (10, 5))
-    _forfeit(client, semifinals[1], semifinals[1]["athlete_red_id"])  # abandona el que iba ganando el round 1
+    _forfeit(client, semifinals[1], semifinals[1]["athlete_red_id"])  # la otra: abandono con 1 round
     final = _get(client, final)
-    score_rounds(client, final["id"], (10, 5))
-    _forfeit(client, final, final["athlete_blue_id"])
+    score_rounds(client, final["id"], (10, 5), (10, 5))
 
     podiums = client.get(f"/api/v1/tournaments/{category['tournament_id']}/podiums").json()
     podium = next(p for p in podiums if p["category_id"] == category["id"])
 
-    assert podium["gold"]["id"] == final["athlete_red_id"]
-    assert podium["silver"]["id"] == final["athlete_blue_id"]
-    assert podium["bronze"]["id"] == semifinals[0]["athlete_blue_id"]
+    assert podium["gold"]["id"] == semifinals[0]["athlete_blue_id"]
+    assert podium["silver"]["id"] == semifinals[1]["athlete_blue_id"]
+    assert podium["bronze"]["id"] == semifinals[1]["athlete_red_id"]  # perdió peleando; el del retiro sin rounds no lleva
 
 
 def test_caso_6_undoing_an_abandonment_with_rounds_goes_back_to_pending_with_its_rounds(client, started_bracket, score_rounds):

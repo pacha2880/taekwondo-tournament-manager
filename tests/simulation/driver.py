@@ -259,6 +259,9 @@ class Simulation:
         if self.rng.random() < FINISHED_RESEND_RATE:
             self.api.post(path, {"round_number": len(order) + 1, "red_points": 1, "blue_points": 0}, expected=409)  # terminado
 
+    def after_undo(self, undone: dict) -> None:
+        """Hook: un retiro deshecho vuelve a `pending`; el simulador base lo deja para que `play` lo pelee."""
+
     def forfeit_payload(self, athlete_id: int) -> dict:
         return {"athlete_id": athlete_id}
 
@@ -273,12 +276,13 @@ class Simulation:
             return
         bracket = self.refresh(category_id)
         following = next((m for m in bracket["matches"] if m["id"] == match["next_match_id"]), None)
-        can_undo = following is None or (following["status"] == "pending" and not following["round_scores"])
+        can_undo = inv.is_undoable_forfeit(self.api.get(f"/matches/{match['id']}"), following)  # K4: una corrección pudo cambiarlo
         if can_undo and following and following["athlete_red_id"] and following["athlete_blue_id"] and following["phase"] == "pending":
             phases.exercise(self.api, self.rng, following)  # F13: el siguiente puede quedar llamado o inspeccionado
         undone = self.api.call("DELETE", path, expected=200 if can_undo else 409)
         if can_undo:
             assert undone["status"] == "pending" and undone["winner_id"] is None, "P5: deshacer el retiro no volvió el combate a pendiente"
+            self.after_undo(undone)
             if following:
                 after = self.api.get(f"/matches/{following['id']}")
                 assert (after["phase"], after["red_inspected"], after["blue_inspected"]) == ("pending", False, False), "F13: deshacer el retiro dejó al combate siguiente con fase"
