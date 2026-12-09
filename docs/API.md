@@ -21,8 +21,8 @@ token» en «Ciclo de vida de un torneo»). Todo `POST`, `PUT`, `PATCH` y `DELET
 lecturas de **atletas e inscripciones** piden `Authorization: Bearer <token>` (esas respuestas
 incluyen fecha de nacimiento y peso, y hay menores). El token se obtiene en
 `POST /api/v1/auth/login` (formulario con `username` y `password`), dura 8 horas y no se renueva solo:
-al recibir un `401`, hay que volver a iniciar sesión. La respuesta trae `roles`: por ahora solo existe el
-administrador (`["admin"]`); los usuarios del equipo con otros roles llegan en la 0.12.0.
+al recibir un `401`, hay que volver a iniciar sesión. La respuesta trae `roles` (el administrador del servidor, el
+del `.env`, tiene `["admin"]`; los usuarios del equipo, los que les puso el admin): ver «Usuarios del equipo (0.12.0)».
 
 **Desde un navegador (CORS):** un frontend en otro dominio solo puede leer las respuestas si su origen
 está autorizado en el servidor (variable `CORS_ORIGINS`). Pasale al administrador del servidor el origen
@@ -300,7 +300,29 @@ directos y los que ya nacen terminados no.
 
 ## Mesa, roles y correcciones (0.12.0, en construcción)
 
-Por ahora están los datos; los endpoints llegan en los próximos PRs (grupos «Equipo» y «Premiación»).
+Por ahora están los datos y los usuarios del equipo; el resto llega en los próximos PRs (grupo «Premiación»).
+
+### Usuarios del equipo (0.12.0)
+
+El admin crea los usuarios de la mesa de control, inspección, pesaje y premiación. Son del sistema, no de un torneo.
+Roles (`TeamRole`): `admin`, `control_table`, `inspector`, `weigh_in`, `awards`; un usuario puede tener varios.
+
+- `POST /api/v1/team-users` `{"username": "mesa1", "password": "…", "roles": ["control_table"]}` (token de admin) →
+  `201` con `id`, `username`, `roles`, `is_active`. Nunca devuelve la contraseña ni su hash. `409` si el `username` ya
+  existe o es el del admin del `.env`; `422` si `roles` está vacío, repite o trae un valor desconocido, la contraseña
+  tiene menos de 8 caracteres o el `username` va vacío o pasa de 60.
+- `GET /api/v1/team-users` lista a todos (también los desactivados). `PATCH /api/v1/team-users/{id}` cambia
+  `password`, `roles` (reemplaza la lista entera) o `is_active`; lo que no se envía no cambia (`404` si no existe).
+  No se borran usuarios: se desactivan.
+- **Login**: el mismo `POST /api/v1/auth/login` (formulario) de siempre. Responde `access_token`, `expires_in` y
+  `roles`. Contraseña equivocada, usuario inexistente o desactivado dan el mismo `401` «Usuario o contraseña
+  incorrectos». El token también lleva `roles` como información, pero no decide nada: los roles y `is_active` se leen
+  de la base en cada request, así que un cambio vale desde el siguiente (un usuario desactivado recibe `401` con su
+  token todavía vigente).
+- `GET /api/v1/auth/me` (cualquier token) → `{"username", "roles"}`: sirve al frontend para saber qué pantallas mostrar.
+- Un token válido sin el rol que pide un endpoint recibe `403` «No tienes permiso para esta acción» (por ahora, todo lo
+  que pedía token de admin: los permisos por rol de cada endpoint llegan en un PR aparte). Las lecturas de token
+  opcional responden como sin token si el rol no es `admin`.
 
 - El torneo suma `correction_window_minutes` (30 por defecto): los minutos que tendrá el admin para corregir un combate
   desde que se cargó su resultado.

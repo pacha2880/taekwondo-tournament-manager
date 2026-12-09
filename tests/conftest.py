@@ -2,6 +2,7 @@ import os
 from datetime import datetime, timedelta, timezone
 
 import pytest
+from argon2 import PasswordHasher
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, select
 from sqlalchemy.orm import sessionmaker
@@ -12,11 +13,18 @@ from app.auth import create_access_token
 from app.database import Base, get_db, get_session_factory
 from app.main import app
 from app.models import Category, Gender, GradeGroup
+from app.services import team
 
 
 @pytest.fixture(autouse=True)
 def _long_secret_key(monkeypatch):
     monkeypatch.setenv("SECRET_KEY", "clave-de-prueba-solo-para-pytest-0123456789")
+
+
+@pytest.fixture(autouse=True)
+def _cheap_password_hashing(monkeypatch):
+    """Argon2 con los parámetros por defecto tarda cientos de ms por contraseña: los tests usan el mínimo."""
+    monkeypatch.setattr(team, "_hasher", PasswordHasher(time_cost=1, memory_cost=8, parallelism=1))
 
 
 def database_is_sqlite() -> bool:

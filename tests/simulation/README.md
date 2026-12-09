@@ -25,6 +25,7 @@ todavía sin arreglar se marca en `KNOWN_BUGS` de `test_simulation.py` (`xfail` 
 | `invariants.py` | El oráculo: funciones puras sobre el JSON de la API. `expected_*` calcula lo que debería responder; `check_*` falla con el porqué. |
 | `reads.py` | `ReadingSimulation`: el `Simulation` más lecturas públicas al azar (cola con hora estimada, `/live`, «Mis combates»); es el que corre `test_simulation.py`. |
 | `read_invariants.py` | Invariantes de esas lecturas (`R1` a `R5`): sin datos personales, la hora no baja dentro de un área, un terminado no tiene hora, «Mis combates» sin pases directos. |
+| `team_actions.py`, `test_team_simulation.py` | Usuarios del equipo al azar (0.12.0): crea usuarios con roles, los edita y desactiva, y se loguea. Invariantes `U1` a `U5` (sin contraseñas ni hashes en las respuestas, el login trae los roles asignados, el mismo 401 siempre, los cambios valen con el token de antes, nunca 5xx). Mismas `SIM_SEEDS`. |
 | `test_simulation.py` | Parametriza por semilla y fija el sorteo de las llaves (único punto donde toca `app`). |
 
 ## Registro de invariantes

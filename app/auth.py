@@ -1,11 +1,14 @@
-import secrets
 from datetime import datetime, timedelta, timezone
 
 import jwt
 from fastapi import Depends, HTTPException
 from fastapi.security import OAuth2PasswordBearer
+from sqlalchemy.orm import Session
 
-from app.config import admin_credentials, secret_key
+from app.config import secret_key
+from app.database import get_db
+from app.models import TeamRole
+from app.services import team
 
 ALGORITHM = "HS256"
 TOKEN_TTL = timedelta(hours=8)
@@ -16,16 +19,12 @@ CLOCK_SKEW_LEEWAY = timedelta(seconds=30)
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/v1/auth/login", auto_error=False)
 
 
-def verify_admin_credentials(username: str, password: str) -> bool:
-    expected_username, expected_password = admin_credentials()
-    username_ok = secrets.compare_digest(username.encode(), expected_username.encode())
-    password_ok = secrets.compare_digest(password.encode(), expected_password.encode())
-    return username_ok and password_ok
-
-
-def create_access_token(username: str) -> str:
+def create_access_token(username: str, roles: list[TeamRole] | None = None) -> str:
+    """`roles` va en el token solo como información para el cliente: los permisos se leen de la base en cada request."""
     now = datetime.now(timezone.utc)
     payload = {"sub": username, "iat": now, "exp": now + TOKEN_TTL}
+    if roles is not None:
+        payload["roles"] = sorted(role.value for role in roles)
     return jwt.encode(payload, secret_key(), algorithm=ALGORITHM)
 
 
@@ -33,13 +32,7 @@ def _unauthorized(detail: str) -> HTTPException:
     return HTTPException(status_code=401, detail=detail, headers={"WWW-Authenticate": "Bearer"})
 
 
-def require_api_admin(token: str | None = Depends(oauth2_scheme)) -> str:
-    if token is None:
-        raise _unauthorized("No autenticado: falta el token de acceso")
-    return _admin_username(token)
-
-
-def _admin_username(token: str) -> str:
+def _token_username(token: str) -> str:
     try:
         payload = jwt.decode(
             token,
@@ -52,17 +45,35 @@ def _admin_username(token: str) -> str:
         raise _unauthorized("El token venció; inicia sesión de nuevo") from None
     except jwt.InvalidTokenError:
         raise _unauthorized("Token inválido") from None
-    if payload["sub"] != admin_credentials()[0]:
-        raise _unauthorized("Token inválido")
     return payload["sub"]
 
 
-def is_admin_request(token: str | None = Depends(oauth2_scheme)) -> bool:
-    """Para lecturas públicas que con token de admin devuelven más: sin token es anónimo, con token inválido es 401."""
+def _user_of(token: str, db: Session) -> team.CurrentUser:
+    user = team.current_user(db, _token_username(token))
+    if user is None:
+        raise _unauthorized("Token inválido")
+    return user
+
+
+def require_user(token: str | None = Depends(oauth2_scheme), db: Session = Depends(get_db)) -> team.CurrentUser:
+    """Cualquier usuario con token válido: el admin del `.env` o un usuario del equipo activo."""
+    if token is None:
+        raise _unauthorized("No autenticado: falta el token de acceso")
+    return _user_of(token, db)
+
+
+def require_api_admin(user: team.CurrentUser = Depends(require_user)) -> str:
+    if TeamRole.ADMIN not in user.roles:
+        raise HTTPException(status_code=403, detail="No tienes permiso para esta acción")
+    return user.username
+
+
+def is_admin_request(token: str | None = Depends(oauth2_scheme), db: Session = Depends(get_db)) -> bool:
+    """Para lecturas públicas que con token de admin devuelven más: sin token, o con el de un rol que no es `admin`,
+    es anónimo; con token inválido es 401."""
     if token is None:
         return False
-    _admin_username(token)
-    return True
+    return TeamRole.ADMIN in _user_of(token, db).roles
 
 
 ADMIN_ONLY = [Depends(require_api_admin)]
