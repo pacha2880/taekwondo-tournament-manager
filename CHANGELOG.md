@@ -14,12 +14,17 @@ minor. Las reglas de las migraciones de base de datos están en
 - Cuentas e inscripción pública (0.13.0, primeros datos; los endpoints llegan después): los atletas suman `account_id`
   (la cuenta que los maneja) y las inscripciones `registered_by_account_id` (la cuenta que inscribió; `null` si fue el
   organizador). Por ahora siempre son `null`.
+- Permisos por rol (0.12.0): cada endpoint acepta los roles de la tabla de `docs/API.md` («Qué puede cada rol») y el
+  admin siempre. Mesa de control: llamar, cargar rounds, retiros (y deshacerlos) y el acta; inspector: marcar la
+  inspección; pesaje: `GET /registrations`, pesos, segundo pesaje y descalificación por peso; premiación: la
+  premiación y el acta. Un rol sin permiso recibe `403`. Lo que no está en la tabla sigue solo para el admin; para el
+  admin nada cambia. Rounds, retiros, correcciones y entregas guardan el usuario que los hizo.
 - Usuarios del equipo (0.12.0): `POST`, `GET` y `PATCH /team-users` (solo admin; sin borrado, se desactivan; contraseñas
   con Argon2, nunca devueltas) y `GET /auth/me`. `POST /auth/login` también acepta a esos usuarios (mismo `401` si la
   contraseña es mala, el usuario no existe o está desactivado) y su respuesta y su token traen `roles`; el admin del
   `.env` sigue igual, con `roles: ["admin"]`. Los roles y `is_active` se leen de la base en cada request. Un usuario del
-  equipo con `admin` puede todo lo del admin; con otro rol recibe `403` en los endpoints de admin (los permisos por
-  rol llegan aparte) y las lecturas de token opcional lo tratan como anónimo.
+  equipo con `admin` puede todo lo del admin; con otro rol recibe `403` en los endpoints de admin y las lecturas de
+  token opcional lo tratan como anónimo.
 - Día del evento (0.11.0, primeros datos; los endpoints llegan después): todo torneo nace con 2 áreas de competición,
   «Área 1» (`#1E88E5`) y «Área 2» (`#43A047`).
 - `Tournament` suma `matches_start_at` (hora de inicio de los combates, nula por defecto; con zona al enviarla, en UTC

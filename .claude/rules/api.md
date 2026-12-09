@@ -7,7 +7,12 @@ paths:
 ---
 # Endpoints de `/api/v1`
 
-- **Auth**: por defecto `dependencies=ADMIN_ONLY`. Una lectura pública a propósito va también en
+- **Permisos**: por defecto `dependencies=ADMIN_ONLY`. Si otro rol puede usarlo, la lista de `app/auth.py`
+  (`CONTROL_TABLE`, `INSPECTOR`, `WEIGH_IN`, `AWARDS`, `CONTROL_TABLE_OR_AWARDS`, o una nueva con `require_roles(TeamRole.X, ...)`; el admin siempre
+  pasa); si además guarda quién lo hizo, `username: str = Depends(require_...)`. Todo endpoint nuevo se suma a
+  `PERMISSIONS` de `tests/permissions.py` (`test_every_endpoint_has_its_permissions_decided` falla si falta) y, si
+  cambia lo que puede un rol, a la tabla de `docs/API.md`.
+- **Auth**: una lectura pública a propósito va en
   `PUBLIC_ENDPOINTS` de `tests/test_api_auth.py`. Una lectura pública que con token devuelve más (torneos en
   `draft`, inscritos antes del Pesaje) usa `is_admin_request` + `openapi_extra=OPTIONAL_TOKEN` y va en
   `OPTIONAL_TOKEN_ENDPOINTS`; la regla de qué se oculta vive en `app/api/lifecycle.py`. **Nunca público un endpoint que devuelva fecha de

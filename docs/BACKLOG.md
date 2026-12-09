@@ -266,18 +266,18 @@ Torneo con `matches_start_at` `2027-05-10T13:00:00Z` y `match_duration_minutes` 
 
 Lo que ve Abel está en [`para-abel/mesa-roles-y-correcciones.md`](para-abel/mesa-roles-y-correcciones.md).
 
-- [ ] **Roles** con el login actual, sin Firebase. Los usuarios los crea el admin, y se guardan en una tabla de
+- [x] **Roles** con el login actual, sin Firebase. Los usuarios los crea el admin, y se guardan en una tabla de
       usuarios independiente de quién emite el token. Un usuario puede tener varios roles (por ejemplo, inspector y
       pesaje). Cada acción queda con el usuario que la hizo. [Notion](https://app.notion.com/p/415fae3be03b8164b7b5e59d660226c7)
   - [x] Identidad: `POST/GET/PATCH /team-users`, login de esos usuarios y `GET /auth/me` (filas 1 a 11, 13 a 16 de
-        «Usuarios y roles»). Faltan los permisos por endpoint (fila 12 en cada ruta) y el «quién» (fila 17).
+        «Usuarios y roles»). Permisos por endpoint (fila 12 en cada ruta) y «quién» (fila 17) hechos.
   - **Mesa de control:** una por área (Abel). Llama a los atletas al área y carga rounds y retiros. El rol no se
     ata a un área: cualquier mesa de control opera cualquier área y el frontend filtra (YAGNI).
   - **Inspector:** la mesa de inspección, una sola para todas las áreas. Marca a los inspeccionados.
   - **Pesaje:** solo el pesaje.
   - **Premiación:** ve el lugar de cada competidor en cuanto queda eliminado (1, 2, 3, 4, 5–8…) y marca que ya
     recibió lo suyo (medalla o certificado; qué se entrega lo decide la persona). Podio y ranking no cambian.
-    Endpoints hechos (`GET /tournaments/{id}/awards`, `PUT` y `DELETE /registrations/{id}/award`); falta el permiso por rol.
+    Endpoints y permiso por rol hechos (`GET /tournaments/{id}/awards`, `PUT` y `DELETE /registrations/{id}/award`).
   - El admin puede todo. Solo el admin crea torneos.
 - [x] **Corregir un combate ya cargado** (rounds o ganador), solo el admin, con bitácora (quién, cuándo y el valor
       anterior). Reemplaza a «editar un round».

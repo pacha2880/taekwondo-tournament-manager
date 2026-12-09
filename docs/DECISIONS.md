@@ -1069,7 +1069,7 @@ Detalles que las tablas de casos no decían:
   `withdrawal` con el ganador ganando por puntos, y volver a `pending` dejaría un combate decidido sin terminar.
 - **Si el ganador cambia, el lado reemplazado en el combate siguiente vuelve a «sin inspeccionar»** y un siguiente
   `ready` pasa a `called` (queda el otro lado inspeccionado).
-- **Los permisos por rol no están hechos:** los endpoints nuevos son solo del admin y guardan su `username`.
+- **Los permisos por rol viven en `PERMISSIONS` (`tests/permissions.py`) y en `require_roles` (`app/auth.py`); la tabla del backlog manda.** Los endpoints nuevos guardan su `username`.
 
 ## 2026-12-09 — Esqueleto de la 0.13.0: tokens de Firebase con PyJWT, rutas de la cuenta y bandeja de correos
 

@@ -124,7 +124,7 @@ FINAL_MATCH_STATUSES = (MatchStatus.BYE, MatchStatus.FINISHED, MatchStatus.WALKO
 
 class WeighInStatus(str, enum.Enum):
     """Estado del pesaje de una inscripción: `pending` (sin pesar), `failed_first` (no entró en el peso de su categoría
-    en el primer pesaje; espera la decisión del admin), `second_allowed` (segundo pesaje habilitado), `cleared`
+    en el primer pesaje; espera la decisión del pesaje), `second_allowed` (segundo pesaje habilitado), `cleared`
     (habilitado para competir), `disqualified` (descalificado por peso), `no_show` (no se presentó al pesaje) y
     `not_required` (Festival: no se pesa)."""
 
