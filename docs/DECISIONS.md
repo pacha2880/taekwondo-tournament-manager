@@ -51,6 +51,7 @@ actualiza el estado acá.
 | 2026-12-04 | [Modo caos con Hypothesis; bloqueo de filas contra requests repetidos](#2026-12-04--modo-caos-con-hypothesis-bloqueo-de-filas-contra-requests-repetidos) | Vigente |
 | 2026-12-04 | [Cola de áreas: detalles de la 0.11.0](#2026-12-04--cola-de-áreas-detalles-de-la-0110) | Vigente |
 | 2026-12-04 | [Reglas de la 0.12.0: roles, correcciones, abandono y premiación](#2026-12-04--reglas-de-la-0120-roles-correcciones-abandono-y-premiación) | Vigente |
+| 2026-12-09 | [Premiación: lugar provisional, entrega que no se revierte y desmarcar](#2026-12-09--premiación-lugar-provisional-entrega-que-no-se-revierte-y-desmarcar) | Vigente |
 | 2026-12-07 | [SSE de la pantalla en vivo que escala (0.11.0)](#2026-12-07--sse-de-la-pantalla-en-vivo-que-escala-0110) | Vigente |
 
 ## 2026-09-11 — Render + Neon en vez de Railway/Fly.io/Render-Postgres
@@ -1014,6 +1015,18 @@ Lo que el backlog no decía al escribir las tablas de casos de la 0.12.0 (`BACKL
 - Premiación: quien no se presentó lleva el lugar de la ronda donde quedó eliminado; los descalificados del pesaje no
   tienen lugar ni entrega; Festival tiene lugar nulo pero se marca la entrega (todos reciben); la exhibición no entra.
 - El acta lleva los campos de su tabla, con token (mesa de control, premiación y admin), y solo de categorías.
+
+## 2026-12-09 — Premiación: lugar provisional, entrega que no se revierte y desmarcar
+
+Detalles de la premiación (0.12.0) que las tablas no decían; son técnicos y de bajo riesgo, y se pueden revisar.
+
+- **Se puede marcar la entrega con un lugar provisional.** Quien perdió una semifinal es 3–4 hasta que se define la final y
+  ya tiene lugar, así que se le puede entregar lo suyo desde ese momento: la mesa no espera a que termine la categoría.
+- **La entrega no se revierte si el lugar cambia después.** Marcar guarda hora y quién; si el lugar se afina (3–4 pasa a 3
+  o 4) o el podio se corrige, la marca queda. Cambiar lo entregado es decisión de la persona, que ve el lugar nuevo.
+- **`DELETE` funciona con el torneo `finished`**, igual que `PUT`: un error de la mesa se arregla mientras se pueda leer
+  la premiación (`in_progress` o `finished`); antes de empezar, `409`.
+- Los `PUT` y `DELETE` calculan los lugares solo de la categoría de la inscripción, no del torneo entero.
 
 ## 2026-12-07 — SSE de la pantalla en vivo que escala (0.11.0)
 

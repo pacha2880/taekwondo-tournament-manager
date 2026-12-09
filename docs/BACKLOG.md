@@ -277,6 +277,7 @@ Lo que ve Abel está en [`para-abel/mesa-roles-y-correcciones.md`](para-abel/mes
   - **Pesaje:** solo el pesaje.
   - **Premiación:** ve el lugar de cada competidor en cuanto queda eliminado (1, 2, 3, 4, 5–8…) y marca que ya
     recibió lo suyo (medalla o certificado; qué se entrega lo decide la persona). Podio y ranking no cambian.
+    Endpoints hechos (`GET /tournaments/{id}/awards`, `PUT` y `DELETE /registrations/{id}/award`); falta el permiso por rol.
   - El admin puede todo. Solo el admin crea torneos.
 - [ ] **Corregir un combate ya cargado** (rounds o ganador), solo el admin, con bitácora (quién, cuándo y el valor
       anterior). Reemplaza a «editar un round».
@@ -286,7 +287,7 @@ Lo que ve Abel está en [`para-abel/mesa-roles-y-correcciones.md`](para-abel/mes
     409.
 - [ ] **Lesión o abandono en medio del combate** (hoy el retiro exige cero rounds): los rounds cargados quedan y gana
       el rival. Y **motivo de la victoria**, lo mínimo: puntos, retiro o descalificación.
-- [ ] Datos para el acta imprimible: el frontend imprime; la API no genera `.docx`.
+- [x] Datos para el acta imprimible: el frontend imprime; la API no genera `.docx`.
 - Un round empatado sigue rechazándose (422): la mesa carga la diferencia (decisión del 2026-12-01).
 
 ### Tablas de casos de la 0.12.0

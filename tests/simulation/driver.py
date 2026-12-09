@@ -10,6 +10,7 @@ from datetime import timedelta
 
 from tests.simulation import invariants as inv
 from tests.simulation import phases
+from tests.simulation.award_actions import AwardActions
 from tests.simulation.generator import TOURNAMENT_DATE, AthleteSpec, TournamentSpec
 from tests.simulation.queue_actions import QueueActions
 
@@ -56,6 +57,7 @@ class Simulation:
         self.athletes: dict[int, AthleteSpec] = {}
         self.seen_phase: dict[int, int] = {}
         self.queue = QueueActions(self)
+        self.awards = AwardActions(self)
 
     def run(self) -> None:
         self.create_tournament()
@@ -63,11 +65,14 @@ class Simulation:
         self.register_athletes()
         self.weigh_in()
         self.queue.prepare()
+        self.awards.before_start()
         self.start()
         self.queue.after_start()
         self.play()
         self.queue.exhibition()
+        self.awards.before_finish()
         self.finish()
+        self.awards.after_finish()
 
     # --- Preparación e inscripción --------------------------------------------------------------------------------
 
@@ -234,6 +239,7 @@ class Simulation:
                 self.fight(match)
             self.refresh(category_id)
             self.queue.tick()
+            self.awards.tick(category_id)
         for category_id, bracket in self.brackets.items():
             assert inv.is_finished(bracket), f"T1: la llave de la categoría {category_id} quedó con combates sin jugar"
 

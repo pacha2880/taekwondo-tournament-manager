@@ -56,6 +56,16 @@ minor. Las reglas de las migraciones de base de datos están en
     eventos `snapshot` y `area`, sin marcador en vivo). La foto y los eventos se calculan una vez por versión y los
     comparten todos los clientes; uno que quedó muy atrás recibe `snapshot`.
 - `scripts/load_test_live.py`: prueba de carga local del stream (fuera del CI).
+- Premiación y datos del acta (0.12.0, grupo «Premiación»; por ahora solo admin, los permisos por rol llegan aparte),
+  con el torneo `in_progress` o `finished` (`409` antes):
+  - `GET /tournaments/{id}/awards`: una fila por inscripción de cada categoría, por categoría y lugar, con
+    `place_min` y `place_max` (1, 2, 3, 4, 5–8, 9–16…; nulos mientras sigue compitiendo, si quedó descalificado en el
+    pesaje y en Festival) y si ya se entregó lo suyo. Los lugares 1 a 3 son los del podio, que no cambia. Sin CI, fecha
+    de nacimiento ni peso; las llaves de exhibición no entran.
+  - `PUT` y `DELETE /registrations/{id}/award`: marcar y desmarcar la entrega, con la hora (UTC) y quién la marcó.
+    `409` si todavía no tiene lugar (salvo en Festival, donde todos reciben).
+  - `GET /categories/{id}/scoresheet`: los datos del acta de la categoría (torneo, área, combates con rounds, ganador y
+    motivo, y los lugares). El frontend imprime; la API no genera el documento.
 
 ### Migración
 - `b2d7f4a91c38` crea `areas` (con las 2 áreas por defecto en cada torneo sin iniciar: `draft`, `registration_open` o
