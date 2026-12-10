@@ -13,10 +13,8 @@ minor. Las reglas de las migraciones de base de datos están en
 ### Added
 - El admin corrige hasta iniciar (0.13.0): con el torneo en `weigh_in`, `POST` y `DELETE /registrations` ya no dan `409`
   para el admin (inscribe, con las mismas reglas de encaje, y retira con pesaje cargado o sin él), y `PATCH
-  /athletes/{id}` pide confirmar (`confirm_withdrawal`) cuando el cambio saca al atleta de su categoría; confirmado,
-  la inscripción pasa sola a la categoría del torneo donde ahora encaja (pesaje `pending` sin pesos, `not_required`
-  en Festival) y, si no encaja en ninguna, se retira; la respuesta trae `moved_registrations` y
-  `withdrawn_category_ids` (vale también con las inscripciones abiertas y para la cuenta). Nuevo `PATCH /registrations/{id}` (solo admin) con
+  /athletes/{id}` pide confirmar (`confirm_withdrawal`) cuando el cambio saca al atleta de su categoría, como con las
+  inscripciones abiertas (ver «Changed»). Nuevo `PATCH /registrations/{id}` (solo admin) con
   `{"category_id": …}`: pasa la inscripción a otra categoría del mismo torneo donde el atleta encaje y reinicia el
   pesaje (`pending` sin pesos, `not_required` en Festival). Con el torneo iniciado, todo eso sigue dando `409`. La
   cuenta no cambia: no inscribe ni retira desde el pesaje. No se reenvían los correos de cierre.
@@ -122,6 +120,11 @@ minor. Las reglas de las migraciones de base de datos están en
   `points` en los `finished` y `withdrawal` en los `walkover` por retiro. Todo aditivo.
 
 ### Changed
+- Cambio de comportamiento de `PATCH /api/v1/athletes/{id}` y `/account/athletes/{id}` con `confirm_withdrawal=true`
+  (con inscripciones abiertas, y para el admin también en pesaje): confirmar ya no borra la inscripción si el atleta
+  encaja en otra categoría del torneo; la inscripción pasa sola a ella (pesaje `pending` sin pesos, `not_required` en
+  Festival; si hay más de una, la que no es Festival de menor id) y solo se retira si no encaja en ninguna. La
+  respuesta trae `moved_registrations` y `withdrawn_category_ids` (campos nuevos, aditivos).
 - `PATCH /api/v1/tournaments/{id}`: con atletas inscritos, la fecha del torneo no puede pasar a otro año (`409`). La
   edad se cuenta por el año del torneo y el cambio dejaba a los inscritos fuera de su división de edad.
 

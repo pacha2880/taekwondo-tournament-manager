@@ -9,11 +9,14 @@ from sqlalchemy.orm import Session
 from app.models import Account, Athlete, Category, Registration, TournamentStatus, WeighInStatus
 from app.services.accounts import owned_registration_or_404
 from app.services.eligibility import category_mismatch
-from app.services.tournament_access import is_hidden_from_public, lock_tournament_or_404, require_tournament_status
+from app.services.tournament_access import (
+    ADMIN_CORRECTION_STATUSES,
+    is_hidden_from_public,
+    lock_tournament_or_404,
+    require_tournament_status,
+)
 
 NOT_OPEN = "Las inscripciones no están abiertas"
-# Hasta iniciar el admin corrige (inscribe, retira, cambia de categoría); la cuenta solo con las inscripciones abiertas.
-ADMIN_CORRECTION_STATUSES = (TournamentStatus.REGISTRATION_OPEN, TournamentStatus.WEIGH_IN)
 
 
 def register_athlete(db: Session, athlete: Athlete, category_id: int, by_account: Account | None = None) -> Registration:

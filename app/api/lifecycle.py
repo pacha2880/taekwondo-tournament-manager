@@ -2,7 +2,11 @@ from fastapi import HTTPException
 
 from app import clock
 from app.models import FINAL_MATCH_STATUSES, Bracket, Tournament, TournamentStatus
-from app.services.tournament_access import is_hidden_from_public, require_tournament_status  # noqa: F401 (reexportados)
+from app.services.tournament_access import (  # noqa: F401 (reexportados)
+    ADMIN_CORRECTION_STATUSES,
+    is_hidden_from_public,
+    require_tournament_status,
+)
 
 
 # Un torneo en preparación solo lo ve el admin. La misma regla en Python y como condición SQL para las listas.

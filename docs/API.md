@@ -493,11 +493,14 @@ distinguir mayúsculas ni tildes (`perez` encuentra a `Pérez`). Sin `q`, o con 
 `"ci": null` (o `""`); para quitar la estatura, `"height_cm": null`. Si el cambio de **género, peso, grado o fecha de nacimiento** deja al atleta fuera de una categoría en la que
 está inscrito:
 
-- En un torneo **con inscripciones abiertas** responde `409` y no cambia nada; `detail` nombra las categorías
-  afectadas. Para aceptarlo, repetir la misma petición con `?confirm_withdrawal=true`: el atleta se guarda y se lo
-  retira de esas categorías.
-- En un torneo **en pesaje o en curso** responde `409` aunque se envíe `confirm_withdrawal=true` (las inscripciones
-  ya cerraron): ese cambio no se puede hacer.
+- En un torneo **con inscripciones abiertas**, y para el admin también **en pesaje**, responde `409` y no cambia nada;
+  `detail` nombra las categorías afectadas. Para aceptarlo, repetir la misma petición con `?confirm_withdrawal=true`:
+  el atleta se guarda y su inscripción **pasa sola** a la categoría del mismo torneo donde ahora encaja (pesaje
+  `pending` sin pesos, `not_required` en Festival; si hay varias, la que no es Festival de menor id), y se informa en
+  `moved_registrations` (`registration_id`, `category_id`). Solo si no encaja en ninguna se la retira
+  (`withdrawn_category_ids`). Atención: antes confirmar siempre borraba la inscripción; ya no.
+- En un torneo **en pesaje** (cuenta) o **en curso** (todos) responde `409` aunque se envíe `confirm_withdrawal=true`:
+  ese cambio no se puede hacer (la cuenta pide la corrección al admin).
 - En un torneo **finalizado** se permite y la inscripción queda como estaba.
 
 Los dos `409` solo se distinguen por el texto. Lo práctico es mostrar `detail` al usuario y ofrecer

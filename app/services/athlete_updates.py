@@ -11,8 +11,7 @@ from app.models import Account, Athlete, TournamentStatus, WeighInStatus
 from app.schemas import AthleteRead, AthleteSavedRead, AthleteUpdate, MovedRegistration
 from app.services.athlete_duplicates import similar_athlete_ids
 from app.services.eligibility import category_mismatch
-from app.services.registration_rules import ADMIN_CORRECTION_STATUSES
-from app.services.tournament_access import lock_tournament_or_404
+from app.services.tournament_access import ADMIN_CORRECTION_STATUSES, lock_tournament_or_404
 
 FIELDS_THAT_AFFECT_CATEGORY = ("gender", "weight_kg", "grade", "birth_date")
 CI_TAKEN_FOR_ADMIN = "Ya existe un atleta con ese CI"
@@ -80,7 +79,8 @@ def withdraw_registrations_that_no_longer_fit(
             "del torneo donde encaje o, si no encaja en ninguna, se lo retira",
         )
     for registration in no_longer_fit:
-        new_category = next((c for c in registration.category.tournament.categories if category_mismatch(proposed, c) is None), None)
+        fitting = [c for c in registration.category.tournament.categories if category_mismatch(proposed, c) is None]
+        new_category = min(fitting, key=lambda c: (c.is_festival, c.id), default=None)  # determinista: no Festival primero
         if new_category is None:
             outcome["withdrawn"].append(registration.category_id)
             db.delete(registration)

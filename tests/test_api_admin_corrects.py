@@ -152,7 +152,7 @@ def test_caso_3_categoria_de_otro_torneo_es_422_e_inexistentes_404(
     assert change_category(client, {"id": 999999}, category).status_code == 404
 
 
-def test_caso_4_en_pesaje_un_cambio_que_lo_saca_de_su_categoria_pide_confirmar_y_la_inscripcion_pasa_sola(
+def test_caso_4_y_4b_en_pesaje_un_cambio_que_lo_saca_pide_confirmar_y_la_inscripcion_pasa_sola(
     client, athlete, category, other_category, tournament, set_tournament_status
 ):
     registration = register(client, athlete, category).json()
@@ -178,7 +178,7 @@ def test_caso_4_en_pesaje_un_cambio_que_lo_saca_de_su_categoria_pide_confirmar_y
     ]
 
 
-def test_caso_4_si_no_encaja_en_ninguna_categoria_se_retira_y_la_respuesta_lo_dice(
+def test_caso_4c_si_no_encaja_en_ninguna_categoria_se_retira_y_la_respuesta_lo_dice(
     client, athlete, category, tournament, set_tournament_status
 ):
     registration = register(client, athlete, category).json()
@@ -191,7 +191,7 @@ def test_caso_4_si_no_encaja_en_ninguna_categoria_se_retira_y_la_respuesta_lo_di
     assert listed(client, tournament) == [] and registration["id"]
 
 
-def test_caso_4_si_ahora_encaja_en_festival_pasa_a_not_required(client, athlete, category, tournament, set_tournament_status, db_session):
+def test_caso_4b_si_ahora_encaja_en_festival_pasa_a_not_required(client, athlete, category, tournament, set_tournament_status, db_session):
     register(client, athlete, category)
     set_tournament_status(client, tournament["id"], "weigh_in")
 

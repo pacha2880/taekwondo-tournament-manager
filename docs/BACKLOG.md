@@ -566,7 +566,7 @@ el admin:
 | 1 | `POST /registrations` con el torneo en `weigh_in` | `201` con las mismas reglas de encaje; nace `pending` (Festival `not_required`). |
 | 2 | `DELETE /registrations/{id}` en `weigh_in` | `204`, con pesaje cargado o sin él. |
 | 3 | `PATCH /registrations/{id}` `{"category_id": …}` en `registration_open` o `weigh_in` | `200`. Otra categoría del mismo torneo (`422` si no) donde el atleta encaje (`422`); la misma categoría no cambia nada. El pesaje vuelve a `pending` y se borran los pesos, o `not_required` si la nueva es Festival. Bloquea el torneo. |
-| 4 | `PATCH /athletes/{id}` en `weigh_in` con un cambio que lo saca de su categoría | Como con inscripciones abiertas: `409` con las categorías afectadas, y con `confirm_withdrawal=true` se lo retira; después el admin lo inscribe en la nueva. |
+| 4 | `PATCH /athletes/{id}` en `weigh_in` con un cambio que lo saca de su categoría | Como con inscripciones abiertas: `409` con las categorías afectadas y sin cambiar nada. Con `confirm_withdrawal=true`, ver 4b y 4c. |
 | 4b | El mismo `PATCH` con `confirm_withdrawal=true` (en `registration_open` o `weigh_in`; la cuenta solo en `registration_open`) | La inscripción pasa sola a la categoría del mismo torneo donde ahora encaja, con el pesaje en `pending` y sin pesos (`not_required` si es Festival). La respuesta trae `moved_registrations` (`registration_id` y `category_id`). Decisión del usuario 2026-12-10: no hace falta retirar y volver a inscribir. |
 | 4c | Lo mismo, pero no encaja en ninguna categoría del torneo | Se la retira (como hasta ahora) y la respuesta lo dice en `withdrawn_category_ids`. |
 | 5 | `PATCH /athletes/{id}` en `weigh_in` que no lo saca de su categoría | `200`, como hoy. |
