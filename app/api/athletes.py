@@ -145,5 +145,5 @@ def update_athlete(
     athlete = get_athlete_or_404(db, athlete_id)
     if payload.club_id is not None:
         get_club_or_404(db, payload.club_id)
-    apply_athlete_update(db, athlete, payload, confirm_withdrawal, CI_TAKEN_FOR_ADMIN)
-    return saved_athlete(db, athlete)
+    outcome = apply_athlete_update(db, athlete, payload, confirm_withdrawal, CI_TAKEN_FOR_ADMIN)
+    return saved_athlete(db, athlete, outcome)

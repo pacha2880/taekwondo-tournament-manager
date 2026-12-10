@@ -148,8 +148,8 @@ def update_my_athlete(
     athlete = owned_athlete_or_404(db, account, athlete_id)
     if payload.club_id is not None:
         get_club_or_404(db, payload.club_id)
-    apply_athlete_update(db, athlete, payload, confirm_withdrawal, CI_TAKEN, account=account)
-    return saved_athlete(db, athlete)
+    outcome = apply_athlete_update(db, athlete, payload, confirm_withdrawal, CI_TAKEN, account=account)
+    return saved_athlete(db, athlete, outcome)
 
 
 @router.get(

@@ -205,16 +205,33 @@ def test_update_that_no_longer_fits_needs_confirmation_and_changes_nothing(clien
 
 
 @pytest.mark.parametrize("change", [{"weight_kg": 50}, {"gender": "female"}])
-def test_confirmed_update_withdraws_the_athlete_from_the_categories_where_it_no_longer_fits(
+def test_confirmed_update_moves_the_registration_to_the_category_where_it_now_fits(
     client, athlete, category, change
 ):
-    client.post("/api/v1/registrations", json={"athlete_id": athlete["id"], "category_id": category["id"]})
+    registration = client.post("/api/v1/registrations", json={"athlete_id": athlete["id"], "category_id": category["id"]}).json()
 
     resp = client.patch(f"/api/v1/athletes/{athlete['id']}", params={"confirm_withdrawal": True}, json=change)
 
     assert resp.status_code == 200
-    assert resp.json() == {**athlete, **change}
+    body = resp.json()
+    assert {k: body[k] for k in _as_read(athlete)} == {**_as_read(athlete), **change}
     assert _registrations(client, category) == []
+    moved = client.get("/api/v1/registrations").json()
+    assert [(r["id"], r["weigh_in_status"]) for r in moved] == [(registration["id"], "pending")]
+    assert body["moved_registrations"] == [{"registration_id": registration["id"], "category_id": moved[0]["category"]["id"]}]
+    assert body["withdrawn_category_ids"] == []
+
+
+def test_confirmed_update_withdraws_the_athlete_when_it_fits_no_category_of_the_tournament(client, athlete, category):
+    client.post("/api/v1/registrations", json={"athlete_id": athlete["id"], "category_id": category["id"]})
+
+    resp = client.patch(
+        f"/api/v1/athletes/{athlete['id']}", params={"confirm_withdrawal": True}, json={"birth_date": "2040-01-01"}
+    )
+
+    assert resp.status_code == 200
+    assert (resp.json()["moved_registrations"], resp.json()["withdrawn_category_ids"]) == ([], [category["id"]])
+    assert client.get("/api/v1/registrations").json() == []
 
 
 @pytest.mark.parametrize("change", [{"weight_kg": 50}, {"gender": "female"}])
@@ -485,4 +502,4 @@ def test_eligible_categories_requires_token(anon_client, athlete, tournament):
 
 def _as_read(created):
     """Lo que devuelve un `GET`: lo mismo que el `POST` o el `PATCH`, sin el aviso de parecidos."""
-    return {key: value for key, value in created.items() if key != "similar_athlete_ids"}
+    return {key: value for key, value in created.items() if key not in ("similar_athlete_ids", "moved_registrations", "withdrawn_category_ids")}

@@ -233,10 +233,24 @@ class AthleteRead(AthleteBase):
     account_id: int | None = Field(description="Cuenta que maneja al atleta. `null` si no tiene cuenta.")
 
 
+class MovedRegistration(BaseModel):
+    registration_id: int = Field(description="Inscripción que pasó a otra categoría.")
+    category_id: int = Field(description="Categoría nueva, la del mismo torneo donde ahora encaja el atleta.")
+
+
 class AthleteSavedRead(AthleteRead):
     similar_athlete_ids: list[int] = Field(
         description="Ids de atletas parecidos (mismo nombre sin tildes ni mayúsculas y misma fecha de nacimiento). "
         "Es solo un aviso: el atleta se guardó igual."
+    )
+    moved_registrations: list[MovedRegistration] = Field(
+        default_factory=list,
+        description="Inscripciones que pasaron solas a la categoría donde el atleta ahora encaja (pesaje vuelto a "
+        "`pending` y sin pesos). Vacío si el cambio no sacó al atleta de ninguna.",
+    )
+    withdrawn_category_ids: list[int] = Field(
+        default_factory=list,
+        description="Categorías de las que se lo retiró porque no encaja en ninguna otra del torneo.",
     )
 
 

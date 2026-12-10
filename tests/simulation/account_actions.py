@@ -220,8 +220,10 @@ class AccountSimulation:
                 return
             saved = self.act(who, "PATCH", url, 200, json=change, params={"confirm_withdrawal": True})
             registrations = self.accounts[who]["registrations"]
+            new = self.expected_category(proposed)
             for registration_id in [r for r, (a, _) in registrations.items() if a == athlete["id"]]:
-                del registrations[registration_id]
+                registrations[registration_id] = (athlete["id"], new["id"])  # N6: pasa sola a la categoría donde ahora encaja
+            assert [m["category_id"] for m in saved["moved_registrations"]] == [new["id"]], f"N6: {saved['moved_registrations']}"
         else:
             saved = self.act(who, "PATCH", url, 200, json=change)
         if field == "name":

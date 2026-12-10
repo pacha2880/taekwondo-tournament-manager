@@ -152,7 +152,7 @@ def test_caso_3_categoria_de_otro_torneo_es_422_e_inexistentes_404(
     assert change_category(client, {"id": 999999}, category).status_code == 404
 
 
-def test_caso_4_en_pesaje_un_cambio_que_lo_saca_de_su_categoria_pide_confirmar_y_luego_se_reinscribe(
+def test_caso_4_en_pesaje_un_cambio_que_lo_saca_de_su_categoria_pide_confirmar_y_la_inscripcion_pasa_sola(
     client, athlete, category, other_category, tournament, set_tournament_status
 ):
     registration = register(client, athlete, category).json()
@@ -166,12 +166,41 @@ def test_caso_4_en_pesaje_un_cambio_que_lo_saca_de_su_categoria_pide_confirmar_y
     assert client.get(url).json()["weight_kg"] == 40.5
     assert len(listed(client, tournament)) == 1
 
+    client.post(f"{REGISTRATIONS}/{registration['id']}/weigh-in", json={"weight_kg": 40.5})
+
     confirmed = client.patch(url, params={"confirm_withdrawal": True}, json={"weight_kg": 43})
 
     assert confirmed.status_code == 200
-    assert listed(client, tournament) == []
-    again = register(client, athlete, other_category)
-    assert (again.status_code, again.json()["weigh_in_status"]) == (201, "pending")
+    assert confirmed.json()["moved_registrations"] == [{"registration_id": registration["id"], "category_id": other_category["id"]}]
+    only = listed(client, tournament)
+    assert [(r["id"], r["category"]["id"], r["weigh_in_status"], r["first_weight_kg"]) for r in only] == [
+        (registration["id"], other_category["id"], "pending", None)
+    ]
+
+
+def test_caso_4_si_no_encaja_en_ninguna_categoria_se_retira_y_la_respuesta_lo_dice(
+    client, athlete, category, tournament, set_tournament_status
+):
+    registration = register(client, athlete, category).json()
+    set_tournament_status(client, tournament["id"], "weigh_in")
+
+    resp = client.patch(f"/api/v1/athletes/{athlete['id']}", params={"confirm_withdrawal": True}, json={"birth_date": "2040-01-01"})
+
+    assert resp.status_code == 200
+    assert (resp.json()["moved_registrations"], resp.json()["withdrawn_category_ids"]) == ([], [category["id"]])
+    assert listed(client, tournament) == [] and registration["id"]
+
+
+def test_caso_4_si_ahora_encaja_en_festival_pasa_a_not_required(client, athlete, category, tournament, set_tournament_status, db_session):
+    register(client, athlete, category)
+    set_tournament_status(client, tournament["id"], "weigh_in")
+
+    resp = client.patch(
+        f"/api/v1/athletes/{athlete['id']}", params={"confirm_withdrawal": True}, json={"birth_date": "2018-01-01"}
+    )
+
+    assert resp.status_code == 200
+    assert [r["weigh_in_status"] for r in listed(client, tournament)] == ["not_required"]
 
 
 @pytest.mark.parametrize("change", [{"weight_kg": 41}, {"grade": "kup_7"}, {"name": "Juan P."}])

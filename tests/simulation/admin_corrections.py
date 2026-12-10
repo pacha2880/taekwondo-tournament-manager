@@ -5,8 +5,8 @@ No importa `app`: el oráculo es `tests/simulation/invariants.py` y la tabla «E
 backlog. Invariantes (códigos `X1`..`X5` del README):
 X1 inscribir en pesaje da `201` solo donde encaja el atleta (`422` en otra, `409` si ya está inscrito) y nace `pending`
 (`not_required` en Festival); X2 todas las inscripciones encajan siempre con su atleta según el oráculo, también tras
-editar o retirar; X3 editar a un atleta que deja de encajar es `409` sin cambiar nada, y con `confirm_withdrawal` lo
-retira; X4 cambiar de categoría a una donde no encaja es `422`, y a la misma no toca el pesaje; X5 tras iniciar, inscribir,
+editar o retirar; X3 editar a un atleta que deja de encajar es `409` sin cambiar nada, y con `confirm_withdrawal` su
+inscripción pasa sola a la única categoría donde encaja, con el pesaje reiniciado (o se retira si no encaja en ninguna); X4 cambiar de categoría a una donde no encaja es `422`, y a la misma no toca el pesaje; X5 tras iniciar, inscribir,
 retirar y cambiar de categoría dan `409` y no cambia nada. Nunca un 5xx (`N4`).
 """
 
@@ -118,8 +118,12 @@ class AdminCorrectionSimulation:
             assert self.call("GET", url, 200)["weight_kg"] == athlete["weight_kg"], "X3: el 409 cambió el atleta"
             if self.rng.random() < 0.5:
                 return
-            self.call("PATCH", url, 200, json=change, params={"confirm_withdrawal": True})
-            del self.registrations[registration_id]
+            saved = self.call("PATCH", url, 200, json=change, params={"confirm_withdrawal": True})
+            # X3: la inscripción pasa sola a la única categoría donde ahora encaja, con el pesaje reiniciado
+            new = self.expected_category(proposed)
+            assert saved["moved_registrations"] == [{"registration_id": registration_id, "category_id": new["id"]}], f"X3: {saved['moved_registrations']} ≠ pasar a {new['name']}"
+            assert saved["withdrawn_category_ids"] == [], "X3: se retiró a quien encajaba en otra categoría"
+            self.registrations[registration_id].update(category_id=new["id"], weigh_in_status="not_required" if new["is_festival"] else "pending")
         else:
             self.call("PATCH", url, 200, json=change)
         self.athletes[athlete["id"]] = proposed

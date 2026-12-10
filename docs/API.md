@@ -103,7 +103,9 @@ torneo o el atleta no encaja ahí; `404` si no existe), en `registration_open` o
 se borran los pesos (`not_required` si la nueva es Festival), y con la misma categoría no cambia nada. Con el torneo en
 preparación, en curso o finalizado, inscribir, retirar y cambiar de categoría dan `409`. Editar un atleta (`PATCH
 /athletes/{id}`) con un cambio que lo saca de su categoría, en `registration_open` o `weigh_in`, responde `409` con las
-categorías afectadas y, con `confirm_withdrawal=true`, lo retira; después hay que inscribirlo en la nueva. Las cuentas
+categorías afectadas y, con `confirm_withdrawal=true`, la inscripción pasa sola a la categoría del mismo torneo donde
+ahora encaja (pesaje `pending` sin pesos, `not_required` en Festival: `moved_registrations`) o, si no encaja en ninguna, se
+retira (`withdrawn_category_ids`). Lo mismo vale con las inscripciones abiertas y para la cuenta. Las cuentas
 inscriben y retiran solo con las inscripciones abiertas; su `PATCH` en `weigh_in` sigue dando `409` si el atleta deja de
 encajar.
 
