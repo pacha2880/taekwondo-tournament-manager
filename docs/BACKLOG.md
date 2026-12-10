@@ -461,7 +461,7 @@ cuentas de instructores, padres y atletas. Sin cambio incompatible para el front
 - [ ] **El admin corrige hasta iniciar**: después del cierre y durante el pesaje, el admin puede editar cualquier
       atleta (género, grado…), inscribir, retirar y cambiar de categoría, porque «siempre hay algún error». Al iniciar
       (sorteo) se congela. Revisar qué permite hoy en `weigh_in`.
-- [ ] **Correo al cerrar inscripciones** con [Brevo](https://www.brevo.com) (300 por día gratis): cada cuenta recibe
+- [x] **Correo al cerrar inscripciones** con [Brevo](https://www.brevo.com) (300 por día gratis): cada cuenta recibe
       su lista de inscritos (atletas, categorías y modalidades) y el organizador una copia de cada lista. Sin correo
       por cada inscripción. Los correos de Firebase (verificación, contraseña) van aparte.
   - Sale en el momento en que vence la fecha límite, sin cron: un vigilante dentro del proceso revisa al arrancar y
@@ -581,10 +581,11 @@ el admin:
 | 1 | Vence la fecha límite (o el admin usa `close-registration`, que la pone en ahora) | El vigilante, dentro del minuto, arma los correos del torneo, los guarda en la bandeja y llena `closing_emails_queued_at`, todo en una transacción con el torneo bloqueado. Después los envía. |
 | 2 | Cada cuenta con al menos un atleta suyo inscrito en el torneo | Un correo a su `email`: el torneo (nombre, fecha y lugar) y, por atleta, nombre, categoría (`name`) y modalidad. Sin CI, fecha de nacimiento ni peso. Se agrupa por la cuenta dueña del atleta, no por quién lo inscribió. |
 | 3 | Cuenta sin atletas inscritos en ese torneo | Sin correo. |
-| 4 | Copia al organizador | Un solo correo a `ORGANIZER_EMAIL` con la lista de cada cuenta. Sin `ORGANIZER_EMAIL` no hay copia. Los atletas sin cuenta no van. |
+| 3b | Cuenta desactivada (`is_active` falso) con atletas inscritos | No recibe su correo; sus atletas sí van en la copia del organizador (fila 4). |
+| 4 | Copia al organizador | Un solo correo a `ORGANIZER_EMAIL` con la lista de cada cuenta, también las desactivadas. Sin `ORGANIZER_EMAIL` no hay copia. Los atletas sin cuenta no van. |
 | 5 | Una sola vez | Con `closing_emails_queued_at` lleno no se vuelve a armar: ni en la vuelta siguiente, ni con un request, ni tras un reinicio, ni con dos vueltas a la vez. |
 | 6 | Con `BREVO_API_KEY` | Cada correo `pending` sale por la API de Brevo (`httpx`), con `MAIL_FROM` de remitente; si sale bien queda `sent` con `sent_at`. |
-| 7 | Brevo falla (red, `4xx`, `5xx`) | `attempts` + 1 y `last_error`; se reintenta en la vuelta siguiente; con 5 intentos queda `failed` y no se reintenta. Un correo que falla no frena a los demás. |
+| 7 | Brevo falla (red, `4xx`, `5xx`) | Se registra en el log (sin la clave). `attempts` + 1 y `last_error`; se reintenta en la vuelta siguiente; con 5 intentos queda `failed` y no se reintenta. Un correo que falla no frena a los demás. Si Brevo rechaza la clave (`401`/`403`), el correo queda `held` con el error, sin gastar intentos, y la vuelta se corta; el admin lo reintenta con la fila 8b. |
 | 8 | Sin `BREVO_API_KEY` | Los correos se guardan `held`: quedan en la bandeja sin enviarse. Si después se configura la clave no salen solos. |
 | 8b | `POST /tournaments/{id}/outbox/retry` (admin) | `200` con la bandeja: los `held` y `failed` del torneo vuelven a `pending` con `attempts` en 0 y `last_error` nulo, y salen en la vuelta siguiente del vigilante. Sin `BREVO_API_KEY`: `409` «No hay clave de Brevo configurada». Los `sent` no cambian. Torneo inexistente `404`. |
 | 9 | `GET /tournaments/{id}/outbox` (admin) | `200` con los correos del torneo por id: destinatario, asunto, cuerpo, estado, intentos, `sent_at`, `last_error`. Torneo inexistente `404`; sin el rol admin `403`. |

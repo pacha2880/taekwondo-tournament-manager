@@ -508,6 +508,27 @@ admite la acción también da `409`, con `detail` explicando el estado. El estad
 (`GET /categories/{id}/registrants`), pero ahí `failed_first` y `second_allowed` se ven como `pending` hasta que haya
 resultado (hay menores: en público no se muestra que alguien no entró en el primer pesaje); los kilos solo con token.
 
+## Correos de cierre de inscripciones (0.13.0)
+
+Al vencer la fecha límite de inscripción (o al usar `close-registration`, que la pone en ahora) el servidor arma, una
+sola vez por torneo, un correo por cada cuenta con atletas suyos inscritos (torneo, y por atleta nombre, categoría y
+modalidad; nunca CI, fecha de nacimiento ni peso) y una copia para el organizador (`ORGANIZER_EMAIL`) con la lista de
+cada cuenta. Una cuenta desactivada no recibe el suyo, pero sus atletas van en la copia. Un vigilante dentro del servidor lo revisa al arrancar y cada minuto. Los correos de Firebase
+(verificación, contraseña) no pasan por acá.
+
+Todo correo se guarda primero en una bandeja que ve el admin. Con la clave de Brevo configurada en el servidor sale solo
+(`pending` → `sent`; si Brevo falla se reintenta cada minuto, hasta 5 veces, y queda `failed`; el plan gratis permite
+300 por día y lo que sobra sale al día siguiente). Si Brevo rechaza la clave (`401`/`403`) el correo queda `held`
+con el error en `last_error`, sin gastar intentos. Sin clave quedan `held`, sin enviarse, y no salen solos si la clave
+se configura después.
+
+- `GET /tournaments/{id}/outbox` (solo admin): los correos del torneo por id, con `to_email`, `subject`, `body`,
+  `status` (`pending`, `sent`, `failed`, `held`), `attempts`, `last_error`, `created_at` y `sent_at`. `account_id` es
+  nulo en la copia del organizador. `404` si el torneo no existe.
+- `POST /tournaments/{id}/outbox/retry` (solo admin): vuelve a `pending` los `held` y `failed` (`attempts` en 0, sin
+  `last_error`) y responde con la bandeja; el vigilante los envía en su vuelta siguiente. `409` «No hay clave de Brevo
+  configurada» si el servidor no tiene la clave; `404` si el torneo no existe.
+
 ## Errores
 
 Los errores responden `{"detail": "mensaje en español"}`, pensado para mostrarlo tal cual:

@@ -1,3 +1,7 @@
+import asyncio
+import contextlib
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 from fastapi.responses import RedirectResponse
 
@@ -21,14 +25,33 @@ from app.api import (
     tournaments,
 )
 from app.api_docs import API_DESCRIPTION, TAG_SYSTEM, TAGS_METADATA
-from app.config import check_production_settings, cors_origins
+from app.config import check_production_settings, closing_emails_watcher_enabled, cors_origins
 from app.cors import add_cors
+from app.database import get_session_factory
 from app.errors import add_error_handlers
+from app.services.closing_emails import watch
+from app.services.mailer import mailer_from_env
 from app.version import __version__
 
 check_production_settings()
 
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    """Arranca el vigilante de los correos de cierre y lo para al apagar (DECISIONS 2026-12-04, correos con Brevo)."""
+    if not closing_emails_watcher_enabled():
+        yield
+        return
+    mailer = mailer_from_env()  # una clave sin remitente impide el arranque; un solo mailer (y su conexión) para todo el proceso
+    task = asyncio.create_task(watch(get_session_factory(), lambda: mailer))
+    yield
+    task.cancel()
+    with contextlib.suppress(asyncio.CancelledError):
+        await task
+
+
 app = FastAPI(
+    lifespan=lifespan,
     title="Torneos de Taekwondo API",
     version=__version__,
     description=API_DESCRIPTION,

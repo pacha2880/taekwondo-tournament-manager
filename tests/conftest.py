@@ -22,6 +22,12 @@ def _long_secret_key(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _watcher_off(monkeypatch):
+    """El vigilante de correos de cierre no corre solo en los tests: se llama `run_once` a mano, con el fixture `clock`."""
+    monkeypatch.setenv("CLOSING_EMAILS_WATCHER", "off")
+
+
+@pytest.fixture(autouse=True)
 def _cheap_password_hashing(monkeypatch):
     """Argon2 con los parámetros por defecto tarda cientos de ms por contraseña: los tests usan el mínimo."""
     monkeypatch.setattr(team, "_hasher", PasswordHasher(time_cost=1, memory_cost=8, parallelism=1))

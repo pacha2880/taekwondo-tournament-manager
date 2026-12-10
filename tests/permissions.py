@@ -92,6 +92,8 @@ PERMISSIONS = {
             ("POST", "/api/v1/tournaments/{tournament_id}/close-registration"),
             ("POST", "/api/v1/tournaments/{tournament_id}/exhibition-brackets"),
             ("GET", "/api/v1/tournaments/{tournament_id}/exhibition-candidates"),
+            ("GET", "/api/v1/tournaments/{tournament_id}/outbox"),
+            ("POST", "/api/v1/tournaments/{tournament_id}/outbox/retry"),
             ("POST", "/api/v1/tournaments/{tournament_id}/finish"),
             ("POST", "/api/v1/tournaments/{tournament_id}/open-registration"),
             ("POST", "/api/v1/tournaments/{tournament_id}/start"),
