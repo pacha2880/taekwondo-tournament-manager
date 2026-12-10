@@ -2,6 +2,7 @@
 
 import datetime
 import json
+import logging
 
 import httpx
 import pytest
@@ -9,7 +10,7 @@ from sqlalchemy import select
 
 from app.models import OutboxEmail, OutboxStatus
 from app.services import mailer as mailer_module
-from app.services.mailer import BrevoMailer, MailerError, enqueue, mailer_from_env, send_pending
+from app.services.mailer import BrevoMailer, MailerAuthError, MailerError, enqueue, mailer_from_env, send_pending
 
 NOW = datetime.datetime(2026, 12, 10, 12, 0, tzinfo=datetime.timezone.utc)
 
@@ -104,3 +105,66 @@ def test_el_limite_diario_deja_el_resto_pending_para_otro_dia(db_session, tourna
 
     assert send_pending(db_session, Mailer(), NOW + datetime.timedelta(days=1)) == 1
     assert sent == ["0@correo.test", "1@correo.test", "2@correo.test"]
+
+
+def _queue(db, tournament_id, count):
+    for n in range(count):
+        enqueue(db, tournament_id, f"{n}@correo.test", "A", "cuerpo", None, NOW, mailer_configured=True)
+    db.commit()
+
+
+def test_la_clave_rechazada_por_brevo_deja_held_sin_gastar_intentos_y_corta_la_vuelta(db_session, tournament, caplog):
+    _queue(db_session, tournament["id"], 3)
+    calls = []
+
+    class Rejected:
+        def send(self, to, subject, body):
+            calls.append(to)
+            raise MailerAuthError("Brevo respondió 401: Key not found")
+
+    with caplog.at_level(logging.WARNING):
+        assert send_pending(db_session, Rejected(), NOW) == 0
+
+    emails = list(db_session.scalars(select(OutboxEmail).order_by(OutboxEmail.id)))
+    assert [e.status for e in emails] == [OutboxStatus.HELD, OutboxStatus.PENDING, OutboxStatus.PENDING]
+    assert emails[0].attempts == 0 and "401" in emails[0].last_error and calls == ["0@correo.test"]
+    assert "Brevo rechazó la clave" in caplog.text
+
+
+def test_brevo_401_y_403_son_mailer_auth_error_y_los_demas_no():
+    for status, expected in [(401, MailerAuthError), (403, MailerAuthError), (400, MailerError), (500, MailerError)]:
+        mailer = BrevoMailer("clave", "torneos@club.test", brevo_client(lambda request, s=status: httpx.Response(s)))
+        with pytest.raises(MailerError) as error:
+            mailer.send("ana@correo.test", "A", "c")
+        assert type(error.value) is expected
+
+
+def test_cualquier_excepcion_al_enviar_cuenta_como_intento_y_se_registra_sin_la_clave(db_session, tournament, caplog):
+    _queue(db_session, tournament["id"], 2)
+
+    class Broken:
+        def send(self, to, subject, body):
+            if to.startswith("0"):
+                raise ValueError("clave-secreta no es un correo")
+
+    with caplog.at_level(logging.WARNING):
+        assert send_pending(db_session, Broken(), NOW) == 1
+
+    first, second = db_session.scalars(select(OutboxEmail).order_by(OutboxEmail.id))
+    assert (first.status, first.attempts) == (OutboxStatus.PENDING, 1) and second.status == OutboxStatus.SENT
+    assert "No se pudo enviar el correo" in caplog.text
+
+
+def test_un_correo_ya_tomado_por_otra_vuelta_se_salta(db_session, tournament, _test_db):
+    _queue(db_session, tournament["id"], 2)
+    sent = []
+
+    class OtherLapTakesTheSecond:
+        def send(self, to, subject, body):
+            sent.append(to)
+            with _test_db() as other:  # otra vuelta manda el segundo mientras esta manda el primero
+                other.get(OutboxEmail, 2).status = OutboxStatus.SENT
+                other.commit()
+
+    assert send_pending(db_session, OtherLapTakesTheSecond(), NOW) == 1
+    assert sent == ["0@correo.test"]

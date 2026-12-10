@@ -1138,11 +1138,13 @@ Detalles técnicos del carril de correos de la 0.13.0.
 - **Una sola vez** = la marca `closing_emails_queued_at` más el bloqueo de la fila del torneo (`with_for_update`, solo
   efectivo en Postgres) dentro de la misma transacción que guarda los correos; un torneo que falla al armarse hace
   rollback, se registra en el log y no frena a los demás.
-- **`send_pending` hace commit tras cada envío**: si el proceso se cae a mitad de una vuelta, un correo que ya salió no
-  vuelve a `pending` y no se manda dos veces.
+- **`send_pending` reclama cada correo con `SELECT ... FOR UPDATE SKIP LOCKED`** (solo efectivo en Postgres) y hace
+  commit tras cada envío: dos vueltas a la vez no mandan el mismo correo, y si el proceso se cae a mitad de una vuelta,
+  uno que ya salió no vuelve a `pending`. Brevo con `401`/`403` deja el correo `held` con el error, sin gastar
+  intentos, y corta la vuelta; cualquier otra excepción al enviar cuenta como intento y va al log (sin la clave).
+- **Un solo mailer por proceso**: se crea en el `lifespan` y se pasa a `watch`, para no abrir un cliente HTTP por vuelta.
 - **Límite diario de 300** (el plan gratis de Brevo): se cuentan los `sent_at` desde las 00:00 UTC y lo que sobra
   sigue `pending` hasta la vuelta del día siguiente.
 - **Los `held` no salen solos** al configurar la clave; el admin los reintenta con `POST /tournaments/{id}/outbox/retry`.
-- Sin decidir en las tablas: una cuenta desactivada (`is_active` falso) sigue recibiendo el correo de cierre, y el
-  remitente acepta `correo@dominio` o `Nombre <correo@dominio>`.
-
+- **Una cuenta desactivada no recibe su correo**, pero sus atletas sí van en la copia del organizador (decidido por el
+  usuario). El remitente acepta `correo@dominio` o `Nombre <correo@dominio>`.

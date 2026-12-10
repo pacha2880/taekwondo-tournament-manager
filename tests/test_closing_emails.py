@@ -5,6 +5,7 @@ import datetime
 import itertools
 import logging
 import time
+from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
@@ -546,3 +547,83 @@ def test_caso_15_no_hay_correo_por_cada_inscripcion(make_account, enroll, lap, e
     lap()
 
     assert emails() == []
+
+
+def test_una_cuenta_desactivada_no_recibe_su_correo_pero_sus_atletas_van_en_la_copia(
+    make_account, enroll, organizer, db_session, lap, emails, expire_deadline
+):
+    active, inactive = make_account("activa@correo.test"), make_account("inactiva@correo.test")
+    enroll(active, name="De La Activa")
+    enroll(inactive, name="De La Inactiva")
+    inactive.is_active = False
+    db_session.commit()
+    expire_deadline()
+
+    lap()
+
+    by_recipient = {email.to_email: email.body for email in emails()}
+    assert set(by_recipient) == {"activa@correo.test", ORGANIZER}
+    assert "De La Inactiva" in by_recipient[ORGANIZER] and "inactiva@correo.test" in by_recipient[ORGANIZER]
+    assert "De La Inactiva" not in by_recipient["activa@correo.test"]
+
+
+def test_caso_12_la_migracion_marca_los_torneos_ya_vencidos_incluido_uno_en_pesaje_guardado_como_registration_open(
+    tmp_path, monkeypatch
+):
+    from alembic import command
+    from alembic.config import Config
+    from sqlalchemy import create_engine, text
+
+    url = f"sqlite:///{tmp_path / 'migracion.db'}"
+    monkeypatch.setattr("app.database.DATABASE_URL", url)  # alembic/env.py la lee al correr
+    config = Config()  # sin .ini: así env.py no reconfigura el logging de la suite
+    config.set_main_option("script_location", str(Path(__file__).parents[1] / "alembic"))
+    command.upgrade(config, "c6a1f3e9d482")
+    engine = create_engine(url)
+    past, future = "2025-01-01 00:00:00", "2999-01-01 00:00:00"
+    rows = {  # nombre → (estado guardado, fecha límite, ¿queda marcado?)
+        "en_curso": ("IN_PROGRESS", past, True),
+        "finalizado": ("FINISHED", past, True),
+        "pesaje_guardado_abierto": ("REGISTRATION_OPEN", past, True),
+        "abierto": ("REGISTRATION_OPEN", future, False),
+        "abierto_sin_fecha": ("REGISTRATION_OPEN", None, False),
+        "borrador_con_fecha_vencida": ("DRAFT", past, False),
+    }
+    with engine.begin() as connection:
+        for name, (status, deadline, _) in rows.items():
+            connection.execute(
+                text(
+                    "INSERT INTO tournaments (name, date, location, status, registration_deadline) "
+                    "VALUES (:name, '2026-11-15', 'Sede', :status, :deadline)"
+                ),
+                {"name": name, "status": status, "deadline": deadline},
+            )
+
+    command.upgrade(config, "d8e3a5f1c724")
+
+    with engine.connect() as connection:
+        marked = {name: queued is not None for name, queued in connection.execute(text("SELECT name, closing_emails_queued_at FROM tournaments"))}
+    engine.dispose()
+    assert marked == {name: expected for name, (_, _, expected) in rows.items()}
+
+
+def test_caso_14_ningun_flujo_de_cuenta_pasa_por_la_bandeja(
+    client, anon_client, enroll, make_account, emails, monkeypatch
+):
+    """Verificar el correo, restablecer la contraseña y el primer login son de Firebase: la API no encola nada."""
+    from app.services import firebase_auth
+    from app.main import app as fastapi_app
+    from tests.firebase_double import FirebaseDouble
+
+    calls = []
+    monkeypatch.setattr(closing_emails, "enqueue", lambda *args, **kwargs: calls.append(args))
+    firebase = FirebaseDouble()
+    monkeypatch.setenv("FIREBASE_PROJECT_ID", firebase.project_id)
+    fastapi_app.dependency_overrides[firebase_auth.get_signing_key] = lambda: firebase.signing_key
+    enroll(make_account())
+
+    for token in (firebase.id_token(uid="nueva"), firebase.id_token(uid="sin-verificar", email_verified=False)):
+        for path in ("/api/v1/account", "/api/v1/account/athletes", "/api/v1/account/registrations"):
+            assert anon_client.get(path, headers={"Authorization": f"Bearer {token}"}).status_code < 500
+
+    assert calls == [] and emails() == []

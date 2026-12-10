@@ -513,12 +513,13 @@ resultado (hay menores: en público no se muestra que alguien no entró en el pr
 Al vencer la fecha límite de inscripción (o al usar `close-registration`, que la pone en ahora) el servidor arma, una
 sola vez por torneo, un correo por cada cuenta con atletas suyos inscritos (torneo, y por atleta nombre, categoría y
 modalidad; nunca CI, fecha de nacimiento ni peso) y una copia para el organizador (`ORGANIZER_EMAIL`) con la lista de
-cada cuenta. Un vigilante dentro del servidor lo revisa al arrancar y cada minuto. Los correos de Firebase
+cada cuenta. Una cuenta desactivada no recibe el suyo, pero sus atletas van en la copia. Un vigilante dentro del servidor lo revisa al arrancar y cada minuto. Los correos de Firebase
 (verificación, contraseña) no pasan por acá.
 
 Todo correo se guarda primero en una bandeja que ve el admin. Con la clave de Brevo configurada en el servidor sale solo
 (`pending` → `sent`; si Brevo falla se reintenta cada minuto, hasta 5 veces, y queda `failed`; el plan gratis permite
-300 por día y lo que sobra sale al día siguiente). Sin clave quedan `held`, sin enviarse, y no salen solos si la clave
+300 por día y lo que sobra sale al día siguiente). Si Brevo rechaza la clave (`401`/`403`) el correo queda `held`
+con el error en `last_error`, sin gastar intentos. Sin clave quedan `held`, sin enviarse, y no salen solos si la clave
 se configura después.
 
 - `GET /tournaments/{id}/outbox` (solo admin): los correos del torneo por id, con `to_email`, `subject`, `body`,

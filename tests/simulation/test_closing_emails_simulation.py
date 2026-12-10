@@ -28,8 +28,8 @@ class FlakyMailer:
 
 @pytest.mark.parametrize("seed", seeds_to_run())
 def test_simulated_closing_emails_keep_every_invariant(seed, client, clock, db_session, _test_db, monkeypatch):
-    def make_account(email, name):
-        account = Account(firebase_uid=f"uid-{email}", email=email, name=name, created_at=datetime.datetime(2025, 10, 1))
+    def make_account(email, name, active):
+        account = Account(firebase_uid=f"uid-{email}", email=email, name=name, is_active=active, created_at=datetime.datetime(2025, 10, 1))
         db_session.add(account)
         db_session.commit()
         return account.id

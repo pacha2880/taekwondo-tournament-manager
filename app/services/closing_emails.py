@@ -44,7 +44,8 @@ def queue_closing_emails(
     db: Session, tournament_id: int, now: datetime.datetime, mailer_configured: bool
 ) -> list[OutboxEmail]:
     """Bloquea el torneo; si ya tiene la marca no hace nada (`[]`). Si no, encola un correo por cuenta con atletas
-    suyos inscritos y uno a `ORGANIZER_EMAIL` con todas las listas (si está configurado), y marca el torneo."""
+    suyos inscritos y uno a `ORGANIZER_EMAIL` con todas las listas (si está configurado), y marca el torneo. Una cuenta
+    desactivada no recibe el suyo, pero sus atletas van en la copia."""
     tournament = db.get(Tournament, tournament_id, populate_existing=True, with_for_update=True)
     if tournament is None or tournament.closing_emails_queued_at is not None:
         return []
@@ -61,6 +62,8 @@ def queue_closing_emails(
 
     queued = []
     for account, account_registrations in lists.items():
+        if not account.is_active:  # sus atletas igual van en la copia del organizador
+            continue
         subject, body = account_email(tournament, account, account_registrations)
         queued.append(enqueue(db, tournament_id, account.email, subject, body, account.id, now, mailer_configured))
     organizer = config.organizer_email()

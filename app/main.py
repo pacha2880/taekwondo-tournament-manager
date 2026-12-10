@@ -42,8 +42,8 @@ async def lifespan(_app: FastAPI):
     if not closing_emails_watcher_enabled():
         yield
         return
-    mailer_from_env()  # una clave de Brevo sin remitente tiene que impedir el arranque, no fallar cada minuto
-    task = asyncio.create_task(watch(get_session_factory()))
+    mailer = mailer_from_env()  # una clave sin remitente impide el arranque; un solo mailer (y su conexión) para todo el proceso
+    task = asyncio.create_task(watch(get_session_factory(), lambda: mailer))
     yield
     task.cancel()
     with contextlib.suppress(asyncio.CancelledError):
