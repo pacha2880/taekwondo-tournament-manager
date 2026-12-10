@@ -35,28 +35,13 @@ from app.services.category_structure import add_default_structure, sync_categori
 from app.services.queue import add_default_areas, distribute_matches
 from app.services.registrants import close_weigh_in
 from app.services.results import club_ranking, list_podiums
+from app.services.tournament_access import (  # noqa: F401 (los routers los importan de acá)
+    get_tournament_or_404,
+    get_visible_tournament_or_404,
+    lock_tournament_or_404,
+)
 
 router = APIRouter(prefix="/api/v1/tournaments", tags=[TAG_TOURNAMENTS])
-
-
-def get_tournament_or_404(db: Session, tournament_id: int, lock: bool = False) -> Tournament:
-    tournament = db.get(Tournament, tournament_id, with_for_update=lock)
-    if not tournament:
-        raise HTTPException(status_code=404, detail="Torneo no encontrado")
-    return tournament
-
-
-def lock_tournament_or_404(db: Session, tournament_id: int) -> Tournament:
-    """El torneo, bloqueado hasta el commit (en Postgres; SQLite lo ignora). Lo usa toda escritura que primero revisa un
-    estado: sin el bloqueo, dos requests a la vez (doble clic, reintento) pasan los dos la revisión."""
-    return get_tournament_or_404(db, tournament_id, lock=True)
-
-
-def get_visible_tournament_or_404(db: Session, tournament_id: int, is_admin: bool) -> Tournament:
-    tournament = get_tournament_or_404(db, tournament_id)
-    if is_hidden_from_public(tournament) and not is_admin:
-        raise HTTPException(status_code=404, detail="Torneo no encontrado")
-    return tournament
 
 
 @router.post(

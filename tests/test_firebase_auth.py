@@ -116,7 +116,7 @@ def test_el_jwks_de_google_se_lee_con_timeout_corto(monkeypatch):
 
     keys = firebase_auth._download_jwks()
 
-    assert seen["url"] == firebase_auth.GOOGLE_JWKS_URL and seen["timeout"] <= 5
+    assert seen["url"] == firebase_auth.GOOGLE_JWKS_URL and seen["timeout"] == firebase_auth.httpx.Timeout(3)
     assert keys[double.kid].public_numbers() == double.signing_key(double.kid).public_numbers()
 
 

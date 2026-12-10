@@ -1,5 +1,7 @@
 """Tablas «Una cuenta maneja sus atletas» y «Club de una lista» de la 0.13.0 (docs/BACKLOG.md): un test por fila."""
 
+import datetime
+
 import pytest
 
 from tests.account_scene import ACCOUNT, athlete_payload, create_my_athlete, my_account_id
@@ -245,3 +247,28 @@ def test_club_caso_5_un_club_escrito_a_mano_no_existe(anon_client, ana):
 
     assert resp.status_code == 422
     assert anon_client.get("/api/v1/clubs").json() == []
+
+
+def test_una_cuenta_puede_tener_hasta_200_atletas(anon_client, db_session, ana, club):
+    from app.models import Athlete
+
+    account_id = my_account_id(anon_client, ana)
+    for number in range(200):
+        db_session.add(Athlete(name=f"Alumno {number}", birth_date=datetime.date(2012, 5, 1), gender="male", grade="kup_6", weight_kg=40, club_id=club["id"], account_id=account_id))
+    db_session.commit()
+
+    resp = anon_client.post(f"{ACCOUNT}/athletes", headers=ana, json=athlete_payload(club["id"]))
+
+    assert (resp.status_code, resp.json()["detail"]) == (422, "Una cuenta puede tener hasta 200 atletas")
+    assert len(anon_client.get(f"{ACCOUNT}/athletes", headers=ana).json()) == 200
+
+
+def test_un_torneo_en_preparacion_no_existe_para_la_cuenta(anon_client, ana, club, draft_tournament, find_category):
+    mine = create_my_athlete(anon_client, ana, club)
+    category = find_category(draft_tournament["id"], "male", "Cadete", "37.1–41 kg")
+
+    eligible = anon_client.get(f"{ACCOUNT}/athletes/{mine['id']}/eligible-categories", headers=ana, params={"tournament_id": draft_tournament["id"]})
+    registered = anon_client.post(f"{ACCOUNT}/registrations", headers=ana, json={"athlete_id": mine["id"], "category_id": category["id"]})
+
+    assert (eligible.status_code, eligible.json()["detail"]) == (404, "Torneo no encontrado")
+    assert (registered.status_code, registered.json()["detail"]) == (404, "Categoría no encontrada")

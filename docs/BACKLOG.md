@@ -471,7 +471,7 @@ cuentas de instructores, padres y atletas. Sin cambio incompatible para el front
     puede reintentarlos a mano.
 - Pagos: no se registran (Abel: después del cierre, el instructor lo arregla con el organizador).
 - [x] **Club de una lista**: el competidor elige entre los clubes existentes; si el suyo falta, lo crea el admin.
-- [ ] **Atletas duplicados sin CI**: el sistema avisa al cargar uno parecido, sin bloquear; el admin corrige los
+- [x] **Atletas duplicados sin CI**: el sistema avisa al cargar uno parecido, sin bloquear; el admin corrige los
       casos raros. El criterio de «parecido» se define acá.
 
 ### Tablas de casos de la 0.13.0

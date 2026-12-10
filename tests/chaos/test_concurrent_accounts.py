@@ -32,3 +32,22 @@ def test_first_requests_of_a_new_account_at_once(client, db_session, account_hea
     assert_no_crash(results)
     assert set(results) == {200}
     assert db_session.scalar(select(func.count()).select_from(Account)) == 1
+
+
+def test_weight_change_at_once_with_a_registration(client, db_session, club, category, account_headers):
+    """El `PATCH` de peso y la inscripción a la vez: nunca queda inscrito un atleta que ya no encaja."""
+    from app.models import Athlete
+    from tests.chaos.test_concurrent_requests import burst_mixed
+
+    headers = account_headers()
+    athlete = create_my_athlete(client, headers, club)
+    registration = (
+        "POST", f"{ACCOUNT}/registrations", {"headers": headers, "json": {"athlete_id": athlete["id"], "category_id": category["id"]}}
+    )
+    heavier = ("PATCH", f"{ACCOUNT}/athletes/{athlete['id']}", {"headers": headers, "params": {"confirm_withdrawal": True}, "json": {"weight_kg": 50}})
+
+    assert_no_crash(burst_mixed(client, [registration, heavier] * 4))
+
+    db_session.expire_all()
+    assert db_session.get(Athlete, athlete["id"]).weight_kg == 50
+    assert db_session.scalar(select(func.count()).select_from(Registration)) == 0

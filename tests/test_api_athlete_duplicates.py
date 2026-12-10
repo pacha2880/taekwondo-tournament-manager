@@ -62,3 +62,20 @@ def test_caso_6_la_cuenta_recibe_el_id_de_atletas_que_no_puede_ver_y_sigue_sin_a
 
     assert seen_id == athlete["id"]
     assert anon_client.get(f"{ACCOUNT}/athletes/{seen_id}", headers=ana).status_code == 404
+
+
+def test_caso_1_el_admin_tambien_recibe_los_parecidos_al_crear_y_al_editar(client, club, athlete):
+    twin = client.post(
+        "/api/v1/athletes",
+        json={"name": "juan  PÉREZ", "birth_date": "2012-05-01", "gender": "male", "grade": "kup_6", "weight_kg": 40, "club_id": club["id"]},
+    )
+    other = client.post(
+        "/api/v1/athletes",
+        json={"name": "Otra", "birth_date": "2010-01-01", "gender": "male", "grade": "kup_6", "weight_kg": 40, "club_id": club["id"]},
+    )
+
+    assert (twin.status_code, twin.json()["similar_athlete_ids"]) == (201, [athlete["id"]])
+    assert other.json()["similar_athlete_ids"] == []
+    edited = client.patch(f"/api/v1/athletes/{other.json()['id']}", json={"name": "Juan Perez", "birth_date": "2012-05-01"})
+    assert edited.json()["similar_athlete_ids"] == [athlete["id"], twin.json()["id"]]
+    assert "similar_athlete_ids" not in client.get(f"/api/v1/athletes/{athlete['id']}").json()

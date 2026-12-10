@@ -1,4 +1,3 @@
-from types import SimpleNamespace
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -10,9 +9,10 @@ from app.api.tournaments import get_tournament_or_404
 from app.api_docs import TAG_ATHLETES, errors
 from app.auth import ADMIN_ONLY
 from app.database import get_db
-from app.models import Athlete, Category, TournamentStatus
-from app.schemas import AthleteCreate, AthleteRead, AthleteUpdate, CategoryRead, Int4
+from app.models import Athlete, Category
+from app.schemas import AthleteCreate, AthleteRead, AthleteSavedRead, AthleteUpdate, CategoryRead, Int4
 from app.services.athlete_search import search_athletes
+from app.services.athlete_updates import CI_TAKEN_FOR_ADMIN, apply_athlete_update, ensure_ci_is_free, saved_athlete
 from app.services.eligibility import category_mismatch
 
 router = APIRouter(prefix="/api/v1/athletes", tags=[TAG_ATHLETES])
@@ -25,73 +25,27 @@ def get_athlete_or_404(db: Session, athlete_id: int) -> Athlete:
     return athlete
 
 
-def _ensure_ci_is_free(db: Session, ci: str | None, athlete_id: int | None = None) -> None:
-    if not ci:
-        return
-    query = select(Athlete).where(Athlete.ci == ci)
-    if athlete_id is not None:
-        query = query.where(Athlete.id != athlete_id)
-    if db.scalar(query):
-        raise HTTPException(status_code=409, detail="Ya existe un atleta con ese CI")
-
-
-FIELDS_THAT_AFFECT_CATEGORY = ("gender", "weight_kg", "grade", "birth_date")
-
-
-def _withdraw_registrations_that_no_longer_fit(db: Session, athlete: Athlete, changes: dict, confirmed: bool):
-    proposed = SimpleNamespace(
-        **{field: changes.get(field, getattr(athlete, field)) for field in FIELDS_THAT_AFFECT_CATEGORY}
-    )
-    if all(getattr(proposed, field) == getattr(athlete, field) for field in FIELDS_THAT_AFFECT_CATEGORY):
-        return
-
-    for registration in athlete.registrations:
-        tournament = registration.category.tournament
-        if tournament.status in (TournamentStatus.WEIGH_IN, TournamentStatus.IN_PROGRESS) and category_mismatch(proposed, registration.category):
-            raise HTTPException(
-                status_code=409,
-                detail="No se puede hacer este cambio: el atleta dejaría de encajar en su categoría "
-                f"del torneo «{tournament.name}»",
-            )
-
-    no_longer_fit = [
-        registration
-        for registration in athlete.registrations
-        if registration.category.tournament.status == TournamentStatus.REGISTRATION_OPEN
-        and category_mismatch(proposed, registration.category)
-    ]
-    if not no_longer_fit:
-        return
-    if not confirmed:
-        names = ", ".join(f"{r.category.name} ({r.category.tournament.name})" for r in no_longer_fit)
-        raise HTTPException(
-            status_code=409,
-            detail=f"Este cambio retira al atleta de: {names}. Hay que confirmar el retiro para continuar",
-        )
-    for registration in no_longer_fit:
-        db.delete(registration)
-
-
 @router.post(
     "",
-    response_model=AthleteRead,
+    response_model=AthleteSavedRead,
     status_code=201,
     dependencies=ADMIN_ONLY,
     summary="Crear un atleta",
     description=(
         "Crea un atleta asignado a un club que ya existe. El CI es opcional; si se informa, no puede "
-        "repetirse y, si no cumple el formato, responde 422. Requiere token."
+        "repetirse y, si no cumple el formato, responde 422. `similar_athlete_ids` avisa de atletas con el mismo nombre "
+        "(sin tildes ni mayúsculas) y la misma fecha de nacimiento: es solo un aviso, el atleta se guardó. Requiere token."
     ),
     responses=errors({404: "El club no existe.", 409: "Ya existe un atleta con ese CI."}, auth=True),
 )
 def create_athlete(payload: AthleteCreate, db: Session = Depends(get_db)):
     get_club_or_404(db, payload.club_id)
-    _ensure_ci_is_free(db, payload.ci)
+    ensure_ci_is_free(db, payload.ci, None, CI_TAKEN_FOR_ADMIN)
     athlete = Athlete(**payload.model_dump())
     db.add(athlete)
     db.commit()
     db.refresh(athlete)
-    return athlete
+    return saved_athlete(db, athlete)
 
 
 @router.get(
@@ -157,7 +111,7 @@ def list_eligible_categories(
 
 @router.patch(
     "/{athlete_id}",
-    response_model=AthleteRead,
+    response_model=AthleteSavedRead,
     dependencies=ADMIN_ONLY,
     summary="Actualizar un atleta",
     description=(
@@ -167,7 +121,8 @@ def list_eligible_categories(
         "`registration_open`, si el atleta deja de cumplir las reglas de la "
         "categoría hay que confirmar con `confirm_withdrawal=true`, y entonces se lo retira de ella (sin la "
         "confirmación responde 409 con las categorías afectadas y no cambia nada); en un torneo finalizado se "
-        "permite y la inscripción no se toca. Requiere token."
+        "permite y la inscripción no se toca. La respuesta trae `similar_athlete_ids` (atletas parecidos, sin contarse a sí "
+        "mismo). Requiere token."
     ),
     responses=errors(
         {
@@ -188,17 +143,7 @@ def update_athlete(
     db: Session = Depends(get_db),
 ):
     athlete = get_athlete_or_404(db, athlete_id)
-    changes = {
-        field: value
-        for field, value in payload.model_dump(exclude_unset=True).items()
-        if value is not None or field in ("ci", "height_cm")
-    }
-    if "club_id" in changes:
-        get_club_or_404(db, changes["club_id"])
-    _ensure_ci_is_free(db, changes.get("ci"), athlete_id)
-    _withdraw_registrations_that_no_longer_fit(db, athlete, changes, confirm_withdrawal)
-    for field, value in changes.items():
-        setattr(athlete, field, value)
-    db.commit()
-    db.refresh(athlete)
-    return athlete
+    if payload.club_id is not None:
+        get_club_or_404(db, payload.club_id)
+    apply_athlete_update(db, athlete, payload, confirm_withdrawal, CI_TAKEN_FOR_ADMIN)
+    return saved_athlete(db, athlete)

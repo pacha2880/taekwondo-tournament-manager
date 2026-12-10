@@ -448,7 +448,8 @@ cuentas». En las lecturas públicas con token opcional, un token de cuenta se t
 - Un atleta o una inscripción que no es de la cuenta responde `404`, igual que si no existiera.
 - **CI repetido:** crear o editar con un CI que ya tiene otro atleta da `409` «Ya existe un atleta con ese CI. Pídele
   al organizador que lo vincule a tu cuenta». Nunca se vincula solo con el CI: lo hace el admin.
-- **Duplicados sin CI:** `similar_athlete_ids` trae los ids de atletas con el mismo nombre (sin tildes ni mayúsculas) y la
+- **Límite:** una cuenta puede tener hasta 200 atletas (`422` al pasarlo). Un torneo en preparación no existe para ella (`404`).
+- **Duplicados sin CI:** (también `POST` y `PATCH /athletes` del admin) `similar_athlete_ids` trae los ids de atletas con el mismo nombre (sin tildes ni mayúsculas) y la
   misma fecha de nacimiento. Es solo un aviso, el atleta se guardó: mostrarlo como «puede que ya exista; habla con el
   organizador». El id no da acceso a ese atleta (`404`).
 - Los clubes son los de `GET /clubs`; si falta el suyo, lo crea el admin (la cuenta recibe `403` en `POST /clubs`).

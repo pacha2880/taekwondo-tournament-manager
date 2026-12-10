@@ -12,12 +12,14 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app import clock
-from app.auth import _token_claims, oauth2_scheme
+from app.auth import token_claims, oauth2_scheme
 from app.config import firebase_project_id
 from app.database import get_db
 from app.models import Account, Athlete, Registration
-from app.services.athlete_search import _fold
+from app.services.athlete_search import fold
 from app.services.firebase_auth import FirebaseIdentity, SigningKey, get_signing_key, is_firebase_token, verify_id_token
+
+MAX_ATHLETES_PER_ACCOUNT = 200  # un instructor puede tener muchos alumnos; el tope frena la carga masiva
 
 
 def require_account(
@@ -34,7 +36,7 @@ def require_account(
             status_code=401, detail="No autenticado: falta el token de acceso", headers={"WWW-Authenticate": "Bearer"}
         )
     if not is_firebase_token(token):
-        _token_claims(token)  # un token del login actual inválido sigue siendo 401
+        token_claims(token)  # un token del login actual inválido sigue siendo 401
         raise HTTPException(status_code=403, detail="Esta acción es solo para cuentas")
     identity = verify_id_token(token, firebase_project_id(), signing_key)
     if not identity.email_verified:
@@ -90,11 +92,11 @@ def owned_registration_or_404(db: Session, account: Account, registration_id: in
 
 def search_accounts(db: Session, query: str | None) -> list[Account]:
     """Las cuentas por correo; con `query`, las que lo contienen en el correo o el nombre, sin mayúsculas ni tildes."""
-    found = sorted(db.scalars(select(Account)).all(), key=lambda a: (_fold(a.email), a.id))
-    needle = _fold((query or "").strip())
+    found = sorted(db.scalars(select(Account)).all(), key=lambda a: (fold(a.email), a.id))
+    needle = fold((query or "").strip())
     if not needle:
         return found
-    return [a for a in found if needle in _fold(a.email) or needle in _fold(a.name or "")]
+    return [a for a in found if needle in fold(a.email) or needle in fold(a.name or "")]
 
 
 def link_athlete(db: Session, athlete: Athlete, account: Account) -> Athlete:

@@ -4,10 +4,10 @@ ruta usa `require_account` (`app/services/accounts.py`), no los roles del equipo
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session, selectinload
 
-from app.api.athletes import _withdraw_registrations_that_no_longer_fit, list_eligible_categories
+from app.api.athletes import list_eligible_categories
 from app.api.clubs import get_club_or_404
 from app.api_docs import TAG_ACCOUNT, errors
 from app.database import get_db
@@ -23,9 +23,10 @@ from app.schemas import (
     RegistrationCreate,
     RegistrationRead,
 )
-from app.services.accounts import owned_athlete_or_404, require_account
-from app.services.athlete_duplicates import similar_athlete_ids
+from app.services.accounts import MAX_ATHLETES_PER_ACCOUNT, owned_athlete_or_404, require_account
+from app.services.athlete_updates import apply_athlete_update, ensure_ci_is_free, saved_athlete
 from app.services.registration_rules import register_athlete, withdraw_registration_of_account
+from app.services.tournament_access import get_visible_tournament_or_404
 
 router = APIRouter(prefix="/api/v1/account", tags=[TAG_ACCOUNT])
 
@@ -34,21 +35,6 @@ SESSION_ERRORS = {
     403: "El correo de la cuenta no está verificado, o el token es del login del admin o del equipo (no de una cuenta).",
     503: "No se pudieron bajar las claves de Google para verificar el token.",
 }
-
-
-def _ensure_ci_is_free(db: Session, ci: str | None, athlete_id: int | None = None) -> None:
-    if not ci:
-        return
-    query = select(Athlete).where(Athlete.ci == ci)
-    if athlete_id is not None:
-        query = query.where(Athlete.id != athlete_id)
-    if db.scalar(query):
-        raise HTTPException(status_code=409, detail=CI_TAKEN)
-
-
-def _saved(db: Session, athlete: Athlete) -> AthleteSavedRead:
-    similar = similar_athlete_ids(db, athlete.name, athlete.birth_date, athlete.ci, exclude_id=athlete.id)
-    return AthleteSavedRead(**AthleteRead.model_validate(athlete).model_dump(), similar_athlete_ids=similar)
 
 
 @router.get(
@@ -81,19 +67,22 @@ def list_my_athletes(account: Account = Depends(require_account), db: Session = 
     status_code=201,
     summary="Crear un atleta de mi cuenta",
     description="Igual que `POST /athletes`, pero el atleta queda en la cuenta. El club tiene que ser uno de la lista "
-    "(`GET /clubs`): si el suyo falta, lo crea el admin. Si el CI ya existe, responde 409 con el mensaje para pedirle "
+    "(`GET /clubs`): si el suyo falta, lo crea el admin. Una cuenta puede tener hasta 200 atletas (422 al pasarlo). Si el CI ya existe, responde 409 con el mensaje para pedirle "
     "al organizador que lo vincule a la cuenta: nunca se vincula solo con el CI. `similar_athlete_ids` avisa de atletas "
     "con el mismo nombre y fecha de nacimiento; es solo un aviso y no da acceso a esos atletas.",
     responses=errors({**SESSION_ERRORS, 404: "El club no existe.", 409: "Ya existe un atleta con ese CI."}, auth=True),
 )
 def create_my_athlete(payload: AthleteCreate, account: Account = Depends(require_account), db: Session = Depends(get_db)):
     get_club_or_404(db, payload.club_id)
-    _ensure_ci_is_free(db, payload.ci)
+    owned = db.scalar(select(func.count()).select_from(Athlete).where(Athlete.account_id == account.id))
+    if owned >= MAX_ATHLETES_PER_ACCOUNT:
+        raise HTTPException(status_code=422, detail=f"Una cuenta puede tener hasta {MAX_ATHLETES_PER_ACCOUNT} atletas")
+    ensure_ci_is_free(db, payload.ci, None, CI_TAKEN)
     athlete = Athlete(**payload.model_dump(), account_id=account.id)
     db.add(athlete)
     db.commit()
     db.refresh(athlete)
-    return _saved(db, athlete)
+    return saved_athlete(db, athlete)
 
 
 @router.get(
@@ -122,6 +111,7 @@ def list_my_athlete_eligible_categories(
     db: Session = Depends(get_db),
 ):
     owned_athlete_or_404(db, account, athlete_id)
+    get_visible_tournament_or_404(db, tournament_id, False)  # un torneo en preparación no existe para la cuenta
     return list_eligible_categories(athlete_id, tournament_id, db)
 
 
@@ -156,20 +146,10 @@ def update_my_athlete(
     db: Session = Depends(get_db),
 ):
     athlete = owned_athlete_or_404(db, account, athlete_id)
-    changes = {
-        field: value
-        for field, value in payload.model_dump(exclude_unset=True).items()
-        if value is not None or field in ("ci", "height_cm")
-    }
-    if "club_id" in changes:
-        get_club_or_404(db, changes["club_id"])
-    _ensure_ci_is_free(db, changes.get("ci"), athlete_id)
-    _withdraw_registrations_that_no_longer_fit(db, athlete, changes, confirm_withdrawal)
-    for field, value in changes.items():
-        setattr(athlete, field, value)
-    db.commit()
-    db.refresh(athlete)
-    return _saved(db, athlete)
+    if payload.club_id is not None:
+        get_club_or_404(db, payload.club_id)
+    apply_athlete_update(db, athlete, payload, confirm_withdrawal, CI_TAKEN, account=account)
+    return saved_athlete(db, athlete)
 
 
 @router.get(

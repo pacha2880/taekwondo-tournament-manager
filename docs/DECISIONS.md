@@ -1170,3 +1170,11 @@ Una inscripción que encaja y ya existe da `409`; una que no encaja da `422` aun
 **Los tokens de cada tipo no se mezclan.** `is_firebase_token` mira solo el encabezado (`RS256` con `kid`); lo demás
 sigue por el verificador `HS256` de siempre. En `/account` un token del login actual da `403` y en un endpoint del admin
 un ID token de Firebase verificado también.
+
+**Aviso de duplicados y `409` por CI: oráculo aceptado.** `similar_athlete_ids` y el `409` de CI repetido le dejan a una
+cuenta saber que existe un atleta con ese nombre y fecha, o ese CI. Se acepta porque el CI es el único modo de
+vincular un atleta existente y el aviso solo trae ids que no dan acceso (`404`). El tope de 200 atletas por cuenta
+(`422`) frena el uso masivo de ese oráculo.
+
+**Orden de bloqueos.** Torneos primero (por id ascendente), después la fila del atleta (`apply_athlete_update` y
+`register_athlete`): el `PATCH` de peso y la inscripción a la vez no se cruzan ni se bloquean entre sí.

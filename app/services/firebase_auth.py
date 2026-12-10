@@ -63,7 +63,7 @@ def _now() -> float:
 
 def _download_jwks() -> dict[str, Any]:
     try:
-        response = httpx.get(GOOGLE_JWKS_URL, timeout=JWKS_TIMEOUT_SECONDS)
+        response = httpx.get(GOOGLE_JWKS_URL, timeout=httpx.Timeout(JWKS_TIMEOUT_SECONDS))
         response.raise_for_status()
         keys = {jwk["kid"]: jwt.PyJWK(jwk).key for jwk in response.json()["keys"]}
     except (httpx.HTTPError, ValueError, KeyError, TypeError, jwt.PyJWTError) as exc:

@@ -25,9 +25,12 @@ minor. Las reglas de las migraciones de base de datos están en
   Firebase dan `401`). Un token de Firebase en un endpoint del admin o del equipo da `403`.
 - Aviso de atletas duplicados sin CI: crear o editar un atleta de la cuenta responde `similar_athlete_ids` (mismo
   nombre sin tildes ni mayúsculas y misma fecha de nacimiento); no bloquea.
-- Cuentas e inscripción pública (0.13.0, primeros datos; los endpoints llegan después): los atletas suman `account_id`
-  (la cuenta que los maneja) y las inscripciones `registered_by_account_id` (la cuenta que inscribió; `null` si fue el
-  organizador). Por ahora siempre son `null`.
+- Los atletas traen `account_id` (la cuenta que los maneja, `null` sin cuenta) y las inscripciones
+  `registered_by_account_id` (la cuenta que inscribió; `null` si fue el organizador).
+- `POST` y `PATCH /athletes` (admin) también responden `similar_athlete_ids`. Una cuenta puede tener hasta 200 atletas
+  (`422` al pasarlo). Un torneo en preparación no existe para las cuentas (`404`).
+- Aviso: una lectura de token opcional con un token `RS256` (de Firebase) puede dar `503` si no se pueden bajar las
+  claves de Google.
 - Permisos por rol (0.12.0): cada endpoint acepta los roles de la tabla de `docs/API.md` («Qué puede cada rol») y el
   admin siempre. Mesa de control: llamar, cargar rounds, retiros (y deshacerlos) y el acta; inspector: marcar la
   inspección; pesaje: `GET /registrations`, pesos, segundo pesaje y descalificación por peso; premiación: la

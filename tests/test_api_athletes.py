@@ -200,7 +200,7 @@ def test_update_that_no_longer_fits_needs_confirmation_and_changes_nothing(clien
 
     assert resp.status_code == 409
     assert "Este cambio retira al atleta de: Principiantes · Cadete · Masculino · 37.1–41 kg (Copa Nacional)" in resp.json()["detail"]
-    assert client.get(f"/api/v1/athletes/{athlete['id']}").json() == athlete
+    assert client.get(f"/api/v1/athletes/{athlete['id']}").json() == _as_read(athlete)
     assert len(_registrations(client, category)) == 1
 
 
@@ -230,7 +230,7 @@ def test_update_that_no_longer_fits_is_rejected_once_registration_closed(
 
     assert resp.status_code == 409
     assert "torneo «Copa Nacional»" in resp.json()["detail"]
-    assert client.get(url).json() == athlete
+    assert client.get(url).json() == _as_read(athlete)
     assert len(_registrations(client, category)) == 1
 
 
@@ -241,7 +241,7 @@ def test_grade_change_out_of_the_category_needs_confirmation_in_registration_ope
     resp = client.patch(url, json={"grade": "kup_5"})
 
     assert resp.status_code == 409
-    assert client.get(url).json() == athlete
+    assert client.get(url).json() == _as_read(athlete)
     resp = client.patch(url, params={"confirm_withdrawal": True}, json={"grade": "kup_5"})
     assert resp.status_code == 200
     assert _registrations(client, category) == []
@@ -481,3 +481,8 @@ def test_eligible_categories_requires_tournament_id(client, athlete):
 
 def test_eligible_categories_requires_token(anon_client, athlete, tournament):
     assert _eligible_categories(anon_client, athlete, tournament).status_code == 401
+
+
+def _as_read(created):
+    """Lo que devuelve un `GET`: lo mismo que el `POST` o el `PATCH`, sin el aviso de parecidos."""
+    return {key: value for key, value in created.items() if key != "similar_athlete_ids"}

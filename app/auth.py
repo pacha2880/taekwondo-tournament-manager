@@ -34,7 +34,7 @@ def _unauthorized(detail: str) -> HTTPException:
     return HTTPException(status_code=401, detail=detail, headers={"WWW-Authenticate": "Bearer"})
 
 
-def _token_claims(token: str) -> dict:
+def token_claims(token: str) -> dict:
     try:
         payload = jwt.decode(
             token,
@@ -59,7 +59,7 @@ def _reject_firebase_token(token: str, signing_key: SigningKey) -> None:
 def _user_of(token: str, session_factory, signing_key: SigningKey) -> team.CurrentUser:
     if is_firebase_token(token):
         _reject_firebase_token(token, signing_key)
-    claims = _token_claims(token)
+    claims = token_claims(token)
     # Sesión corta: con `get_db` quedaría abierta mientras dura una respuesta en streaming (el SSE).
     with session_factory() as db:
         user = team.current_user(db, claims["sub"], team_token=bool(claims.get("team")))

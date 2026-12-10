@@ -6,11 +6,10 @@ from fastapi import HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.api.lifecycle import require_tournament_status
-from app.api.tournaments import lock_tournament_or_404
 from app.models import Account, Athlete, Category, Registration, TournamentStatus, WeighInStatus
 from app.services.accounts import owned_registration_or_404
 from app.services.eligibility import category_mismatch
+from app.services.tournament_access import is_hidden_from_public, lock_tournament_or_404, require_tournament_status
 
 NOT_OPEN = "Las inscripciones no están abiertas"
 
@@ -25,9 +24,9 @@ def register_athlete(db: Session, athlete: Athlete, category_id: int, by_account
         raise HTTPException(status_code=404, detail="Categoría no encontrada")
     tournament = lock_tournament_or_404(db, category.tournament_id)
     category = db.get(Category, category_id, populate_existing=True)  # con el torneo bloqueado
-    if not category:
+    if not category or (by_account is not None and is_hidden_from_public(tournament)):
         raise HTTPException(status_code=404, detail="Categoría no encontrada")
-    db.refresh(athlete)
+    db.refresh(athlete, with_for_update=True)  # torneo primero y atleta después, el mismo orden que `apply_athlete_update`
     if by_account is not None and athlete.account_id != by_account.id:
         raise HTTPException(status_code=404, detail="Atleta no encontrado")
     require_tournament_status(tournament, TournamentStatus.REGISTRATION_OPEN, NOT_OPEN)

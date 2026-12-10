@@ -10,12 +10,12 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models import Athlete
-from app.services.athlete_search import _fold
+from app.services.athlete_search import fold
 
 
 def normalized_name(name: str) -> str:
     """El nombre sin tildes, en minúsculas y con un solo espacio entre palabras."""
-    return " ".join(_fold(name).split())
+    return " ".join(fold(name).split())
 
 
 def similar_athlete_ids(
