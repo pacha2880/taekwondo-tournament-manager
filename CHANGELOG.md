@@ -11,6 +11,10 @@ minor. Las reglas de las migraciones de base de datos están en
 ## [Unreleased]
 
 ### Added
+- Correos al vencer la fecha límite de inscripción (0.13.0): una sola vez por torneo, cada cuenta con atletas suyos
+  inscritos recibe su lista y el organizador una copia en un solo correo (`ORGANIZER_EMAIL`), por Brevo. Un vigilante
+  dentro del servidor revisa al arrancar y cada minuto. Sin `BREVO_API_KEY` los correos quedan `held` en la bandeja.
+  Nuevos `GET /tournaments/{id}/outbox` y `POST /tournaments/{id}/outbox/retry` (solo admin).
 - Cuentas e inscripción pública (0.13.0, primeros datos; los endpoints llegan después): los atletas suman `account_id`
   (la cuenta que los maneja) y las inscripciones `registered_by_account_id` (la cuenta que inscribió; `null` si fue el
   organizador). Por ahora siempre son `null`.

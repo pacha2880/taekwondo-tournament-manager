@@ -114,8 +114,9 @@ def organizer(monkeypatch):
 
 
 @pytest.fixture()
-def past_deadline(clock):
-    clock.advance(days=366)
+def expire_deadline(clock):
+    """Pasa la hora más allá de la fecha límite del torneo (1 año): se llama después de inscribir."""
+    return lambda: clock.advance(days=366)
 
 
 def test_caso_1_al_vencer_la_fecha_se_arman_los_correos_se_guardan_y_se_marca_el_torneo(
@@ -157,24 +158,26 @@ def test_caso_1_un_torneo_en_draft_o_sin_fecha_limite_no_genera_correos(client, 
 
 
 def test_caso_2_cada_cuenta_recibe_su_lista_con_torneo_atleta_categoria_y_modalidad(
-    make_account, enroll, category, lap, emails, past_deadline
+    make_account, enroll, category, lap, emails, expire_deadline
 ):
     account = make_account("instructora@correo.test")
     enroll(account, name="Ana Gomez")
     enroll(account, name="Beto Ruiz")
 
+    expire_deadline()
     lap()
 
     (email,) = emails()
     assert email.to_email == "instructora@correo.test" and email.account_id == account.id
-    for text in ("Copa Nacional", "2026-11-15", "San Salvador", "Ana Gomez", "Beto Ruiz", category["name"], "Combate"):
+    for text in ("Copa Nacional", "15/11/2026", "San Salvador", "Ana Gomez", "Beto Ruiz", category["name"], "Combate"):
         assert text in email.body, text
     assert "Copa Nacional" in email.subject
 
 
-def test_caso_2_el_correo_nunca_lleva_ci_fecha_de_nacimiento_ni_peso(make_account, enroll, lap, emails, past_deadline):
+def test_caso_2_el_correo_nunca_lleva_ci_fecha_de_nacimiento_ni_peso(make_account, enroll, lap, emails, expire_deadline):
     enroll(make_account())
 
+    expire_deadline()
     lap()
 
     body = emails()[0].body + emails()[0].subject
@@ -182,12 +185,13 @@ def test_caso_2_el_correo_nunca_lleva_ci_fecha_de_nacimiento_ni_peso(make_accoun
 
 
 def test_caso_2_se_agrupa_por_la_cuenta_duena_del_atleta_no_por_quien_lo_inscribio(
-    make_account, enroll, lap, emails, past_deadline
+    make_account, enroll, lap, emails, expire_deadline
 ):
     owner, other = make_account("duena@correo.test"), make_account("otra@correo.test")
     enroll(owner, registered_by=other, name="De La Duena")
     enroll(owner, registered_by=None, name="Inscrita Por El Organizador")
 
+    expire_deadline()
     lap()
 
     (email,) = emails()
@@ -195,11 +199,12 @@ def test_caso_2_se_agrupa_por_la_cuenta_duena_del_atleta_no_por_quien_lo_inscrib
     assert "De La Duena" in email.body and "Inscrita Por El Organizador" in email.body
 
 
-def test_caso_2_los_atletas_de_otra_cuenta_nunca_aparecen(make_account, enroll, lap, emails, past_deadline):
+def test_caso_2_los_atletas_de_otra_cuenta_nunca_aparecen(make_account, enroll, lap, emails, expire_deadline):
     first, second = make_account("uno@correo.test"), make_account("dos@correo.test")
     enroll(first, name="Solo Del Uno")
     enroll(second, name="Solo Del Dos")
 
+    expire_deadline()
     lap()
 
     by_recipient = {email.to_email: email.body for email in emails()}
@@ -208,7 +213,7 @@ def test_caso_2_los_atletas_de_otra_cuenta_nunca_aparecen(make_account, enroll, 
 
 
 def test_caso_3_una_cuenta_sin_atletas_inscritos_en_el_torneo_no_recibe_correo(
-    make_account, enroll, db_session, lap, emails, past_deadline
+    make_account, enroll, db_session, lap, emails, expire_deadline
 ):
     enroll(make_account("con@correo.test"))
     make_account("sin-atletas@correo.test")
@@ -216,19 +221,21 @@ def test_caso_3_una_cuenta_sin_atletas_inscritos_en_el_torneo_no_recibe_correo(
     db_session.add(Athlete(name="Sin Inscribir", birth_date=datetime.date(2012, 5, 1), gender=Gender.MALE, grade=Grade.KUP_6, weight_kg=40, club_id=1, account_id=owner.id))
     db_session.commit()
 
+    expire_deadline()
     lap()
 
     assert [email.to_email for email in emails()] == ["con@correo.test"]
 
 
 def test_caso_4_la_copia_del_organizador_es_un_solo_correo_con_la_lista_de_cada_cuenta(
-    make_account, enroll, organizer, lap, emails, past_deadline
+    make_account, enroll, organizer, lap, emails, expire_deadline
 ):
     first, second = make_account("uno@correo.test"), make_account("dos@correo.test")
     enroll(first, name="Del Uno")
     enroll(second, name="Del Dos")
     enroll(None, name="Sin Cuenta Alguna")
 
+    expire_deadline()
     lap()
 
     copies = [email for email in emails() if email.to_email == ORGANIZER]
@@ -239,20 +246,22 @@ def test_caso_4_la_copia_del_organizador_es_un_solo_correo_con_la_lista_de_cada_
     assert len(emails()) == 3
 
 
-def test_caso_4_sin_organizer_email_no_hay_copia(make_account, enroll, monkeypatch, lap, emails, past_deadline):
+def test_caso_4_sin_organizer_email_no_hay_copia(make_account, enroll, monkeypatch, lap, emails, expire_deadline):
     monkeypatch.delenv("ORGANIZER_EMAIL", raising=False)
     enroll(make_account("uno@correo.test"))
 
+    expire_deadline()
     lap()
 
     assert [email.to_email for email in emails()] == ["uno@correo.test"]
 
 
 def test_caso_5_una_sola_vez_ni_en_la_vuelta_siguiente_ni_con_cambios_ni_con_dos_sesiones(
-    client, tournament, make_account, enroll, organizer, lap, emails, _test_db, clock, past_deadline
+    client, tournament, make_account, enroll, organizer, lap, emails, _test_db, clock, expire_deadline
 ):
     account = make_account()
     enroll(account)
+    expire_deadline()
     lap()
     count = len(emails())
 
@@ -267,25 +276,31 @@ def test_caso_5_una_sola_vez_ni_en_la_vuelta_siguiente_ni_con_cambios_ni_con_dos
 
 
 def test_caso_5_un_cambio_del_admin_despues_del_cierre_no_manda_otro_correo(
-    client, make_account, enroll, lap, emails, past_deadline
+    club, category, db_session, make_account, enroll, lap, emails, expire_deadline
 ):
     account = make_account()
     enroll(account)
+    expire_deadline()
     lap()
     count = len(emails())
 
-    enroll(account, name="Inscrito Tarde Por El Admin")
+    late = Athlete(name="Inscrito Tarde", birth_date=datetime.date(2012, 5, 1), gender=Gender.MALE, grade=Grade.KUP_6, weight_kg=40, club_id=club["id"], account_id=account.id)
+    db_session.add(late)
+    db_session.flush()
+    db_session.add(Registration(athlete_id=late.id, category_id=category["id"]))  # lo que el admin hará en el Pesaje (otro carril)
+    db_session.commit()
     lap()
 
     assert len(emails()) == count
 
 
 def test_caso_6_con_clave_los_correos_quedan_pending_y_salen_con_sent_at(
-    make_account, enroll, lap, emails, past_deadline, clock
+    make_account, enroll, lap, emails, expire_deadline, clock
 ):
     enroll(make_account("uno@correo.test"))
     mailer = RecordingMailer()
 
+    expire_deadline()
     lap(mailer)
 
     (email,) = emails()
@@ -294,11 +309,12 @@ def test_caso_6_con_clave_los_correos_quedan_pending_y_salen_con_sent_at(
 
 
 def test_caso_7_un_correo_que_falla_suma_un_intento_y_se_reintenta_en_la_vuelta_siguiente(
-    make_account, enroll, lap, emails, past_deadline
+    make_account, enroll, lap, emails, expire_deadline
 ):
     enroll(make_account("falla@correo.test"))
     mailer = RecordingMailer(failing_for=["falla@correo.test"])
 
+    expire_deadline()
     lap(mailer)
     (email,) = emails()
     assert email.status == OutboxStatus.PENDING and email.attempts == 1 and "503" in email.last_error
@@ -309,22 +325,24 @@ def test_caso_7_un_correo_que_falla_suma_un_intento_y_se_reintenta_en_la_vuelta_
     assert email.status == OutboxStatus.SENT and len(mailer.sent) == 1
 
 
-def test_caso_7_con_cinco_intentos_queda_failed_y_no_se_reintenta(make_account, enroll, lap, emails, past_deadline):
+def test_caso_7_con_cinco_intentos_queda_failed_y_no_se_reintenta(make_account, enroll, lap, emails, expire_deadline):
     enroll(make_account("falla@correo.test"))
     mailer = RecordingMailer(failing_for=["falla@correo.test"])
 
     for _ in range(7):
+        expire_deadline()
         lap(mailer)
 
     (email,) = emails()
     assert email.status == OutboxStatus.FAILED and email.attempts == 5
 
 
-def test_caso_7_un_correo_que_falla_no_frena_a_los_demas(make_account, enroll, lap, emails, past_deadline):
+def test_caso_7_un_correo_que_falla_no_frena_a_los_demas(make_account, enroll, lap, emails, expire_deadline):
     enroll(make_account("falla@correo.test"))
     enroll(make_account("bien@correo.test"))
     mailer = RecordingMailer(failing_for=["falla@correo.test"])
 
+    expire_deadline()
     lap(mailer)
 
     status = {email.to_email: email.status for email in emails()}
@@ -332,10 +350,11 @@ def test_caso_7_un_correo_que_falla_no_frena_a_los_demas(make_account, enroll, l
 
 
 def test_caso_8_sin_clave_los_correos_quedan_held_y_si_despues_hay_clave_no_salen_solos(
-    make_account, enroll, lap, emails, past_deadline
+    make_account, enroll, lap, emails, expire_deadline
 ):
     enroll(make_account())
 
+    expire_deadline()
     lap(None)
     assert [email.status for email in emails()] == [OutboxStatus.HELD]
 
@@ -345,11 +364,12 @@ def test_caso_8_sin_clave_los_correos_quedan_held_y_si_despues_hay_clave_no_sale
 
 
 def test_caso_8b_retry_vuelve_held_y_failed_a_pending_y_deja_los_sent(
-    client, tournament, make_account, enroll, monkeypatch, lap, emails, db_session, past_deadline
+    client, tournament, make_account, enroll, monkeypatch, lap, emails, db_session, expire_deadline
 ):
     enroll(make_account("uno@correo.test"))
     enroll(make_account("dos@correo.test"))
     enroll(make_account("tres@correo.test"))
+    expire_deadline()
     lap(None)
     held_ids = [email.id for email in emails()]
     db_session.get(OutboxEmail, held_ids[1]).status = OutboxStatus.FAILED
@@ -375,10 +395,11 @@ def test_caso_8b_retry_vuelve_held_y_failed_a_pending_y_deja_los_sent(
 
 
 def test_caso_8b_retry_sin_clave_es_409_y_no_cambia_nada(
-    client, tournament, make_account, enroll, monkeypatch, lap, emails, past_deadline
+    client, tournament, make_account, enroll, monkeypatch, lap, emails, expire_deadline
 ):
     monkeypatch.delenv("BREVO_API_KEY", raising=False)
     enroll(make_account())
+    expire_deadline()
     lap(None)
 
     resp = client.post(f"/api/v1/tournaments/{tournament['id']}/outbox/retry")
@@ -396,9 +417,10 @@ def test_caso_8b_retry_de_un_torneo_inexistente_es_404(client, monkeypatch):
 
 
 def test_caso_9_get_outbox_lista_los_correos_del_torneo_por_id(
-    client, tournament, make_account, enroll, organizer, lap, past_deadline
+    client, tournament, make_account, enroll, organizer, lap, expire_deadline
 ):
     enroll(make_account("uno@correo.test"))
+    expire_deadline()
     lap(None)
 
     resp = client.get(f"/api/v1/tournaments/{tournament['id']}/outbox")
@@ -414,9 +436,10 @@ def test_caso_9_get_outbox_lista_los_correos_del_torneo_por_id(
 
 
 def test_caso_9_get_outbox_de_otro_torneo_no_mezcla_correos_inexistente_404_y_solo_admin(
-    client, anon_client, tournament, draft_tournament, make_account, enroll, lap, past_deadline
+    client, anon_client, tournament, draft_tournament, make_account, enroll, lap, expire_deadline
 ):
     enroll(make_account())
+    expire_deadline()
     lap(None)
 
     other = client.post("/api/v1/tournaments", json={"name": "Otro", "date": "2026-11-15", "location": "X"}).json()
@@ -507,10 +530,11 @@ def test_caso_11_el_servicio_dormido_se_pone_al_dia_en_la_primera_vuelta_al_arra
 
 
 def test_caso_13_un_torneo_sin_inscripciones_de_cuentas_se_marca_igual_y_no_encola_nada(
-    enroll, organizer, lap, emails, queued_at, past_deadline
+    enroll, organizer, lap, emails, queued_at, expire_deadline
 ):
     enroll(None)
 
+    expire_deadline()
     lap()
 
     assert emails() == [] and queued_at() is not None

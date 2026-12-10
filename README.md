@@ -87,6 +87,9 @@ repo; las migraciones corren solas al arrancar). Variables de entorno en Render:
 | `ADMIN_USERNAME` / `ADMIN_PASSWORD` | credenciales del administrador (login de la API) |
 | `APP_ENV` | `production` — la app se niega a arrancar si `SECRET_KEY` o `ADMIN_PASSWORD` quedaron con el valor por defecto, o si `CORS_ORIGINS` contiene `*`. `staging` exige las mismas credenciales pero sí permite `CORS_ORIGINS=*` (para el servicio `dev`, que prueba contra frontends externos) |
 | `CORS_ORIGINS` | (opcional) orígenes de los frontends autorizados a llamar a la API desde el navegador, separados por comas; sin definir no se permite ninguno |
+| `BREVO_API_KEY` | (opcional) clave de la API de [Brevo](https://www.brevo.com) para los correos de cierre de inscripciones (300 por día gratis). Sin ella los correos quedan retenidos en la bandeja que ve el admin (`GET /tournaments/{id}/outbox`) y se mandan después con `POST .../outbox/retry`. Con ella hace falta `MAIL_FROM`, o la app no arranca |
+| `MAIL_FROM` | remitente de esos correos, un remitente verificado en Brevo (`correo@dominio` o `Nombre <correo@dominio>`) |
+| `ORGANIZER_EMAIL` | (opcional) correo que recibe la copia de la lista de cada cuenta; sin definir no hay copia |
 
 Render define `PORT` por su cuenta. Con `APP_ENV` `production` o `staging`, si `SECRET_KEY` mide menos de 32 bytes, la app se niega a
 arrancar (nunca imprime el valor); generá una buena con

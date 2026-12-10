@@ -56,6 +56,7 @@ actualiza el estado acá.
 | 2026-12-07 | [SSE de la pantalla en vivo que escala (0.11.0)](#2026-12-07--sse-de-la-pantalla-en-vivo-que-escala-0110) | Vigente |
 | 2026-12-09 | [Reglas de la 0.13.0: cuentas, inscripción pública y correos de cierre](#2026-12-09--reglas-de-la-0130-cuentas-inscripción-pública-y-correos-de-cierre) | Vigente |
 | 2026-12-09 | [Esqueleto de la 0.13.0: tokens de Firebase con PyJWT, rutas de la cuenta y bandeja de correos](#2026-12-09--esqueleto-de-la-0130-tokens-de-firebase-con-pyjwt-rutas-de-la-cuenta-y-bandeja-de-correos) | Vigente |
+| 2026-12-10 | [Correos de cierre: vigilante, envío y límite diario](#2026-12-10--correos-de-cierre-vigilante-envío-y-límite-diario) | Vigente |
 
 ## 2026-09-11 — Render + Neon en vez de Railway/Fly.io/Render-Postgres
 
@@ -1126,3 +1127,22 @@ mismo día.
   primer request, así que ese arranque cubre lo que hacía el disparo, sin repetir la revisión en cada ruta de torneo.
 - **Duplicados también con CI de un solo lado** (un niño cargado antes sin CI); si los dos tienen CI distintos, no
   son parecidos.
+
+## 2026-12-10 — Correos de cierre: vigilante, envío y límite diario
+
+Detalles técnicos del carril de correos de la 0.13.0.
+
+- **El vigilante es una tarea asyncio del `lifespan`** que corre `run_once` en un hilo (`asyncio.to_thread`) al arrancar y
+  cada 60 s. `CLOSING_EMAILS_WATCHER=off` lo apaga: lo usan los tests (`tests/conftest.py`), que llaman a `run_once` a
+  mano con el fixture `clock`. Una clave de Brevo sin `MAIL_FROM` impide arrancar.
+- **Una sola vez** = la marca `closing_emails_queued_at` más el bloqueo de la fila del torneo (`with_for_update`, solo
+  efectivo en Postgres) dentro de la misma transacción que guarda los correos; un torneo que falla al armarse hace
+  rollback, se registra en el log y no frena a los demás.
+- **`send_pending` hace commit tras cada envío**: si el proceso se cae a mitad de una vuelta, un correo que ya salió no
+  vuelve a `pending` y no se manda dos veces.
+- **Límite diario de 300** (el plan gratis de Brevo): se cuentan los `sent_at` desde las 00:00 UTC y lo que sobra
+  sigue `pending` hasta la vuelta del día siguiente.
+- **Los `held` no salen solos** al configurar la clave; el admin los reintenta con `POST /tournaments/{id}/outbox/retry`.
+- Sin decidir en las tablas: una cuenta desactivada (`is_active` falso) sigue recibiendo el correo de cierre, y el
+  remitente acepta `correo@dominio` o `Nombre <correo@dominio>`.
+

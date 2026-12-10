@@ -68,3 +68,8 @@ def mail_from() -> str | None:
 def organizer_email() -> str | None:
     """A dónde va la copia de las listas de cierre de inscripciones; sin él no hay copia."""
     return os.environ.get("ORGANIZER_EMAIL") or None
+
+
+def closing_emails_watcher_enabled() -> bool:
+    """El vigilante de correos corre salvo con `CLOSING_EMAILS_WATCHER=off` (los tests lo apagan)."""
+    return os.environ.get("CLOSING_EMAILS_WATCHER", "on") != "off"

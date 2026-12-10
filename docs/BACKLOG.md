@@ -461,7 +461,7 @@ cuentas de instructores, padres y atletas. Sin cambio incompatible para el front
 - [ ] **El admin corrige hasta iniciar**: después del cierre y durante el pesaje, el admin puede editar cualquier
       atleta (género, grado…), inscribir, retirar y cambiar de categoría, porque «siempre hay algún error». Al iniciar
       (sorteo) se congela. Revisar qué permite hoy en `weigh_in`.
-- [ ] **Correo al cerrar inscripciones** con [Brevo](https://www.brevo.com) (300 por día gratis): cada cuenta recibe
+- [x] **Correo al cerrar inscripciones** con [Brevo](https://www.brevo.com) (300 por día gratis): cada cuenta recibe
       su lista de inscritos (atletas, categorías y modalidades) y el organizador una copia de cada lista. Sin correo
       por cada inscripción. Los correos de Firebase (verificación, contraseña) van aparte.
   - Sale en el momento en que vence la fecha límite, sin cron: un vigilante dentro del proceso revisa al arrancar y
