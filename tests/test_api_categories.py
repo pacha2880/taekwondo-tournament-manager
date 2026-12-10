@@ -1,3 +1,6 @@
+from app.models import Category, Discipline, Gender, GradeGroup
+
+
 def test_list_categories_filtered_by_tournament(client, category, tournament):
     client.post("/api/v1/tournaments", json={"name": "Otro", "date": "2026-12-01", "location": "La Paz"}).json()
 
@@ -160,3 +163,15 @@ def test_list_categories_filtered_by_having_registrants(client, club, tournament
     assert [c["id"] for c in with_registrants] == [category["id"]]
     assert category["id"] not in [c["id"] for c in without_registrants]
     assert len(with_registrants) + len(without_registrants) == len(everything)
+
+
+def test_a_poomsae_category_name_has_the_discipline_and_no_weight():
+    category = Category(
+        discipline=Discipline.POOMSAE,
+        gender=Gender.MALE,
+        age_label="Cadete",
+        weight_label="Todos los pesos",
+        grade_group=GradeGroup(name="Novatos"),
+    )
+
+    assert category.name == "Poomsae · Novatos · Cadete · Masculino"

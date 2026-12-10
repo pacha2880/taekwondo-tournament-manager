@@ -71,6 +71,12 @@ Las categorías de un torneo salen de su **estructura** (no hay `POST /categorie
   atleta. Con más decimales responde `422`: un atleta de 48.05 kg no cabría en
   «Hasta 48 kg» ni en «48.1–55 kg».
 
+**Mínimos de medalla de poomsae (0.14.0, en construcción):** cada grupo de grado trae `poomsae_min_gold`,
+`poomsae_min_silver` y `poomsae_min_bronze`, el puntaje (0 a 10, hasta 4 decimales) que necesita el único inscrito de
+una categoría de poomsae del grupo para llevar esa medalla; por debajo del de bronce, no lleva. Nulo = sin mínimo. Se
+envían en el `PUT` de la estructura (sin enviarlos quedan nulos) y no pueden ir de menor a mayor (oro ≥ plata ≥
+bronce, `422`).
+
 Cada combinación de grupo × género × edad × peso es una categoría, salvo **Festival**: la primera división de
 edad, siempre presente y fija (hasta 9 años, contados por año de nacimiento: en un torneo de 2026 entra quien nació
 en 2017 o después). Festival no tiene grupos de grado ni pesos: es una lista general por género, 2 categorías. Un
@@ -635,7 +641,7 @@ Viajan en inglés; para mostrarlos al usuario, esta es la traducción sugerida:
 | `roles` de un usuario | `admin` / `control_table` / `inspector` / `weigh_in` / `awards` | Administrador / Mesa de control / Inspector / Pesaje / Premiación |
 | `gender` | `male` / `female` | Masculino / Femenino |
 | `grade` de un atleta | `kup_10` … `kup_1` / `dan` | 10mo Kup … 1er Kup / Dan |
-| `discipline` | `sparring` | Combate |
+| `discipline` | `sparring` / `poomsae` | Combate / Poomsae (formas) |
 
 ### Pantalla en vivo, cola y «Mis combates» (públicos)
 

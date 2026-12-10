@@ -155,6 +155,16 @@ def check_one_decimal(value: float | None) -> float | None:
 WeightKg = Annotated[float, AfterValidator(check_one_decimal)]
 
 
+def check_four_decimals(value: float | None) -> float | None:
+    if value is not None and not (math.isfinite(value) and round(value, 4) == value):
+        raise ValueError("el puntaje tiene que ser un número finito con 4 decimales como máximo")
+    return value
+
+
+# Puntaje de poomsae (y sus mínimos de medalla): de 0 a 10, con hasta 4 decimales.
+PoomsaeScoreValue = Annotated[float, Field(ge=0, le=10), AfterValidator(check_four_decimals)]
+
+
 class AthleteBase(BaseModel):
     name: str = Field(max_length=120, description="Nombre completo del atleta.", examples=["Mateo Quispe Mamani"])
     ci: NormalizedCi = Field(
@@ -477,7 +487,7 @@ class CategoryBase(BaseModel):
     tournament_id: Int4Id = Field(description="Id del torneo al que pertenece la categoría. El torneo debe existir.")
     discipline: Discipline = Field(
         default=Discipline.SPARRING,
-        description="Modalidad. Hoy solo existe `sparring` (combate), que es el valor por defecto.",
+        description="Modalidad: `sparring` (combate, el valor por defecto) o `poomsae` (formas).",
     )
     gender: Gender = Field(description="Género de la categoría. Solo se inscriben atletas del mismo género.")
     age_label: str = Field(max_length=60, description="Nombre del rango de edad.", examples=["Cadete"])
@@ -544,6 +554,14 @@ class GradeGroupRead(BaseModel):
         description="Último grado del grupo: el anterior al primero del grupo siguiente (el último grupo llega hasta "
         "`dan`)."
     )
+    poomsae_min_gold: float | None = Field(
+        description="Puntaje mínimo de poomsae para que el único inscrito de una categoría del grupo lleve oro. Nulo: "
+        "sin mínimo."
+    )
+    poomsae_min_silver: float | None = Field(description="Igual que `poomsae_min_gold`, para la plata.")
+    poomsae_min_bronze: float | None = Field(
+        description="Igual que `poomsae_min_gold`, para el bronce. Por debajo, el único inscrito no lleva medalla."
+    )
 
 
 class WeightLimitsRead(BaseModel):
@@ -595,6 +613,18 @@ class GradeGroupInput(BaseModel):
     from_grade: Grade = Field(
         description="Primer grado del grupo. El primer grupo empieza en `kup_10` y cada uno empieza después del anterior."
     )
+    poomsae_min_gold: PoomsaeScoreValue | None = Field(
+        default=None,
+        description="Puntaje mínimo de poomsae para que el único inscrito de una categoría del grupo lleve oro: de 0 a 10, "
+        "con hasta 4 decimales. Nulo o sin enviar: sin mínimo. Oro, plata y bronce no pueden ir de menor a mayor.",
+        examples=[7.5],
+    )
+    poomsae_min_silver: PoomsaeScoreValue | None = Field(
+        default=None, description="Igual que `poomsae_min_gold`, para la plata.", examples=[7.0]
+    )
+    poomsae_min_bronze: PoomsaeScoreValue | None = Field(
+        default=None, description="Igual que `poomsae_min_gold`, para el bronce.", examples=[6.5]
+    )
 
 
 class WeightLimitsInput(BaseModel):
@@ -638,6 +668,7 @@ class CategoryStructureUpdate(BaseModel):
 
 
 class CategoryPreview(BaseModel):
+    discipline: Discipline = Field(description="Modalidad de la categoría.")
     grade_group_name: str | None = Field(description="Grupo de grado. Es nulo en Festival, que no se divide por grado.")
     gender: Gender = Field(description="Género de la categoría.")
     age_label: str = Field(description="División de edad.", examples=["Junior"])
@@ -952,6 +983,34 @@ class RegistrationRead(RegistrationBase):
 
 class RegistrationCategoryUpdate(BaseModel):
     category_id: Int4Id = Field(description="Id de la nueva categoría, del mismo torneo.")
+
+
+class PoomsaeScoreCreate(BaseModel):
+    score: PoomsaeScoreValue = Field(
+        description="Puntaje final del competidor, ya promediado por los pulsadores: de 0 a 10, con hasta 4 decimales. No "
+        "puede repetir el de otro competidor de la categoría: va el que salió del desempate.",
+        examples=[7.835],
+    )
+
+
+class PoomsaeScoreRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    registration_id: int = Field(description="Id de la inscripción.")
+    score: float = Field(description="Puntaje final, con hasta 4 decimales.", examples=[7.835])
+    recorded_by: str = Field(description="Quién lo cargó o lo corrigió por última vez.")
+    recorded_at: StoredUtc = Field(description="Cuándo, en UTC.")
+
+
+class PoomsaeRankingEntryRead(BaseModel):
+    """Fila de la clasificación de una categoría de poomsae, solo con datos públicos: sin CI, fecha de nacimiento ni peso."""
+
+    registration_id: int = Field(description="Id de la inscripción.")
+    athlete_id: int = Field(description="Id del atleta.")
+    name: str = Field(description="Nombre del atleta.", examples=["Mateo Quispe Mamani"])
+    club_name: str = Field(description="Nombre del club del atleta.", examples=["Dojang Central"])
+    score: float | None = Field(description="Puntaje final. Nulo mientras no se carga.", examples=[7.835])
+    place: int | None = Field(description="Lugar por puntaje, de mayor a menor, desde 1. Nulo sin puntaje.", examples=[1])
 
 
 class CorrectedRound(BaseModel):
