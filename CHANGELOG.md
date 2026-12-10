@@ -23,6 +23,8 @@ minor. Las reglas de las migraciones de base de datos están en
   `poomsae_min_bronze`: el puntaje mínimo (0 a 10, hasta 4 decimales) para que el único inscrito de una categoría de
   poomsae lleve cada medalla; nulos por defecto, se editan con el `PUT` de la estructura en `draft` y no pueden ir de
   menor a mayor (`422`). La vista previa de la estructura (`categories`) trae `discipline`.
+- Migración de poomsae (0.14.0): para volver a un tag ≤ 0.13.x sobre una base ya migrada hay que correr su downgrade
+  (`alembic downgrade -1`), que borra las categorías de poomsae con sus inscripciones y puntajes.
 - Correos al vencer la fecha límite de inscripción (0.13.0): una sola vez por torneo, cada cuenta con atletas suyos
   inscritos recibe su lista y el organizador una copia en un solo correo (`ORGANIZER_EMAIL`), por Brevo. Un vigilante
   dentro del servidor revisa al arrancar y cada minuto. Sin `BREVO_API_KEY` los correos quedan `held` en la bandeja.

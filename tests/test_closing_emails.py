@@ -12,7 +12,9 @@ from fastapi.testclient import TestClient
 from sqlalchemy import select
 
 import app.main
-from app.models import Account, Athlete, Gender, Grade, OutboxEmail, OutboxStatus, Registration, Tournament
+from app.models import (
+    Account, Athlete, Category, Discipline, Gender, Grade, OutboxEmail, OutboxStatus, Registration, Tournament, WeighInStatus,
+)
 from app.services import closing_emails
 from app.services.mailer import MailerError
 
@@ -173,6 +175,36 @@ def test_caso_2_cada_cuenta_recibe_su_lista_con_torneo_atleta_categoria_y_modali
     for text in ("Copa Nacional", "15/11/2026", "San Salvador", "Ana Gomez", "Beto Ruiz", category["name"], "Combate"):
         assert text in email.body, text
     assert "Copa Nacional" in email.subject
+
+
+def test_caso_2b_una_inscripcion_de_poomsae_va_con_su_modalidad(
+    make_account, enroll, category, lap, emails, expire_deadline, db_session
+):
+    account = make_account()
+    athlete = enroll(account, name="Ana Gomez")
+    combat = db_session.get(Category, category["id"])
+    poomsae = Category(
+        tournament_id=combat.tournament_id,
+        discipline=Discipline.POOMSAE,
+        gender=combat.gender,
+        age_label=combat.age_label,
+        min_age=combat.min_age,
+        max_age=combat.max_age,
+        weight_label="Todos los pesos",
+        grade_group_id=combat.grade_group_id,
+        age_division_id=combat.age_division_id,
+    )
+    db_session.add(poomsae)
+    db_session.flush()
+    db_session.add(Registration(athlete_id=athlete["id"], category_id=poomsae.id, weigh_in_status=WeighInStatus.NOT_REQUIRED))
+    db_session.commit()
+
+    expire_deadline()
+    lap()
+
+    (email,) = emails()
+    assert f"- Ana Gomez: {category['name']} (Combate)" in email.body
+    assert f"- Ana Gomez: {poomsae.name} (Poomsae)" in email.body
 
 
 def test_caso_2_el_correo_nunca_lleva_ci_fecha_de_nacimiento_ni_peso(make_account, enroll, lap, emails, expire_deadline):

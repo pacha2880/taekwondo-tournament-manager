@@ -1,4 +1,4 @@
-"""add poomsae: discipline value, poomsae scores and the medal minimums of each grade group
+"""add poomsae: discipline value, poomsae scores and their corrections, and the medal minimums of each grade group
 
 Revision ID: e3f9b1c7a254
 Revises: d8e3a5f1c724
@@ -39,6 +39,17 @@ def upgrade() -> None:
         sa.PrimaryKeyConstraint('id'),
         sa.UniqueConstraint('registration_id'),
     )
+    op.create_table(
+        'poomsae_score_corrections',
+        sa.Column('id', sa.Integer(), nullable=False),
+        sa.Column('registration_id', sa.Integer(), nullable=False),
+        sa.Column('corrected_by', sa.String(length=60), nullable=False),
+        sa.Column('corrected_at', sa.DateTime(), nullable=False),
+        sa.Column('previous_score', sa.Numeric(precision=6, scale=4), nullable=False),
+        sa.ForeignKeyConstraint(['registration_id'], ['registrations.id']),
+        sa.PrimaryKeyConstraint('id'),
+    )
+    op.create_index('ix_poomsae_score_corrections_registration_id', 'poomsae_score_corrections', ['registration_id'])
     with op.batch_alter_table('grade_groups') as batch:
         for column in MEDAL_MINIMUMS:
             batch.add_column(sa.Column(column, sa.Numeric(precision=6, scale=4), nullable=True))
@@ -47,11 +58,11 @@ def upgrade() -> None:
 def downgrade() -> None:
     """Downgrade schema. El código ≤ 0.13.x no sabe leer una categoría de poomsae: se borran con sus inscripciones. El
     valor `POOMSAE` del enum queda: Postgres no permite borrar un valor de un enum."""
-    poomsae_categories = "SELECT id FROM categories WHERE discipline = 'POOMSAE'"
-    op.execute(f"DELETE FROM poomsae_scores WHERE registration_id IN (SELECT id FROM registrations WHERE category_id IN ({poomsae_categories}))")
-    op.execute(f"DELETE FROM registrations WHERE category_id IN ({poomsae_categories})")
-    op.execute("DELETE FROM categories WHERE discipline = 'POOMSAE'")
     with op.batch_alter_table('grade_groups') as batch:
         for column in reversed(MEDAL_MINIMUMS):
             batch.drop_column(column)
+    op.drop_index('ix_poomsae_score_corrections_registration_id', table_name='poomsae_score_corrections')
+    op.drop_table('poomsae_score_corrections')
     op.drop_table('poomsae_scores')
+    op.execute("DELETE FROM registrations WHERE category_id IN (SELECT id FROM categories WHERE discipline = 'POOMSAE')")
+    op.execute("DELETE FROM categories WHERE discipline = 'POOMSAE'")

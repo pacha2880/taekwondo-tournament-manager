@@ -365,11 +365,15 @@ class Registration(Base):
     athlete: Mapped["Athlete"] = relationship(back_populates="registrations")
     category: Mapped["Category"] = relationship(back_populates="registrations")
     poomsae_score: Mapped["PoomsaeScore | None"] = relationship(back_populates="registration", cascade="all, delete-orphan")
+    poomsae_score_corrections: Mapped[list["PoomsaeScoreCorrection"]] = relationship(
+        back_populates="registration", cascade="all, delete-orphan", order_by="PoomsaeScoreCorrection.id"
+    )
 
 
 class PoomsaeScore(Base):
     """Puntaje final de un competidor de poomsae: los pulsadores del club ya promedian jueces, formas y desempate (ver
-    docs/DECISIONS.md, 2026-12-03). No reusa `Match`/`RoundScore`, que son de combate. Corregirlo lo reemplaza."""
+    docs/DECISIONS.md, 2026-12-03). No reusa `Match`/`RoundScore`, que son de combate. `recorded_by` y `recorded_at`
+    son de la carga original: el plazo para corregir corre desde ahí; cada corrección va a `PoomsaeScoreCorrection`."""
 
     __tablename__ = "poomsae_scores"
 
@@ -381,6 +385,21 @@ class PoomsaeScore(Base):
     recorded_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
 
     registration: Mapped["Registration"] = relationship(back_populates="poomsae_score")
+
+
+class PoomsaeScoreCorrection(Base):
+    """Bitácora de correcciones del puntaje de poomsae de una inscripción: quién, cuándo (UTC sin zona) y el puntaje de
+    justo antes. Cuelga de la inscripción y no del puntaje, que una corrección a `null` borra."""
+
+    __tablename__ = "poomsae_score_corrections"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    registration_id: Mapped[int] = mapped_column(ForeignKey("registrations.id"), nullable=False, index=True)
+    corrected_by: Mapped[str] = mapped_column(String(USERNAME_LENGTH), nullable=False)
+    corrected_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+    previous_score: Mapped[float] = mapped_column(PoomsaeScoreColumn, nullable=False)
+
+    registration: Mapped["Registration"] = relationship(back_populates="poomsae_score_corrections")
 
 
 # Las llaves de exhibición no tienen categoría ni reglas propias: se gana con 2 rounds.

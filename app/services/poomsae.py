@@ -6,20 +6,27 @@ combate, en `app/services/category_structure.py`. No se reusan `Match` ni `Round
 
 from sqlalchemy.orm import Session
 
-from app.models import Category, PoomsaeScore
+from app.models import Category, PoomsaeScore, Registration
 from app.schemas import PoomsaeRankingEntryRead
 
 
 def record_poomsae_score(db: Session, registration_id: int, score: float, username: str) -> PoomsaeScore:
-    """Carga o corrige (reemplaza) el puntaje de una inscripción de poomsae y hace flush. Bloquea el torneo antes de
-    revisar: inexistente `404`, torneo fuera de `in_progress` `409`, inscripción de combate o puntaje igual al de otro
-    competidor de la categoría `422`."""
+    """Carga el puntaje de una inscripción de poomsae, una vez, y hace flush. Bloquea el torneo antes de revisar:
+    inexistente `404`, torneo fuera de `in_progress` o ya con puntaje `409`, inscripción de combate o puntaje igual al
+    de otro competidor de la categoría `422`."""
     raise NotImplementedError("0.14.0: cargar el puntaje de poomsae")
 
 
-def delete_poomsae_score(db: Session, registration_id: int) -> None:
-    """Borra el puntaje de una inscripción y hace flush; mismas reglas que `record_poomsae_score`, y `404` sin puntaje."""
-    raise NotImplementedError("0.14.0: borrar el puntaje de poomsae")
+def correct_poomsae_score(db: Session, registration_id: int, score: float | None, username: str) -> Registration:
+    """Corrige (reemplaza; `None` lo borra) el puntaje, suma la fila de la bitácora y hace flush. Solo admin, dentro
+    de `correction_window_minutes` desde `recorded_at`. Bloquea el torneo antes de revisar: inexistente `404`, torneo
+    fuera de `in_progress`, sin puntaje o fuera de plazo `409`, inscripción de combate o empate `422`."""
+    raise NotImplementedError("0.14.0: corregir el puntaje de poomsae")
+
+
+def require_all_poomsae_scores(db: Session, tournament_id: int) -> None:
+    """`409` si alguna categoría de poomsae del torneo tiene competidores sin puntaje (lo pide `finish`)."""
+    raise NotImplementedError("0.14.0: finish exige los puntajes de poomsae")
 
 
 def poomsae_ranking(db: Session, category: Category) -> list[PoomsaeRankingEntryRead]:

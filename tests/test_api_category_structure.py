@@ -314,3 +314,12 @@ def test_equal_minimums_are_accepted(client, draft_tournament):
     body["grade_groups"][1].update(poomsae_min_gold=7, poomsae_min_silver=7, poomsae_min_bronze=7)
 
     assert _put(client, draft_tournament, body).status_code == 200
+
+
+def test_the_minimums_only_change_while_the_tournament_is_a_draft(client, draft_tournament, set_tournament_status):
+    body = _editable(_structure(client, draft_tournament).json())
+    body["grade_groups"][0].update(poomsae_min_gold=7.5)
+    set_tournament_status(client, draft_tournament["id"], "registration_open")
+
+    assert _put(client, draft_tournament, body).status_code == 409
+    assert _structure(client, draft_tournament).json()["grade_groups"][0]["poomsae_min_gold"] is None

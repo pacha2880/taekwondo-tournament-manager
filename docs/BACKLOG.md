@@ -582,6 +582,7 @@ el admin:
 |---|---|---|
 | 1 | Vence la fecha límite (o el admin usa `close-registration`, que la pone en ahora) | El vigilante, dentro del minuto, arma los correos del torneo, los guarda en la bandeja y llena `closing_emails_queued_at`, todo en una transacción con el torneo bloqueado. Después los envía. |
 | 2 | Cada cuenta con al menos un atleta suyo inscrito en el torneo | Un correo a su `email`: el torneo (nombre, fecha y lugar) y, por atleta, nombre, categoría (`name`) y modalidad. Sin CI, fecha de nacimiento ni peso. Se agrupa por la cuenta dueña del atleta, no por quién lo inscribió. |
+| 2b | Atleta inscrito en combate y en poomsae (0.14.0) | Las dos inscripciones, cada una con su modalidad: «Combate» o «Poomsae». |
 | 3 | Cuenta sin atletas inscritos en ese torneo | Sin correo. |
 | 3b | Cuenta desactivada (`is_active` falso) con atletas inscritos | No recibe su correo; sus atletas sí van en la copia del organizador (fila 4). |
 | 4 | Copia al organizador | Un solo correo a `ORGANIZER_EMAIL` con la lista de cada cuenta, también las desactivadas. Sin `ORGANIZER_EMAIL` no hay copia. Los atletas sin cuenta no van. |
@@ -648,16 +649,20 @@ Parecido = mismo nombre normalizado (sin tildes, sin mayúsculas y sin espacios 
 Nombres del esqueleto: `Discipline.POOMSAE` (`poomsae`) y `Category.is_poomsae`; `PoomsaeScore` (`registration_id`
 único, `score` con hasta 4 decimales, `recorded_by`, `recorded_at`); en cada grupo de grado `poomsae_min_gold`,
 `poomsae_min_silver` y `poomsae_min_bronze` (nulos por defecto); el servicio `app/services/poomsae.py`. Las rutas son la
-propuesta para los carriles. Una fila «(a confirmar)» es una regla que el backlog, `para-abel/poomsae.md` y
-`DECISIONS.md` no dicen: lleva la opción recomendada y está en la lista de ambigüedades del final.
+propuesta para los carriles. Las reglas que el backlog no decía se confirmaron el 2026-12-10 (`DECISIONS.md`).
 **Competidor** de poomsae = una inscripción en una categoría de poomsae; **con puntaje** = tiene `PoomsaeScore`.
 
 #### Categorías de poomsae
 
+El esqueleto **no** las genera: un torneo sigue naciendo con 212 categorías. Las genera el carril A (categorías e
+inscripción), que también suma el filtro `discipline` de `GET /categories`, la entrada del CHANGELOG para el frontend
+(242 categorías en un torneo nuevo, el campo `discipline` y el filtro) y actualiza los números de `docs/API.md`
+(«212 categorías») y de los tests.
+
 | # | Situación | Resultado esperado |
 |---|---|---|
-| 1 | Torneo nuevo (Copa Diamante) | Además de las 212 de combate, una categoría de poomsae por grupo de grado × división de edad × género, con las mismas divisiones y grupos de la estructura (DECISIONS 2026-12-04): 3 × 5 × 2 = 30, con `discipline` `poomsae`. Siempre se generan, como las de combate (a confirmar). |
-| 2 | Festival | Sin categoría de poomsae (a confirmar). |
+| 1 | Torneo nuevo (Copa Diamante) | Además de las 212 de combate, una categoría de poomsae por grupo de grado × división de edad × género, con las mismas divisiones y grupos de la estructura (DECISIONS 2026-12-04): 3 × 5 × 2 = 30, con `discipline` `poomsae`. Siempre se generan, como las de combate. |
+| 2 | Festival | Sin categoría de poomsae. |
 | 3 | Campos de una categoría de poomsae | `min_weight`, `max_weight` nulos y `weight_label` «Todos los pesos»; edad (`age_label`, `min_age`, `max_age`) y grupo (`grade_group_id`, `grade_group_name`) como las de combate; `has_bracket` siempre `false`; `is_festival` `false`. |
 | 4 | `name` | «Poomsae · Novatos · Cadete · Masculino»: con la modalidad y sin peso. El de las de combate no cambia. |
 | 5 | `PUT /category-structure` en `draft` que agrega, quita o cambia un grupo o una división de edad | Las de poomsae se recalculan como las de combate: las que siguen correspondiendo se conservan con su `id`; las demás se crean o se borran. Cambiar solo los pesos no toca las de poomsae. |
@@ -669,7 +674,7 @@ propuesta para los carriles. Una fila «(a confirmar)» es una regla que el back
 
 | # | Situación | Resultado esperado |
 |---|---|---|
-| 1 | `GET /category-structure` | Cada grupo de grado trae `poomsae_min_gold`, `poomsae_min_silver` y `poomsae_min_bronze`; en un torneo nuevo, nulos (a confirmar: sin valores por defecto). |
+| 1 | `GET /category-structure` | Cada grupo de grado trae `poomsae_min_gold`, `poomsae_min_silver` y `poomsae_min_bronze`; en un torneo nuevo, nulos (sin valores por defecto). |
 | 2 | `PUT` en `draft` con un grupo `{"poomsae_min_gold": 7.5, "poomsae_min_silver": 7.0, "poomsae_min_bronze": 6.5}` | `200` y el `GET` los devuelve iguales. |
 | 3 | `PUT` que no los envía | Quedan nulos: la estructura se reemplaza entera, como el resto de sus campos. |
 | 4 | Un mínimo con más de 4 decimales, negativo o mayor que 10 | `422`; no cambia nada. |
@@ -691,7 +696,7 @@ La regla vive en `register_athlete` (`app/services/registration_rules.py`), la m
 | 6 | Inscripción nueva en una de poomsae | `weigh_in_status` `not_required`, como Festival: el pesaje no aplica. |
 | 7 | Cargar un peso a una inscripción de poomsae | `409` «Esta inscripción no necesita pesaje» (el mismo texto pasa a valer para Festival). |
 | 8 | `start` con inscripciones de poomsae | No pasan a `no_show` ni aparecen en `not_weighed_in`. |
-| 9 | Atleta descalificado por peso en combate | Su inscripción de poomsae no cambia y compite (a confirmar). |
+| 9 | Atleta descalificado por peso en combate | Su inscripción de poomsae no cambia y compite. |
 | 10 | `PATCH` del peso del atleta | No retira su inscripción de poomsae. Un cambio de grado, fecha de nacimiento o género que deja de encajar la retira, con la misma confirmación que en combate. |
 | 11 | Cambiar la categoría de una inscripción (`PATCH /registrations/{id}`) a una de la otra modalidad | `422`: el cambio es dentro de la misma modalidad. A otra de la misma modalidad, como hoy. |
 | 12 | Dos inscripciones a la vez del mismo atleta en dos categorías de poomsae (Postgres) | Queda una sola (bloqueo del torneo, como hoy); la otra `409`. |
@@ -699,21 +704,40 @@ La regla vive en `register_athlete` (`app/services/registration_rules.py`), la m
 
 #### Puntaje de poomsae
 
-`PUT /registrations/{id}/poomsae-score` `{"score": 7.835}` carga o corrige; `DELETE /registrations/{id}/poomsae-score`
-lo borra. Rol mesa de control o admin; solo con el torneo `in_progress`. Bloquean el torneo antes de revisar.
+`PUT /registrations/{id}/poomsae-score` `{"score": 7.835}` carga el puntaje, una vez: rol mesa de control o admin, solo
+con el torneo `in_progress`. Bloquea el torneo antes de revisar.
 
 | # | Situación | Resultado esperado |
 |---|---|---|
-| 1 | Inscripción de poomsae, torneo en curso, `{"score": 7.835}` | `200` con `registration_id`, `score` 7.835, `recorded_by` (el usuario) y `recorded_at` (UTC). |
+| 1 | Inscripción de poomsae, torneo en curso, `{"score": 7.835}` | `200` con `registration_id`, `score` 7.835, `recorded_by` (el usuario), `recorded_at` (UTC) y `corrections` vacía. |
 | 2 | Hasta 4 decimales (`7.8350`, `8`, `0.0001`) | `200`. Con 5 o más (`7.83501`) o `NaN`/infinito: `422`. |
-| 3 | Fuera de rango: menor que 0 o mayor que 10 | `422` (a confirmar: rango 0 a 10). |
+| 3 | Fuera de rango: menor que 0 o mayor que 10 | `422`. |
 | 4 | Torneo antes de iniciar o `finished` | `409`. |
 | 5 | Inscripción de una categoría de combate | `422` «La inscripción no es de poomsae». Inexistente: `404`. |
 | 6 | Igual al de otro competidor de la misma categoría (7.835 y 7.8350 son iguales) | `422` «Otro competidor de la categoría ya tiene ese puntaje: cargá el del desempate»; no cambia nada. El mismo puntaje en otra categoría: `200`. |
-| 7 | `PUT` de nuevo sobre una inscripción con puntaje | `200`: reemplaza `score`, `recorded_by` y `recorded_at` (corregir). El mismo valor que ya tenía no es empate consigo mismo. Sin bitácora ni plazo (a confirmar). |
-| 8 | `DELETE` con puntaje | `204`: queda sin puntaje (lo cargado al competidor equivocado). Sin puntaje: `404`. Mismas reglas de estado y rol. |
-| 9 | Sin token | `401`. Rol inspector, pesaje o premiación: `403`. Token de una cuenta de Firebase: `403`. |
-| 10 | Dos competidores de la misma categoría cargados a la vez con el mismo puntaje (Postgres) | Uno `200` y el otro `422`: el bloqueo del torneo los ordena. |
+| 7 | `PUT` sobre una inscripción que ya tiene puntaje | `409` «El competidor ya tiene puntaje: lo corrige el admin». |
+| 8 | Sin token | `401`. Rol inspector, pesaje o premiación: `403`. Token de una cuenta de Firebase: `403`. |
+| 9 | Dos competidores de la misma categoría cargados a la vez con el mismo puntaje (Postgres) | Uno `200` y el otro `422`: el bloqueo del torneo los ordena. |
+
+#### Corregir un puntaje de poomsae
+
+Como corregir un combate (0.12.0): `POST /registrations/{id}/poomsae-score/corrections` `{"score": 7.9}` (o `null`)
+reemplaza el puntaje; `GET /registrations/{id}/poomsae-score/corrections` lee la bitácora. Solo admin. Bloquea el
+torneo antes de revisar.
+
+| # | Situación | Resultado esperado |
+|---|---|---|
+| 1 | Puntaje cargado hace 10 min, `{"score": 7.9}` | `200` con el puntaje nuevo. La bitácora suma una fila con `corrected_by`, `corrected_at` (UTC) y `previous_score`. `recorded_by` y `recorded_at` no cambian. |
+| 2 | Pasaron más de `correction_window_minutes` desde `recorded_at` | `409` «Pasó el plazo para corregir este puntaje». El plazo corre desde la carga original, no desde la última corrección. |
+| 3 | `{"score": null}` (lo cargado al competidor equivocado) | `200`: queda sin puntaje y la bitácora guarda el anterior. La mesa lo puede volver a cargar con `PUT`, y el plazo corre desde esa carga nueva. |
+| 4 | Inscripción sin puntaje | `409` (no hay puntaje que corregir). Inexistente: `404`. De combate: `422`. |
+| 5 | Puntaje nuevo igual al de otro competidor de la categoría | `422`, como al cargar. Igual al que ya tenía: `200` (no es empate consigo mismo) y suma la fila. |
+| 6 | Más de 4 decimales o fuera de 0 a 10 | `422`. |
+| 7 | Torneo `finished` | `409`: `finish` cierra las correcciones. |
+| 8 | Usuario sin rol `admin` | `403`; sin token `401`. |
+| 9 | Dos correcciones seguidas | Dos filas en la bitácora, cada una con el valor de justo antes. |
+| 10 | `GET .../corrections` | `200` con las correcciones por `corrected_at`, la más vieja primero; sin correcciones, vacía. La bitácora sigue aunque el puntaje se haya borrado con `null`. |
+| 11 | Las medallas, el podio, el ranking y la premiación | Se recalculan solos (se calculan al leer). |
 
 #### Clasificación
 
@@ -731,7 +755,7 @@ lo borra. Rol mesa de control o admin; solo con el torneo `in_progress`. Bloquea
 
 `category_medals` (`app/services/results.py`) devuelve las de poomsae con la misma forma; `list_podiums`, `club_ranking`
 y la premiación parten de ahí. Las medallas y lugares se calculan con los puntajes cargados en ese momento: mientras la
-mesa carga, son provisionales, como el ranking en vivo (a confirmar).
+mesa carga, son provisionales, como el ranking en vivo.
 
 | # | Situación | Resultado esperado |
 |---|---|---|
@@ -741,9 +765,9 @@ mesa carga, son provisionales, como el ranking en vivo (a confirmar).
 | 4 | Único inscrito, con puntaje entre `poomsae_min_silver` (incluido) y el de oro | Plata, sin oro. |
 | 5 | Único inscrito, entre `poomsae_min_bronze` (incluido) y el de plata | Bronce, sin oro ni plata. |
 | 6 | Único inscrito, por debajo del de bronce | Sin medalla. |
-| 7 | Único inscrito y un mínimo nulo | Ese mínimo no exige nada: con los tres nulos, oro (a confirmar). |
+| 7 | Único inscrito y un mínimo nulo | Ese mínimo no exige nada: con los tres nulos, oro. |
 | 8 | Único inscrito sin puntaje | Sin medalla. |
-| 9 | Dos inscritos y solo uno con puntaje (el otro no se presentó) | Oro por orden, sin mínimo: «único» es único inscrito, como en combate (a confirmar). |
+| 9 | Dos inscritos y solo uno con puntaje (el otro no se presentó) | Oro por orden, sin mínimo: «único» es único inscrito, como en combate. |
 | 10 | `GET /tournaments/{id}/podiums` | Incluye las categorías de poomsae, en el orden de `GET /categories`, con `without_fight` siempre `false`. |
 | 11 | `GET /tournaments/{id}/exhibition-candidates` | Nunca un competidor de poomsae. |
 
@@ -761,16 +785,16 @@ mesa carga, son provisionales, como el ranking en vivo (a confirmar).
 | # | Situación | Resultado esperado |
 |---|---|---|
 | 1 | `PUT /category-areas` con `category_ids` de poomsae | `200`: la categoría queda con ese `area_id` y la hace entera en esa área. |
-| 2 | Selector `age_division_id` y/o `gender` | Incluye las de poomsae de esa división; el filtro opcional `discipline` lo acota a una modalidad (a confirmar). |
+| 2 | Selector `age_division_id` y/o `gender` | Incluye las de poomsae de esa división; el filtro opcional `discipline` lo acota a una modalidad. |
 | 3 | `start` | Las de poomsae no tienen llave aunque tengan 2 o más inscritos, no entran a ninguna cola ni suman carga; sin área, siguen sin área (no se reparten). |
 | 4 | Cambiar o borrar el área de una categoría de poomsae, en cualquier estado | Ninguna cola cambia; al borrar el área, la categoría queda sin área. |
-| 5 | `finish` con competidores de poomsae sin puntaje | Se permite: poomsae no tiene combates por jugar (a confirmar). |
+| 5 | `finish` con una categoría de poomsae con competidores y alguno sin puntaje | `409` «Faltan puntajes de poomsae», como con combates por jugar. Con todos los puntajes, o una categoría sin inscritos: no lo impide. |
 
 #### Pantalla pública, `/live` y «Mis combates»
 
 | # | Situación | Resultado esperado |
 |---|---|---|
-| 1 | `GET /live` y `/live/stream` | Sin poomsae: son la cola de combates. Cargar un puntaje no emite eventos (a confirmar). |
+| 1 | `GET /live` y `/live/stream` | Sin poomsae: son la cola de combates. Cargar un puntaje no emite eventos. |
 | 2 | «Mis combates» de un atleta o un club | Sin poomsae: son combates. La clasificación pública es la que muestra el puntaje. |
 
 #### Premiación
@@ -784,25 +808,24 @@ mesa carga, son provisionales, como el ranking en vivo (a confirmar).
 | 5 | `PUT` y `DELETE /registrations/{id}/award` | Igual que en combate. |
 | 6 | Acta (`GET /categories/{id}/scoresheet`) de una de poomsae | `422`: el acta es de combates; la de poomsae no está en la 0.14.0. |
 
-#### Ambigüedades de la 0.14.0 (opción recomendada)
+#### Reglas confirmadas el 2026-12-10
 
-1. **Categorías siempre generadas** (Categorías 1): sí, como las de combate, con el filtro `discipline` en
-   `GET /categories`; la alternativa es un interruptor por torneo «tiene poomsae». Las 30 nuevas aparecen en el listado
-   que hoy usa el frontend: aviso a Kike.
-2. **Festival sin poomsae** (Categorías 2): los más chicos ya tienen su lista general; el formulario del WordPress pide
-   un PDF «para Festival y poomsae», que no dice si se combinan.
-3. **Mínimos sin valor por defecto** (Mínimos 1, Medallas 7): nulos hasta que el admin los cargue, y nulo = sin mínimo
-   para esa medalla. No hay números del reglamento en el backlog.
-4. **Rango del puntaje 0 a 10** (Puntaje 3): el máximo de WT es 10.
-5. **Corregir sin bitácora ni plazo** (Puntaje 7): reemplaza con quién y cuándo mientras el torneo está en curso; la
-   bitácora de 30 minutos es de combates.
-6. **Medallas y lugares provisionales mientras se carga** (Medallas): con los puntajes del momento; esperar a que todos
-   tengan puntaje dejaría la categoría colgada por quien no se presenta.
-7. **«Único» es único inscrito** (Medallas 9), como en combate; quien no se presenta no convierte al otro en «solo».
-8. **El descalificado por peso en combate sigue en poomsae** (Inscripción 9): poomsae no se pesa.
-9. **Filtro `discipline` en la asignación de áreas** (Área 2): opcional; sin él, las dos modalidades.
-10. **`finish` no espera puntajes de poomsae** (Área 5).
-11. **`/live`, el stream y «Mis combates» sin poomsae** (Pantalla 1–2): la clasificación pública alcanza.
+Lo que las tablas no podían deducir del backlog, `para-abel/poomsae.md` ni `DECISIONS.md`; el detalle, en
+`DECISIONS.md` (2026-12-10, «Reglas de la 0.14.0»).
+
+1. Las categorías de poomsae se generan siempre, con el filtro `discipline` en `GET /categories` (aviso a Kike: las 30
+   nuevas aparecen en el listado).
+2. Festival no tiene poomsae.
+3. Los mínimos de medalla nacen nulos, y nulo = sin mínimo para esa medalla.
+4. El puntaje va de 0 a 10.
+5. Corregir un puntaje es como corregir un combate: solo el admin, dentro de `correction_window_minutes` desde la carga,
+   con bitácora.
+6. Medallas y lugares se calculan con los puntajes cargados: provisionales mientras se carga.
+7. «Único» es único inscrito, como en combate.
+8. El descalificado por peso en combate sigue en poomsae.
+9. Filtro opcional `discipline` en la asignación de áreas.
+10. `finish` exige el puntaje de todos los competidores de poomsae (`409`).
+11. `/live`, el stream y «Mis combates» no muestran poomsae.
 
 ## Más adelante / sin versión
 
