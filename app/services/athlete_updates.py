@@ -1,0 +1,98 @@
+"""Crear y editar un atleta: lo comparten `/athletes` (admin) y `/account/athletes` (cuenta), que solo cambian el
+mensaje del CI repetido y a quién deja editar."""
+
+from types import SimpleNamespace
+
+from fastapi import HTTPException
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.models import Account, Athlete, TournamentStatus
+from app.schemas import AthleteRead, AthleteSavedRead, AthleteUpdate
+from app.services.athlete_duplicates import similar_athlete_ids
+from app.services.eligibility import category_mismatch
+from app.services.tournament_access import lock_tournament_or_404
+
+FIELDS_THAT_AFFECT_CATEGORY = ("gender", "weight_kg", "grade", "birth_date")
+CI_TAKEN_FOR_ADMIN = "Ya existe un atleta con ese CI"
+
+
+def ensure_ci_is_free(db: Session, ci: str | None, athlete_id: int | None, detail: str) -> None:
+    if not ci:
+        return
+    query = select(Athlete).where(Athlete.ci == ci)
+    if athlete_id is not None:
+        query = query.where(Athlete.id != athlete_id)
+    if db.scalar(query):
+        raise HTTPException(status_code=409, detail=detail)
+
+
+def saved_athlete(db: Session, athlete: Athlete) -> AthleteSavedRead:
+    """El atleta guardado con el aviso de parecidos (solo ids, sin contarse a sí mismo)."""
+    similar = similar_athlete_ids(db, athlete.name, athlete.birth_date, athlete.ci, exclude_id=athlete.id)
+    return AthleteSavedRead(**AthleteRead.model_validate(athlete).model_dump(), similar_athlete_ids=similar)
+
+
+def withdraw_registrations_that_no_longer_fit(db: Session, athlete: Athlete, changes: dict, confirmed: bool):
+    proposed = SimpleNamespace(
+        **{field: changes.get(field, getattr(athlete, field)) for field in FIELDS_THAT_AFFECT_CATEGORY}
+    )
+    if all(getattr(proposed, field) == getattr(athlete, field) for field in FIELDS_THAT_AFFECT_CATEGORY):
+        return
+
+    for registration in athlete.registrations:
+        tournament = registration.category.tournament
+        if tournament.status in (TournamentStatus.WEIGH_IN, TournamentStatus.IN_PROGRESS) and category_mismatch(proposed, registration.category):
+            raise HTTPException(
+                status_code=409,
+                detail="No se puede hacer este cambio: el atleta dejaría de encajar en su categoría "
+                f"del torneo «{tournament.name}»",
+            )
+
+    no_longer_fit = [
+        registration
+        for registration in athlete.registrations
+        if registration.category.tournament.status == TournamentStatus.REGISTRATION_OPEN
+        and category_mismatch(proposed, registration.category)
+    ]
+    if not no_longer_fit:
+        return
+    if not confirmed:
+        names = ", ".join(f"{r.category.name} ({r.category.tournament.name})" for r in no_longer_fit)
+        raise HTTPException(
+            status_code=409,
+            detail=f"Este cambio retira al atleta de: {names}. Hay que confirmar el retiro para continuar",
+        )
+    for registration in no_longer_fit:
+        db.delete(registration)
+
+
+def apply_athlete_update(
+    db: Session,
+    athlete: Athlete,
+    payload: AthleteUpdate,
+    confirm_withdrawal: bool,
+    ci_taken_detail: str,
+    account: Account | None = None,
+) -> Athlete:
+    """Aplica el `PATCH` y hace commit. Bloquea primero los torneos de sus inscripciones (por id ascendente) y después la
+    fila del atleta, y relee con los bloqueos: así un cambio de peso no se cruza con una inscripción o un retiro a la vez.
+    Con `account` (la cuenta que edita) se vuelve a comprobar que el atleta siga siendo suyo (`404`)."""
+    for tournament_id in sorted({r.category.tournament_id for r in athlete.registrations}):
+        lock_tournament_or_404(db, tournament_id)
+    db.refresh(athlete, with_for_update=True)
+    db.expire(athlete, ["registrations"])
+    if account is not None and athlete.account_id != account.id:
+        raise HTTPException(status_code=404, detail="Atleta no encontrado")
+    changes = {
+        field: value
+        for field, value in payload.model_dump(exclude_unset=True).items()
+        if value is not None or field in ("ci", "height_cm")
+    }
+    ensure_ci_is_free(db, changes.get("ci"), athlete.id, ci_taken_detail)
+    withdraw_registrations_that_no_longer_fit(db, athlete, changes, confirm_withdrawal)
+    for field, value in changes.items():
+        setattr(athlete, field, value)
+    db.commit()
+    db.refresh(athlete)
+    return athlete
