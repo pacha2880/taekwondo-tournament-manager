@@ -412,10 +412,62 @@ Todo con token (premiación y admin; el acta también la mesa de control) y con 
   `finished_at`) y `places` (como en la premiación). Una categoría sin llave (un inscrito o Festival) trae `matches`
   vacío. Nunca CI, fecha de nacimiento ni peso. El frontend imprime: la API no genera el documento.
 
+## Cuentas e inscripción pública (0.13.0, en construcción)
+
+Instructores, padres y atletas tienen una **cuenta** con Firebase. El login del admin y del equipo
+(`POST /auth/login`) no cambia: son dos tipos de token que no se mezclan.
+
+### Cómo usar Firebase desde el frontend
+
+1. El frontend crea la cuenta e inicia sesión con Firebase Authentication (correo y contraseña); la API no tiene
+   registro propio. Firebase manda el correo de verificación y el de recuperar la contraseña.
+2. Pide el ID token (`user.getIdToken()`, que Firebase renueva solo cada hora) y lo manda en cada request:
+   `Authorization: Bearer <idToken>`. La API lo verifica con las claves públicas de Google y el id del proyecto
+   (`FIREBASE_PROJECT_ID`); el frontend tiene que usar ese mismo proyecto de Firebase.
+3. El primer request con un token nuevo crea la cuenta (`GET /api/v1/account` es el natural). El correo tiene que estar
+   verificado: si no, `403` «Verifica tu correo para continuar».
+
+Errores del token: `401` «Token inválido» o «El token venció; inicia sesión de nuevo» (pedir otro con `getIdToken(true)`),
+`503` «No se pudo verificar la sesión; intenta de nuevo» (la API no pudo bajar las claves de Google: reintentar), `401`
+también si el admin desactivó la cuenta. Un token de cuenta solo sirve en `/api/v1/account`; en un endpoint del admin
+o del equipo da `403`, y uno del login del admin o del equipo en `/account` da `403` «Esta acción es solo para
+cuentas». En las lecturas públicas con token opcional, un token de cuenta se trata como sin token.
+
+### La cuenta (`/api/v1/account`)
+
+| Endpoint | Qué hace |
+|---|---|
+| `GET /account` | `id`, `email`, `name`, `is_active`; crea la cuenta al primer login y actualiza correo y nombre desde el token. |
+| `GET` y `POST /account/athletes` | Sus atletas (solo los suyos, con CI, fecha de nacimiento y peso) y crear uno (mismo body que `POST /athletes`; el `club_id` es de `GET /clubs`). Responde con `account_id` y `similar_athlete_ids`. |
+| `GET` y `PATCH /account/athletes/{id}` | Ver y editar uno suyo, con la misma regla que `PATCH /athletes/{id}` (incluido `confirm_withdrawal`). |
+| `GET /account/athletes/{id}/eligible-categories?tournament_id=` | Las categorías donde encaja (normalmente una). |
+| `GET /account/registrations` (`tournament_id` opcional) | Las inscripciones de sus atletas, con pesos. |
+| `POST /account/registrations` | `{"athlete_id", "category_id"}`: inscribe al instante, sin aprobación, solo con el torneo en `registration_open` (`409` si no), si encaja (`422`) y no está ya inscrito en el torneo (`409`). |
+| `DELETE /account/registrations/{id}` | Retira la inscripción, aunque la haya hecho el organizador, mientras sigan abiertas (`409` después: desde el pesaje retira solo el admin). |
+
+- Un atleta o una inscripción que no es de la cuenta responde `404`, igual que si no existiera.
+- **CI repetido:** crear o editar con un CI que ya tiene otro atleta da `409` «Ya existe un atleta con ese CI. Pídele
+  al organizador que lo vincule a tu cuenta». Nunca se vincula solo con el CI: lo hace el admin.
+- **Duplicados sin CI:** `similar_athlete_ids` trae los ids de atletas con el mismo nombre (sin tildes ni mayúsculas) y la
+  misma fecha de nacimiento. Es solo un aviso, el atleta se guardó: mostrarlo como «puede que ya exista; habla con el
+  organizador». El id no da acceso a ese atleta (`404`).
+- Los clubes son los de `GET /clubs`; si falta el suyo, lo crea el admin (la cuenta recibe `403` en `POST /clubs`).
+
+### El admin y las cuentas
+
+- `GET /api/v1/accounts?q=` lista las cuentas por correo (`id`, `email`, `name`, `is_active`); `q` busca en correo y
+  nombre sin distinguir mayúsculas ni tildes.
+- `PATCH /api/v1/accounts/{id}` `{"is_active": false}` desactiva (su próximo request da `401`); `true` reactiva. No se
+  borran cuentas.
+- `PUT /api/v1/athletes/{id}/account` `{"account_id": 3}` vincula un atleta a una cuenta (si tenía otra, pasa a esta);
+  `DELETE` lo deja sin cuenta. Las inscripciones no cambian. Cada atleta trae `account_id`.
+- `POST /registrations` del admin sigue igual y deja `registered_by_account_id` en `null`; las que hace una cuenta lo
+  traen con el id de la cuenta.
+
 ## Atletas
 
-**Cuenta:** cada atleta trae `account_id`, la cuenta que lo maneja, o `null` si no tiene. Hasta que lleguen las
-cuentas (0.13.0, en construcción) siempre es `null`.
+**Cuenta:** cada atleta trae `account_id`, la cuenta que lo maneja, o `null` si no tiene (ver «Cuentas e inscripción
+pública (0.13.0)»).
 
 **Estatura:** `height_cm` es opcional, un entero de 50 a 250 (cm); fuera de rango o con decimales responde `422`.
 Solo informa: ninguna regla de categorías la usa. Como el peso, no sale en los endpoints públicos.

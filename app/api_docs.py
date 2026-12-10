@@ -19,6 +19,7 @@ TAG_AREAS = "Áreas"
 TAG_LIVE = "Pantalla en vivo"
 TAG_TEAM = "Equipo"
 TAG_AWARDS = "Premiación"
+TAG_ACCOUNT = "Cuentas"
 TAG_SYSTEM = "Sistema"
 
 API_DESCRIPTION = """
@@ -36,6 +37,10 @@ hay menores) requieren un token:
 1. `POST /api/v1/auth/login` con `username` y `password` como formulario devuelve un token JWT que
    dura **8 horas**. En esta página, el botón **Authorize** hace este paso por ti.
 2. Envíalo en cada petición protegida: `Authorization: Bearer <token>`.
+
+Las **cuentas** de instructores, padres y atletas inician sesión con Firebase en el frontend y mandan su ID token como
+`Authorization: Bearer <idToken>` solo a las rutas de `/api/v1/account`; con ese token el resto de los endpoints de
+escritura responde 403.
 
 ## Errores
 
@@ -92,6 +97,11 @@ TAGS_METADATA = [
         "name": TAG_AWARDS,
         "description": "Lugar de cada competidor al quedar eliminado, entrega de medallas y certificados, y datos para "
         "el acta de cada categoría.",
+    },
+    {
+        "name": TAG_ACCOUNT,
+        "description": "Cuentas de instructores, padres y atletas (inicio de sesión con Firebase): sus atletas y su "
+        "inscripción pública bajo `/account`, y lo que el admin hace con ellas.",
     },
     {"name": TAG_SYSTEM, "description": "Estado del servicio."},
 ]

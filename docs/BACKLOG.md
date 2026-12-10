@@ -446,16 +446,16 @@ El login actual convive con Firebase: lo siguen usando el admin y el equipo del 
 cuentas de instructores, padres y atletas. Sin cambio incompatible para el frontend. Lo que ve Abel está en
 [`para-abel/cuentas-e-inscripcion.md`](para-abel/cuentas-e-inscripcion.md).
 
-- [ ] **Cuentas con Firebase Auth** (crear cuenta con correo e iniciar sesión). La API verifica el token de
+- [x] **Cuentas con Firebase Auth** (crear cuenta con correo e iniciar sesión). La API verifica el token de
       Firebase. Los roles (admin, competidor y los de la 0.12.0) se guardan en nuestra base.
       [Notion](https://app.notion.com/p/415fae3be03b818d925eff564e07b1e8)
-- [ ] **Una cuenta maneja uno o varios atletas**: el instructor de un club con todos sus alumnos (lo más común, según
+- [x] **Una cuenta maneja uno o varios atletas**: el instructor de un club con todos sus alumnos (lo más común, según
       Abel), un padre con sus hijos o el propio atleta.
   - La cuenta crea y edita sus atletas con la misma regla que el admin (retiro confirmado de las categorías donde ya
     no encaja). Ve solo los suyos.
   - Si el CI ya existe, la API lo rechaza con un mensaje para pedírselo al organizador, y el admin vincula ese
     atleta a la cuenta. Nunca se reclama solo con el CI.
-- [ ] **Inscripción pública**: con inscripciones abiertas, la cuenta elige entre las categorías en las que encaja el
+- [x] **Inscripción pública**: con inscripciones abiertas, la cuenta elige entre las categorías en las que encaja el
       atleta (0.8.0). Queda inscrito al enviarla, sin aprobación. La cuenta retira a su atleta solo mientras sigan
       abiertas. El admin sigue inscribiendo a los atletas sin cuenta.
 - [ ] **El admin corrige hasta iniciar**: después del cierre y durante el pesaje, el admin puede editar cualquier
@@ -470,7 +470,7 @@ cuentas de instructores, padres y atletas. Sin cambio incompatible para el front
   - Sin la clave de Brevo en el entorno, los correos quedan en una bandeja que ve el admin, sin enviarse; el admin
     puede reintentarlos a mano.
 - Pagos: no se registran (Abel: después del cierre, el instructor lo arregla con el organizador).
-- [ ] **Club de una lista**: el competidor elige entre los clubes existentes; si el suyo falta, lo crea el admin.
+- [x] **Club de una lista**: el competidor elige entre los clubes existentes; si el suyo falta, lo crea el admin.
 - [ ] **Atletas duplicados sin CI**: el sistema avisa al cargar uno parecido, sin bloquear; el admin corrige los
       casos raros. El criterio de «parecido» se define acá.
 

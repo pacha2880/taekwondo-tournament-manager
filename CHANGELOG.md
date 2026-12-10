@@ -15,6 +15,16 @@ minor. Las reglas de las migraciones de base de datos están en
   inscritos recibe su lista y el organizador una copia en un solo correo (`ORGANIZER_EMAIL`), por Brevo. Un vigilante
   dentro del servidor revisa al arrancar y cada minuto. Sin `BREVO_API_KEY` los correos quedan `held` en la bandeja.
   Nuevos `GET /tournaments/{id}/outbox` y `POST /tournaments/{id}/outbox/retry` (solo admin).
+- Cuentas con Firebase (0.13.0): el frontend inicia sesión con Firebase y manda el ID token (`Authorization: Bearer
+  <idToken>`) a `/api/v1/account`. `GET /account` crea la cuenta al primer login; el correo debe estar verificado
+  (`403` si no). La cuenta crea, edita y ve solo sus atletas (`/account/athletes`, con la misma regla que el admin;
+  un CI que ya existe da `409` para pedirle al organizador que lo vincule), inscribe a sus atletas en las categorías
+  donde encajan mientras las inscripciones están abiertas, sin aprobación, y las retira (`/account/registrations`).
+  El admin lista y desactiva cuentas (`GET /accounts`, `PATCH /accounts/{id}`) y vincula un atleta a una
+  (`PUT` y `DELETE /athletes/{id}/account`). Variable de entorno nueva: `FIREBASE_PROJECT_ID` (sin ella, los tokens de
+  Firebase dan `401`). Un token de Firebase en un endpoint del admin o del equipo da `403`.
+- Aviso de atletas duplicados sin CI: crear o editar un atleta de la cuenta responde `similar_athlete_ids` (mismo
+  nombre sin tildes ni mayúsculas y misma fecha de nacimiento); no bloquea.
 - Cuentas e inscripción pública (0.13.0, primeros datos; los endpoints llegan después): los atletas suman `account_id`
   (la cuenta que los maneja) y las inscripciones `registered_by_account_id` (la cuenta que inscribió; `null` si fue el
   organizador). Por ahora siempre son `null`.

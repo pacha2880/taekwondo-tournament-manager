@@ -101,7 +101,7 @@ def test_caso_5_el_algoritmo_no_es_el_del_encabezado(anon_client, firebase, algo
         "iss": f"https://securetoken.google.com/{firebase.project_id}", "aud": firebase.project_id, "sub": "uid-1",
         "iat": now, "exp": now + 3600, "auth_time": now, "email": "ana@example.com", "email_verified": True,
     }
-    secret = None if algorithm == "none" else "clave-cualquiera"
+    secret = None if algorithm == "none" else "clave-cualquiera-de-32-bytes-o-mas-0123"
     token = jwt.encode(claims, secret, algorithm=algorithm, headers={"kid": firebase.kid})
 
     resp = anon_client.get(ACCOUNT, headers={"Authorization": f"Bearer {token}"})

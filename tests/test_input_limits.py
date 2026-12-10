@@ -60,14 +60,14 @@ def _id_inputs():
                     yield method, path, param["name"], param["in"]
 
 
-def _call_with_id(client, method, path, name, where, value):
+def _call_with_id(client, method, path, name, where, value, headers=None):
     path_values = {n: 1 for n in re.findall(r"{(\w+)}", path)}
     query = {"tournament_id": 1}  # obligatorio en eligible-categories; en el resto es un filtro más
     if where == "path":
         path_values[name] = value
     else:
         query[name] = value
-    return client.request(method, path.format(**path_values), params=query)
+    return client.request(method, path.format(**path_values), params=query, headers=headers)
 
 
 ID_INPUTS = list(_id_inputs())
@@ -79,8 +79,9 @@ def test_every_id_input_was_found():
 
 @pytest.mark.parametrize("value", [INT4_MAX + 1, -INT4_MAX - 2])
 @pytest.mark.parametrize("method, path, name, where", ID_INPUTS)
-def test_ids_outside_int4_are_rejected(client, method, path, name, where, value):
-    assert _call_with_id(client, method, path, name, where, value).status_code == 422
+def test_ids_outside_int4_are_rejected(client, account_headers, method, path, name, where, value):
+    headers = account_headers() if path.startswith("/api/v1/account/") else None  # el token del admin da 403 ahí, antes del 422
+    assert _call_with_id(client, method, path, name, where, value, headers).status_code == 422
 
 
 @pytest.mark.parametrize("value", [INT4_MAX, 0, -1])

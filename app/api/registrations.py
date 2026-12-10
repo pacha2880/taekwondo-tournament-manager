@@ -10,7 +10,8 @@ from app.auth import ADMIN_ONLY, WEIGH_IN
 from app.database import get_db
 from app.models import Category, Registration, TournamentStatus, WeighInStatus
 from app.schemas import Int4, RegistrationCreate, RegistrationRead, WeighInCreate
-from app.services.eligibility import category_mismatch, weight_mismatch
+from app.services.eligibility import weight_mismatch
+from app.services.registration_rules import register_athlete
 
 router = APIRouter(prefix="/api/v1/registrations", tags=[TAG_REGISTRATIONS])
 
@@ -25,46 +26,7 @@ router = APIRouter(prefix="/api/v1/registrations", tags=[TAG_REGISTRATIONS])
     responses=errors({404: "El atleta o la categoría no existe.", 409: "Las inscripciones no están abiertas, o el atleta ya está inscrito en esa categoría o en otra del mismo torneo."}, auth=True),
 )
 def create_registration(payload: RegistrationCreate, db: Session = Depends(get_db)):
-    athlete = get_athlete_or_404(db, payload.athlete_id)
-    category = db.get(Category, payload.category_id)
-    if not category:
-        raise HTTPException(status_code=404, detail="Categoría no encontrada")
-    tournament = lock_tournament_or_404(db, category.tournament_id)
-    category = db.get(Category, payload.category_id, populate_existing=True)  # con el torneo bloqueado
-    if not category:
-        raise HTTPException(status_code=404, detail="Categoría no encontrada")
-    require_tournament_status(tournament, TournamentStatus.REGISTRATION_OPEN, "Las inscripciones no están abiertas")
-    mismatch = category_mismatch(athlete, category)
-    if mismatch:
-        raise HTTPException(status_code=422, detail=mismatch)
-    existing = db.scalar(
-        select(Registration).where(
-            Registration.athlete_id == payload.athlete_id,
-            Registration.category_id == payload.category_id,
-        )
-    )
-    if existing:
-        raise HTTPException(status_code=409, detail="El atleta ya está inscrito en esta categoría")
-    other_tournament_registration = db.scalar(
-        select(Registration)
-        .join(Category, Registration.category_id == Category.id)
-        .where(
-            Registration.athlete_id == payload.athlete_id,
-            Category.tournament_id == category.tournament_id,
-        )
-    )
-    if other_tournament_registration:
-        raise HTTPException(
-            status_code=409, detail="El atleta ya está inscrito en otra categoría de este torneo"
-        )
-
-    registration = Registration(**payload.model_dump())
-    if category.is_festival:
-        registration.weigh_in_status = WeighInStatus.NOT_REQUIRED
-    db.add(registration)
-    db.commit()
-    db.refresh(registration)
-    return registration
+    return register_athlete(db, get_athlete_or_404(db, payload.athlete_id), payload.category_id)
 
 
 @router.get(

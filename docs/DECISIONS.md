@@ -57,6 +57,7 @@ actualiza el estado acá.
 | 2026-12-09 | [Reglas de la 0.13.0: cuentas, inscripción pública y correos de cierre](#2026-12-09--reglas-de-la-0130-cuentas-inscripción-pública-y-correos-de-cierre) | Vigente |
 | 2026-12-09 | [Esqueleto de la 0.13.0: tokens de Firebase con PyJWT, rutas de la cuenta y bandeja de correos](#2026-12-09--esqueleto-de-la-0130-tokens-de-firebase-con-pyjwt-rutas-de-la-cuenta-y-bandeja-de-correos) | Vigente |
 | 2026-12-10 | [Correos de cierre: vigilante, envío y límite diario](#2026-12-10--correos-de-cierre-vigilante-envío-y-límite-diario) | Vigente |
+| 2026-12-10 | [Cuentas de la 0.13.0: claves de Google en caché, cuenta tras verificar el correo y una sola regla de inscribir](#2026-12-10--cuentas-de-la-0130-claves-de-google-en-caché-cuenta-tras-verificar-el-correo-y-una-sola-regla-de-inscribir) | Vigente |
 
 ## 2026-09-11 — Render + Neon en vez de Railway/Fly.io/Render-Postgres
 
@@ -1148,3 +1149,24 @@ Detalles técnicos del carril de correos de la 0.13.0.
 - **Los `held` no salen solos** al configurar la clave; el admin los reintenta con `POST /tournaments/{id}/outbox/retry`.
 - **Una cuenta desactivada no recibe su correo**, pero sus atletas sí van en la copia del organizador (decidido por el
   usuario). El remitente acepta `correo@dominio` o `Nombre <correo@dominio>`.
+## 2026-12-10 — Cuentas de la 0.13.0: claves de Google en caché, cuenta tras verificar el correo y una sola regla de inscribir
+
+Detalles técnicos del carril de cuentas; las reglas de negocio están en «Reglas de la 0.13.0».
+
+**Claves de Google.** Se bajan con `httpx` (timeout de 3 s) y se guardan en el proceso. Un `kid` conocido se resuelve en
+memoria; uno desconocido solo dispara una bajada si pasaron 60 s desde la última (ese intervalo hace de caché de
+rechazados: un `kid` inventado no puede forzar una bajada por request). Las claves vencen a la hora, para no confiar
+para siempre en una que Google retiró. Si la bajada falla y no hay clave en caché para ese `kid`, `503`; el intento
+fallido también respeta los 60 s.
+
+**La cuenta se crea solo con el correo verificado.** Un token con el correo sin verificar o sin correo da `403` antes de
+tocar la base: la cuenta recibe las listas de cierre por correo, y crearla antes dejaría registrar el correo de otro.
+Si dos primeros requests del mismo uid chocan con `firebase_uid` único, el que pierde relee la cuenta (savepoint).
+
+**Una sola regla de inscribir.** `register_athlete` (`app/services/registration_rules.py`) la usan el admin y la cuenta:
+bloquea el torneo, relee categoría y atleta, y revisa en este orden estado (`409`), encaje (`422`) y duplicados (`409`).
+Una inscripción que encaja y ya existe da `409`; una que no encaja da `422` aunque el atleta ya esté inscrito en otra.
+
+**Los tokens de cada tipo no se mezclan.** `is_firebase_token` mira solo el encabezado (`RS256` con `kid`); lo demás
+sigue por el verificador `HS256` de siempre. En `/account` un token del login actual da `403` y en un endpoint del admin
+un ID token de Firebase verificado también.

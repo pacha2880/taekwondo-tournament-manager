@@ -4,10 +4,11 @@ import jwt
 from fastapi import Depends, HTTPException
 from fastapi.security import OAuth2PasswordBearer
 
-from app.config import secret_key
+from app.config import firebase_project_id, secret_key
 from app.database import get_session_factory
 from app.models import TeamRole
 from app.services import team
+from app.services.firebase_auth import SigningKey, get_signing_key, is_firebase_token, verify_id_token
 
 ALGORITHM = "HS256"
 TOKEN_TTL = timedelta(hours=8)
@@ -49,7 +50,15 @@ def _token_claims(token: str) -> dict:
     return payload
 
 
-def _user_of(token: str, session_factory) -> team.CurrentUser:
+def _reject_firebase_token(token: str, signing_key: SigningKey) -> None:
+    """Un ID token de Firebase nunca da acceso a un endpoint del admin ni del equipo: verificado, `403`; inválido, `401`."""
+    verify_id_token(token, firebase_project_id(), signing_key)
+    raise HTTPException(status_code=403, detail="No tienes permiso para esta acción")
+
+
+def _user_of(token: str, session_factory, signing_key: SigningKey) -> team.CurrentUser:
+    if is_firebase_token(token):
+        _reject_firebase_token(token, signing_key)
     claims = _token_claims(token)
     # Sesión corta: con `get_db` quedaría abierta mientras dura una respuesta en streaming (el SSE).
     with session_factory() as db:
@@ -59,11 +68,15 @@ def _user_of(token: str, session_factory) -> team.CurrentUser:
     return user
 
 
-def require_user(token: str | None = Depends(oauth2_scheme), session_factory=Depends(get_session_factory)) -> team.CurrentUser:
+def require_user(
+    token: str | None = Depends(oauth2_scheme),
+    session_factory=Depends(get_session_factory),
+    signing_key: SigningKey = Depends(get_signing_key),
+) -> team.CurrentUser:
     """Cualquier usuario con token válido: el admin del `.env` o un usuario del equipo activo."""
     if token is None:
         raise _unauthorized("No autenticado: falta el token de acceso")
-    return _user_of(token, session_factory)
+    return _user_of(token, session_factory, signing_key)
 
 
 def require_roles(*roles: TeamRole):
@@ -88,12 +101,19 @@ require_awards = require_roles(TeamRole.AWARDS)
 require_control_table_or_awards = require_roles(TeamRole.CONTROL_TABLE, TeamRole.AWARDS)
 
 
-def is_admin_request(token: str | None = Depends(oauth2_scheme), session_factory=Depends(get_session_factory)) -> bool:
-    """Para lecturas públicas que con token de admin devuelven más: sin token, o con el de un rol que no es `admin`,
-    es anónimo; con token inválido es 401."""
+def is_admin_request(
+    token: str | None = Depends(oauth2_scheme),
+    session_factory=Depends(get_session_factory),
+    signing_key: SigningKey = Depends(get_signing_key),
+) -> bool:
+    """Para lecturas públicas que con token de admin devuelven más: sin token, con el de un rol que no es `admin` o con
+    el ID token de una cuenta de Firebase válido, es anónimo; con token inválido es 401."""
     if token is None:
         return False
-    return TeamRole.ADMIN in _user_of(token, session_factory).roles
+    if is_firebase_token(token):
+        verify_id_token(token, firebase_project_id(), signing_key)
+        return False
+    return TeamRole.ADMIN in _user_of(token, session_factory, signing_key).roles
 
 
 ADMIN_ONLY = [Depends(require_api_admin)]
