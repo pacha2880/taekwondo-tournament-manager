@@ -918,6 +918,10 @@ class RegistrationCreate(RegistrationBase):
     pass
 
 
+class RegistrationCategoryUpdate(BaseModel):
+    category_id: Int4Id = Field(description="Id de la categoría a la que se pasa la inscripción (del mismo torneo).")
+
+
 class RegistrationRead(RegistrationBase):
     model_config = ConfigDict(from_attributes=True)
 

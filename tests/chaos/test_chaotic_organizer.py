@@ -52,6 +52,7 @@ pytestmark = [
 ]
 
 OPEN = TournamentStatus.REGISTRATION_OPEN
+ADMIN_CORRECTS = (OPEN, TournamentStatus.WEIGH_IN)  # el admin inscribe y retira hasta iniciar (0.13.0)
 RAW_ENUM_VALUES = sorted(
     {s.value for enum in (TournamentStatus, WeighInStatus, MatchStatus) for s in enum if "_" in s.value}
 )
@@ -276,7 +277,7 @@ class ChaosMachine(RuleBasedStateMachine):
                 .where(Registration.athlete_id == athlete_id, Category.tournament_id == self.tournament_id)
             )
             status = db.get(Tournament, self.tournament_id).status
-        if status != OPEN:
+        if status not in ADMIN_CORRECTS:
             expected = {409}
         elif fits and not already:
             expected = {201}
@@ -290,7 +291,7 @@ class ChaosMachine(RuleBasedStateMachine):
         if registration_id == MISSING_ID:
             expected = {404}
         else:
-            expected = {204} if self.status() == OPEN else {409}
+            expected = {204} if self.status() in ADMIN_CORRECTS else {409}
         self.request("DELETE", f"/api/v1/registrations/{registration_id}", expected)
 
     @precondition(lambda self: self.athlete_ids)
@@ -314,7 +315,7 @@ class ChaosMachine(RuleBasedStateMachine):
                 value = data.draw(st.sampled_from(self.club_ids))
         confirm = data.draw(st.booleans())
         status = self.status()
-        if status == TournamentStatus.FINISHED or status == TournamentStatus.DRAFT or (status == OPEN and confirm):
+        if status == TournamentStatus.FINISHED or status == TournamentStatus.DRAFT or (status in ADMIN_CORRECTS and confirm):
             expected = {200}
         else:
             expected = {200, 409}

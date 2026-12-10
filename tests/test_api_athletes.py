@@ -218,7 +218,7 @@ def test_confirmed_update_withdraws_the_athlete_from_the_categories_where_it_no_
 
 
 @pytest.mark.parametrize("change", [{"weight_kg": 50}, {"gender": "female"}])
-@pytest.mark.parametrize("status", ["weigh_in", "in_progress"])
+@pytest.mark.parametrize("status", ["in_progress"])  # en weigh_in el admin confirma el retiro (test_api_admin_corrects.py)
 def test_update_that_no_longer_fits_is_rejected_once_registration_closed(
     client, athlete, category, tournament, set_tournament_status, change, status
 ):

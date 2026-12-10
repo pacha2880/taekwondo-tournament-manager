@@ -4,14 +4,13 @@ from sqlalchemy.orm import Session, selectinload
 
 from app.api.athletes import get_athlete_or_404
 from app.api.lifecycle import require_tournament_status
-from app.api.tournaments import lock_tournament_or_404
 from app.api_docs import TAG_REGISTRATIONS, errors
 from app.auth import ADMIN_ONLY, WEIGH_IN
 from app.database import get_db
 from app.models import Category, Registration, TournamentStatus, WeighInStatus
-from app.schemas import Int4, RegistrationCreate, RegistrationRead, WeighInCreate
+from app.schemas import Int4, RegistrationCategoryUpdate, RegistrationCreate, RegistrationRead, WeighInCreate
 from app.services.eligibility import weight_mismatch
-from app.services.registration_rules import register_athlete
+from app.services.registration_rules import change_registration_category, register_athlete, withdraw_registration_as_admin
 
 router = APIRouter(prefix="/api/v1/registrations", tags=[TAG_REGISTRATIONS])
 
@@ -22,7 +21,7 @@ router = APIRouter(prefix="/api/v1/registrations", tags=[TAG_REGISTRATIONS])
     status_code=201,
     dependencies=ADMIN_ONLY,
     summary="Inscribir un atleta en una categoría",
-    description="Reglas: el torneo debe estar en `registration_open` (409); el género del atleta debe coincidir con el de la categoría (422); su peso debe estar dentro de `min_weight`/`max_weight` si la categoría los define (422); su edad (año del torneo menos año de nacimiento) debe estar entre `min_age` y `max_age` y, si la categoría tiene grupo de grado, su grado debe pertenecer al grupo (422); no puede inscribirse dos veces en la misma categoría (409) ni en más de una categoría del mismo torneo (409). Requiere token.",
+    description="Reglas: el torneo debe estar en `registration_open` o `weigh_in` (409); el género del atleta debe coincidir con el de la categoría (422); su peso debe estar dentro de `min_weight`/`max_weight` si la categoría los define (422); su edad (año del torneo menos año de nacimiento) debe estar entre `min_age` y `max_age` y, si la categoría tiene grupo de grado, su grado debe pertenecer al grupo (422); no puede inscribirse dos veces en la misma categoría (409) ni en más de una categoría del mismo torneo (409). Requiere token.",
     responses=errors({404: "El atleta o la categoría no existe.", 409: "Las inscripciones no están abiertas, o el atleta ya está inscrito en esa categoría o en otra del mismo torneo."}, auth=True),
 )
 def create_registration(payload: RegistrationCreate, db: Session = Depends(get_db)):
@@ -56,24 +55,28 @@ def list_registrations(
     return db.scalars(query).all()
 
 
+@router.patch(
+    "/{registration_id}",
+    response_model=RegistrationRead,
+    dependencies=ADMIN_ONLY,
+    summary="Cambiar una inscripción de categoría",
+    description="Pasa la inscripción a otra categoría del mismo torneo (422 si es de otro) donde el atleta encaje (422). Solo con el torneo en `registration_open` o `weigh_in` (409 en otro estado). El pesaje vuelve a `pending` y se borran los pesos (en Festival, `not_required`); con la misma categoría no cambia nada. Requiere token de admin.",
+    responses=errors({404: "La inscripción o la categoría no existe.", 409: "El torneo no admite correcciones: ya inició o está en preparación."}, auth=True),
+)
+def update_registration_category(registration_id: Int4, payload: RegistrationCategoryUpdate, db: Session = Depends(get_db)):
+    return change_registration_category(db, registration_id, payload.category_id)
+
+
 @router.delete(
     "/{registration_id}",
     status_code=204,
     dependencies=ADMIN_ONLY,
     summary="Retirar a un atleta de una categoría",
-    description="Borra la inscripción. Solo mientras el torneo está en `registration_open`; en otro estado responde 409. Requiere token.",
+    description="Borra la inscripción, con pesaje cargado o sin él. Solo mientras el torneo está en `registration_open` o `weigh_in`; en otro estado responde 409. Requiere token.",
     responses=errors({404: "La inscripción no existe.", 409: "Las inscripciones no están abiertas."}, auth=True),
 )
 def delete_registration(registration_id: Int4, db: Session = Depends(get_db)):
-    registration = db.get(Registration, registration_id)
-    if not registration:
-        raise HTTPException(status_code=404, detail="Inscripción no encontrada")
-    tournament = lock_tournament_or_404(db, registration.category.tournament_id)
-    if not db.get(Registration, registration_id, populate_existing=True):  # la borraron mientras esperaba el bloqueo
-        raise HTTPException(status_code=404, detail="Inscripción no encontrada")
-    require_tournament_status(tournament, TournamentStatus.REGISTRATION_OPEN, "Las inscripciones no están abiertas")
-    db.delete(registration)
-    db.commit()
+    withdraw_registration_as_admin(db, registration_id)
     return Response(status_code=204)
 
 

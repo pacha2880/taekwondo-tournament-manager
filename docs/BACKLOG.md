@@ -458,7 +458,7 @@ cuentas de instructores, padres y atletas. Sin cambio incompatible para el front
 - [x] **Inscripción pública**: con inscripciones abiertas, la cuenta elige entre las categorías en las que encaja el
       atleta (0.8.0). Queda inscrito al enviarla, sin aprobación. La cuenta retira a su atleta solo mientras sigan
       abiertas. El admin sigue inscribiendo a los atletas sin cuenta.
-- [ ] **El admin corrige hasta iniciar**: después del cierre y durante el pesaje, el admin puede editar cualquier
+- [x] **El admin corrige hasta iniciar**: después del cierre y durante el pesaje, el admin puede editar cualquier
       atleta (género, grado…), inscribir, retirar y cambiar de categoría, porque «siempre hay algún error». Al iniciar
       (sorteo) se congela. Revisar qué permite hoy en `weigh_in`.
 - [x] **Correo al cerrar inscripciones** con [Brevo](https://www.brevo.com) (300 por día gratis): cada cuenta recibe

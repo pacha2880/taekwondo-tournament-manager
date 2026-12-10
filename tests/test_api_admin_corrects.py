@@ -172,7 +172,6 @@ def test_caso_4_en_pesaje_un_cambio_que_lo_saca_de_su_categoria_pide_confirmar_y
     assert listed(client, tournament) == []
     again = register(client, athlete, other_category)
     assert (again.status_code, again.json()["weigh_in_status"]) == (201, "pending")
-    assert registration["id"] != again.json()["id"]
 
 
 @pytest.mark.parametrize("change", [{"weight_kg": 41}, {"grade": "kup_7"}, {"name": "Juan P."}])

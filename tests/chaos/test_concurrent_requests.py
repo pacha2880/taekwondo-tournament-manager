@@ -251,3 +251,24 @@ def test_same_correction_at_once(client, db_session, category, club, register_n_
     assert set(results) == {200}
     assert len(client.get(url).json()) == COPIES
     assert_consistent(db_session)
+
+
+def test_category_change_at_once_with_a_weigh_in_of_the_same_athlete(client, db_session, athlete, category, find_category, tournament):
+    """El admin cambia de categoría mientras la mesa pesa al mismo atleta (0.13.0): el pesaje se juzga contra la
+    categoría en la que queda la inscripción, nunca contra la vieja."""
+    from app.models import Athlete
+
+    other = find_category(tournament["id"], "male", "Cadete", "41.1–45 kg")
+    registration = client.post("/api/v1/registrations", json={"athlete_id": athlete["id"], "category_id": category["id"]}).json()
+    assert client.post(f"/api/v1/tournaments/{tournament['id']}/close-registration").status_code == 200
+    db_session.get(Athlete, athlete["id"]).weight_kg = 43  # el PATCH no deja sacarlo de su categoría: se lo mueve en la base
+    db_session.commit()
+    base = f"/api/v1/registrations/{registration['id']}"
+
+    results = burst_mixed(client, [("PATCH", base, {"json": {"category_id": other["id"]}}), ("POST", f"{base}/weigh-in", {"json": {"weight_kg": 43}})] * 3)
+
+    assert_no_crash(results)
+    final = client.get("/api/v1/registrations").json()[0]
+    assert final["category"]["id"] == other["id"]
+    assert (final["weigh_in_status"], final["first_weight_kg"]) in {("pending", None), ("cleared", 43.0)}, final
+    assert_consistent(db_session)

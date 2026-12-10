@@ -11,6 +11,7 @@ from app.models import Account, Athlete, TournamentStatus
 from app.schemas import AthleteRead, AthleteSavedRead, AthleteUpdate
 from app.services.athlete_duplicates import similar_athlete_ids
 from app.services.eligibility import category_mismatch
+from app.services.registration_rules import ADMIN_CORRECTION_STATUSES
 from app.services.tournament_access import lock_tournament_or_404
 
 FIELDS_THAT_AFFECT_CATEGORY = ("gender", "weight_kg", "grade", "birth_date")
@@ -33,7 +34,12 @@ def saved_athlete(db: Session, athlete: Athlete) -> AthleteSavedRead:
     return AthleteSavedRead(**AthleteRead.model_validate(athlete).model_dump(), similar_athlete_ids=similar)
 
 
-def withdraw_registrations_that_no_longer_fit(db: Session, athlete: Athlete, changes: dict, confirmed: bool):
+def withdraw_registrations_that_no_longer_fit(
+    db: Session, athlete: Athlete, changes: dict, confirmed: bool, is_admin: bool = False
+):
+    """El admin corrige también en `weigh_in` (retiro confirmado y a inscribirlo de nuevo); la cuenta solo con las
+    inscripciones abiertas. En `in_progress` nadie."""
+    can_withdraw = ADMIN_CORRECTION_STATUSES if is_admin else (TournamentStatus.REGISTRATION_OPEN,)
     proposed = SimpleNamespace(
         **{field: changes.get(field, getattr(athlete, field)) for field in FIELDS_THAT_AFFECT_CATEGORY}
     )
@@ -42,7 +48,7 @@ def withdraw_registrations_that_no_longer_fit(db: Session, athlete: Athlete, cha
 
     for registration in athlete.registrations:
         tournament = registration.category.tournament
-        if tournament.status in (TournamentStatus.WEIGH_IN, TournamentStatus.IN_PROGRESS) and category_mismatch(proposed, registration.category):
+        if tournament.status in (TournamentStatus.WEIGH_IN, TournamentStatus.IN_PROGRESS) and tournament.status not in can_withdraw and category_mismatch(proposed, registration.category):
             raise HTTPException(
                 status_code=409,
                 detail="No se puede hacer este cambio: el atleta dejaría de encajar en su categoría "
@@ -52,7 +58,7 @@ def withdraw_registrations_that_no_longer_fit(db: Session, athlete: Athlete, cha
     no_longer_fit = [
         registration
         for registration in athlete.registrations
-        if registration.category.tournament.status == TournamentStatus.REGISTRATION_OPEN
+        if registration.category.tournament.status in can_withdraw
         and category_mismatch(proposed, registration.category)
     ]
     if not no_longer_fit:
@@ -90,7 +96,7 @@ def apply_athlete_update(
         if value is not None or field in ("ci", "height_cm")
     }
     ensure_ci_is_free(db, changes.get("ci"), athlete.id, ci_taken_detail)
-    withdraw_registrations_that_no_longer_fit(db, athlete, changes, confirm_withdrawal)
+    withdraw_registrations_that_no_longer_fit(db, athlete, changes, confirm_withdrawal, is_admin=account is None)
     for field, value in changes.items():
         setattr(athlete, field, value)
     db.commit()
