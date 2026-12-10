@@ -10,6 +10,7 @@ TEAM_ROLES = (CONTROL_TABLE, INSPECTOR, WEIGH_IN, AWARDS)
 ANYONE = "anyone"  # público: también sin token
 ANY_TOKEN = "any_token"  # cualquier usuario con token
 ADMIN_ONLY = frozenset()
+ACCOUNT_ONLY = "account"  # solo una cuenta de Firebase: ni el admin ni el equipo (con su token, 403; sin token, 401)
 
 PERMISSIONS = {
     ("POST", "/api/v1/auth/login"): ANYONE,
@@ -60,6 +61,21 @@ PERMISSIONS = {
     ("PUT", "/api/v1/registrations/{registration_id}/award"): {AWARDS},
     ("DELETE", "/api/v1/registrations/{registration_id}/award"): {AWARDS},
     ("GET", "/api/v1/categories/{category_id}/scoresheet"): {CONTROL_TABLE, AWARDS},
+    # Cuentas de Firebase (0.13.0): el token del login actual da 403 «Esta acción es solo para cuentas»
+    **{
+        (method, f"/api/v1/account{path}"): ACCOUNT_ONLY
+        for method, path in [
+            ("GET", ""),
+            ("GET", "/athletes"),
+            ("POST", "/athletes"),
+            ("GET", "/athletes/{athlete_id}"),
+            ("PATCH", "/athletes/{athlete_id}"),
+            ("GET", "/athletes/{athlete_id}/eligible-categories"),
+            ("GET", "/registrations"),
+            ("POST", "/registrations"),
+            ("DELETE", "/registrations/{registration_id}"),
+        ]
+    },
     # Solo admin
     **{
         (method, path): ADMIN_ONLY
@@ -68,6 +84,10 @@ PERMISSIONS = {
             ("DELETE", "/api/v1/areas/{area_id}"),
             ("PUT", "/api/v1/areas/{area_id}/queue"),
             ("POST", "/api/v1/athletes"),
+            ("GET", "/api/v1/accounts"),
+            ("PATCH", "/api/v1/accounts/{account_id}"),
+            ("PUT", "/api/v1/athletes/{athlete_id}/account"),
+            ("DELETE", "/api/v1/athletes/{athlete_id}/account"),
             ("GET", "/api/v1/athletes"),
             ("GET", "/api/v1/athletes/{athlete_id}"),
             ("PATCH", "/api/v1/athletes/{athlete_id}"),
@@ -105,6 +125,8 @@ PERMISSIONS = {
 
 def can(roles: frozenset[str] | None, permission) -> bool:
     """`roles` es el conjunto de roles del que llama; `None` es sin token."""
+    if permission == ACCOUNT_ONLY:  # el admin y el equipo no entran: la ruta pide un ID token de Firebase
+        return False
     if permission == ANYONE:
         return True
     if roles is None:

@@ -297,3 +297,25 @@ def started_bracket(client, club, category, register_n_athletes, generate_bracke
         return [[m for m in matches if m["round_number"] == r] for r in range(1, max(m["round_number"] for m in matches) + 1)]
 
     return _start
+
+
+@pytest.fixture()
+def firebase(monkeypatch, _test_db):
+    """Doble de Firebase: la app verifica con su clave y el id de su proyecto, sin salir a internet."""
+    from app.services.firebase_auth import get_signing_key
+    from tests.firebase_double import FirebaseDouble
+
+    double = FirebaseDouble()
+    monkeypatch.setenv("FIREBASE_PROJECT_ID", double.project_id)
+    app.dependency_overrides[get_signing_key] = lambda: double.signing_key
+    return double
+
+
+@pytest.fixture()
+def account_headers(firebase):
+    """`account_headers("uid-2", name="Ana")` → el header `Authorization` de una cuenta con un ID token válido."""
+
+    def _headers(uid="uid-1", **claims):
+        return {"Authorization": f"Bearer {firebase.id_token(uid=uid, **claims)}"}
+
+    return _headers

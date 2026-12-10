@@ -8,7 +8,7 @@ from tests.permissions import ADMIN, INSPECTOR, PERMISSIONS, TEAM_ROLES, WEIGH_I
 
 VIEWERS = ["anonymous", *TEAM_ROLES, ADMIN, "env_admin"]
 PATH_IDS = dict.fromkeys(
-    ("area_id", "athlete_id", "bracket_id", "category_id", "club_id", "match_id", "registration_id", "tournament_id", "user_id"), 1
+    ("account_id", "area_id", "athlete_id", "bracket_id", "category_id", "club_id", "match_id", "registration_id", "tournament_id", "user_id"), 1
 )
 
 

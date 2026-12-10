@@ -66,7 +66,7 @@ class RoleSimulation:
         self.ids = {
             "tournament_id": [tournament["id"]], "club_id": [club["id"]], "category_id": [category["id"]],
             "athlete_id": [a["id"] for a in athletes], "registration_id": [r["id"] for r in registrations],
-            "match_id": [], "area_id": [], "bracket_id": [], "user_id": [1, 2],
+            "match_id": [], "area_id": [], "bracket_id": [], "user_id": [1, 2], "account_id": [1, 2],
         }
 
     def advance(self, action: str, deadline: bool = False) -> None:
