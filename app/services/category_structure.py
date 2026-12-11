@@ -14,6 +14,7 @@ from app.schemas import CategoryStructureUpdate
 from app.models import AgeDivision, Category, Gender, Grade, GradeGroup, Tournament, WeightLimit
 
 GRADES = list(Grade)
+POOMSAE_MEDAL_MINIMUMS = ("poomsae_min_gold", "poomsae_min_silver", "poomsae_min_bronze")
 
 # Copa Diamante 2026 (convocatoria real del club, ver la plantilla en Notion). Es la estructura con la que nace todo
 # torneo nuevo hasta que existan plantillas editables.
@@ -96,7 +97,13 @@ def describe_structure(tournament: Tournament) -> dict:
     divisions = tournament.age_divisions
     return {
         "grade_groups": [
-            {"id": group.id, "name": group.name, "from_grade": grade_range(groups, i)[0], "to_grade": grade_range(groups, i)[1]}
+            {
+                "id": group.id,
+                "name": group.name,
+                "from_grade": grade_range(groups, i)[0],
+                "to_grade": grade_range(groups, i)[1],
+                **{field: getattr(group, field) for field in POOMSAE_MEDAL_MINIMUMS},
+            }
             for i, group in enumerate(groups)
         ],
         "age_divisions": [
@@ -170,6 +177,10 @@ def validate_structure(tournament: Tournament, payload: CategoryStructureUpdate)
     for previous, group in zip(groups, groups[1:]):
         if GRADES.index(group.from_grade) <= GRADES.index(previous.from_grade):
             _reject(f"El grupo «{group.name}» tiene que empezar en un grado mayor que «{previous.name}»")
+    for group in groups:
+        minimums = [m for m in (getattr(group, field) for field in POOMSAE_MEDAL_MINIMUMS) if m is not None]
+        if minimums != sorted(minimums, reverse=True):
+            _reject(f"Los mínimos de poomsae de «{group.name}» no pueden ir de menor a mayor: oro, plata y bronce")
     last_group = tournament.grade_groups[-1]
     if groups[-1].id != last_group.id:
         _reject(f"El último grupo («{last_group.name}») no se puede quitar: tiene que seguir último, con su id")
@@ -213,6 +224,8 @@ def apply_structure(db: Session, tournament: Tournament, payload: CategoryStruct
     for position, data in enumerate(payload.grade_groups):
         group = existing_groups.get(data.id) or GradeGroup()
         group.position, group.name, group.from_grade = position, data.name.strip(), data.from_grade
+        for field in POOMSAE_MEDAL_MINIMUMS:
+            setattr(group, field, getattr(data, field))
         groups.append(group)
     tournament.grade_groups = groups
 
@@ -237,6 +250,7 @@ def preview_categories(tournament: Tournament) -> list[dict]:
     group_names = {g.id: g.name for g in tournament.grade_groups}
     return [
         {
+            "discipline": c.discipline,
             "grade_group_name": group_names.get(c.grade_group_id),
             "gender": c.gender,
             "age_label": c.age_label,

@@ -238,3 +238,88 @@ def test_changing_the_structure_requires_login(anon_client, client, draft_tourna
     body = _editable(_structure(client, draft_tournament).json())
 
     assert _put(anon_client, draft_tournament, body).status_code == 401
+
+
+# Tabla «Mínimos de medalla por grupo de grado» de la 0.14.0 (docs/BACKLOG.md).
+MINIMUMS = ("poomsae_min_gold", "poomsae_min_silver", "poomsae_min_bronze")
+
+
+def test_a_new_tournament_has_no_poomsae_medal_minimums(client, tournament):
+    groups = _structure(client, tournament).json()["grade_groups"]
+
+    assert all(group[field] is None for group in groups for field in MINIMUMS)
+
+
+def test_poomsae_medal_minimums_are_saved_per_grade_group(client, draft_tournament):
+    body = _editable(_structure(client, draft_tournament).json())
+    body["grade_groups"][1].update(poomsae_min_gold=7.5, poomsae_min_silver=7.0, poomsae_min_bronze=6.5)
+
+    resp = _put(client, draft_tournament, body)
+
+    assert resp.status_code == 200
+    groups = _structure(client, draft_tournament).json()["grade_groups"]
+    assert [[g[field] for field in MINIMUMS] for g in groups] == [[None] * 3, [7.5, 7.0, 6.5], [None] * 3]
+
+
+def test_a_put_without_the_minimums_clears_them(client, draft_tournament):
+    body = _editable(_structure(client, draft_tournament).json())
+    body["grade_groups"][0].update(poomsae_min_gold=8.1234)
+    _put(client, draft_tournament, body)
+
+    _put(client, draft_tournament, _editable(_structure(client, draft_tournament).json()))
+
+    assert _structure(client, draft_tournament).json()["grade_groups"][0]["poomsae_min_gold"] is None
+
+
+def test_validate_only_returns_the_minimums_without_saving_them(client, draft_tournament):
+    body = _editable(_structure(client, draft_tournament).json())
+    body["grade_groups"][0].update(poomsae_min_bronze=6.25)
+
+    resp = _put(client, draft_tournament, body, validate_only="true")
+
+    assert resp.json()["grade_groups"][0]["poomsae_min_bronze"] == 6.25
+    assert _structure(client, draft_tournament).json()["grade_groups"][0]["poomsae_min_bronze"] is None
+
+
+@pytest.mark.parametrize("value", [7.12345, -0.5, 10.0001, "Infinity"])
+def test_a_minimum_out_of_range_or_with_more_than_four_decimals_is_422(client, draft_tournament, value):
+    before = _structure(client, draft_tournament).json()
+    body = _editable(before)
+    body["grade_groups"][0]["poomsae_min_gold"] = float(value)
+
+    assert _put(client, draft_tournament, body).status_code == 422
+    assert _structure(client, draft_tournament).json() == before
+
+
+@pytest.mark.parametrize(
+    "minimums",
+    [
+        {"poomsae_min_gold": 7.0, "poomsae_min_silver": 7.5},
+        {"poomsae_min_silver": 6.0, "poomsae_min_bronze": 6.5},
+        {"poomsae_min_gold": 6.0, "poomsae_min_bronze": 6.5},
+    ],
+)
+def test_minimums_that_go_up_from_gold_to_bronze_are_422(client, draft_tournament, minimums):
+    body = _editable(_structure(client, draft_tournament).json())
+    body["grade_groups"][1].update(minimums)
+
+    resp = _put(client, draft_tournament, body)
+
+    assert resp.status_code == 422
+    assert resp.json()["detail"] == "Los mínimos de poomsae de «Novatos» no pueden ir de menor a mayor: oro, plata y bronce"
+
+
+def test_equal_minimums_are_accepted(client, draft_tournament):
+    body = _editable(_structure(client, draft_tournament).json())
+    body["grade_groups"][1].update(poomsae_min_gold=7, poomsae_min_silver=7, poomsae_min_bronze=7)
+
+    assert _put(client, draft_tournament, body).status_code == 200
+
+
+def test_the_minimums_only_change_while_the_tournament_is_a_draft(client, draft_tournament, set_tournament_status):
+    body = _editable(_structure(client, draft_tournament).json())
+    body["grade_groups"][0].update(poomsae_min_gold=7.5)
+    set_tournament_status(client, draft_tournament["id"], "registration_open")
+
+    assert _put(client, draft_tournament, body).status_code == 409
+    assert _structure(client, draft_tournament).json()["grade_groups"][0]["poomsae_min_gold"] is None

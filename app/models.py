@@ -1,7 +1,7 @@
 import enum
 from datetime import date, datetime
 
-from sqlalchemy import JSON, Boolean, Date, DateTime, Enum, Float, ForeignKey, Integer, String, Text, UniqueConstraint, false, true
+from sqlalchemy import JSON, Boolean, Date, DateTime, Enum, Float, ForeignKey, Integer, Numeric, String, Text, UniqueConstraint, false, true
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app import clock
@@ -22,12 +22,14 @@ class TournamentStatus(str, enum.Enum):
     FINISHED = "finished"
 
 
-# Solo SPARRING está implementado; FORMS/BREAKING se agregarían acá con su propio modelo de resultado
-# (ver docs/DECISIONS.md). La docstring de abajo es la que ve quien lee /docs.
+# Cada modalidad tiene su propio modelo de resultado: `Match`/`RoundScore` son de combate, `PoomsaeScore` de poomsae
+# (ver docs/DECISIONS.md). Rompimiento se agregaría acá con el suyo. La docstring de abajo es la que ve quien lee /docs.
 class Discipline(str, enum.Enum):
-    """Modalidad de la categoría. Hoy solo existe `sparring` (combate)."""
+    """Modalidad de la categoría: `sparring` (combate, con llave) o `poomsae` (formas: una lista ordenada por
+    puntaje, sin peso)."""
 
     SPARRING = "sparring"
+    POOMSAE = "poomsae"
 
 
 class Gender(str, enum.Enum):
@@ -114,6 +116,9 @@ class OutboxStatus(str, enum.Enum):
 # Largo máximo de una dirección de correo (RFC 5321).
 EMAIL_LENGTH = 254
 
+# Puntaje de poomsae y sus mínimos de medalla: hasta 4 decimales (por ejemplo 7.8350), de 0 a 10.
+PoomsaeScoreColumn = Numeric(6, 4, asdecimal=False)
+
 # Largo de un `username` y de las columnas «quién», que guardan el del admin del `.env` (sin fila en `team_users`) o
 # el de un usuario del equipo.
 USERNAME_LENGTH = 60
@@ -126,7 +131,7 @@ class WeighInStatus(str, enum.Enum):
     """Estado del pesaje de una inscripción: `pending` (sin pesar), `failed_first` (no entró en el peso de su categoría
     en el primer pesaje; espera la decisión del pesaje), `second_allowed` (segundo pesaje habilitado), `cleared`
     (habilitado para competir), `disqualified` (descalificado por peso), `no_show` (no se presentó al pesaje) y
-    `not_required` (Festival: no se pesa)."""
+    `not_required` (Festival y poomsae: no se pesa)."""
 
     PENDING = "pending"
     FAILED_FIRST = "failed_first"
@@ -235,6 +240,10 @@ class GradeGroup(Base):
     position: Mapped[int] = mapped_column(Integer, nullable=False)
     name: Mapped[str] = mapped_column(String(60), nullable=False)
     from_grade: Mapped[Grade] = mapped_column(Enum(Grade), nullable=False)
+    # Puntaje mínimo de poomsae para cada medalla del competidor único de su categoría; nulo = sin mínimo.
+    poomsae_min_gold: Mapped[float | None] = mapped_column(PoomsaeScoreColumn, nullable=True)
+    poomsae_min_silver: Mapped[float | None] = mapped_column(PoomsaeScoreColumn, nullable=True)
+    poomsae_min_bronze: Mapped[float | None] = mapped_column(PoomsaeScoreColumn, nullable=True)
 
     tournament: Mapped["Tournament"] = relationship(back_populates="grade_groups")
 
@@ -316,14 +325,22 @@ class Category(Base):
         return self.age_division.is_festival
 
     @property
+    def is_poomsae(self) -> bool:
+        return self.discipline == Discipline.POOMSAE
+
+    @property
     def grade_group_name(self) -> str | None:
         return self.grade_group.name if self.grade_group else None
 
     @property
     def name(self) -> str:
-        """Nombre completo para mostrar; sin el grupo, dos categorías que solo difieren en él se ven iguales."""
+        """Nombre completo para mostrar; sin el grupo, dos categorías que solo difieren en él se ven iguales. Poomsae
+        lleva la modalidad y no el peso."""
         gender = "Masculino" if self.gender == Gender.MALE else "Femenino"
-        parts = [self.grade_group_name, self.age_label, gender, self.weight_label]
+        if self.is_poomsae:
+            parts = ["Poomsae", self.grade_group_name, self.age_label, gender]
+        else:
+            parts = [self.grade_group_name, self.age_label, gender, self.weight_label]
         return " · ".join(part for part in parts if part)
 
 
@@ -347,6 +364,42 @@ class Registration(Base):
 
     athlete: Mapped["Athlete"] = relationship(back_populates="registrations")
     category: Mapped["Category"] = relationship(back_populates="registrations")
+    poomsae_score: Mapped["PoomsaeScore | None"] = relationship(back_populates="registration", cascade="all, delete-orphan")
+    poomsae_score_corrections: Mapped[list["PoomsaeScoreCorrection"]] = relationship(
+        back_populates="registration", cascade="all, delete-orphan", order_by="PoomsaeScoreCorrection.id"
+    )
+
+
+class PoomsaeScore(Base):
+    """Puntaje final de un competidor de poomsae: los pulsadores del club ya promedian jueces, formas y desempate (ver
+    docs/DECISIONS.md, 2026-12-03). No reusa `Match`/`RoundScore`, que son de combate. `recorded_by` y `recorded_at`
+    son de la carga original: el plazo para corregir corre desde ahí; cada corrección va a `PoomsaeScoreCorrection`."""
+
+    __tablename__ = "poomsae_scores"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    registration_id: Mapped[int] = mapped_column(ForeignKey("registrations.id"), unique=True, nullable=False)
+    score: Mapped[float] = mapped_column(PoomsaeScoreColumn, nullable=False)
+    recorded_by: Mapped[str] = mapped_column(String(USERNAME_LENGTH), nullable=False)
+    # UTC sin zona.
+    recorded_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+
+    registration: Mapped["Registration"] = relationship(back_populates="poomsae_score")
+
+
+class PoomsaeScoreCorrection(Base):
+    """Bitácora de correcciones del puntaje de poomsae de una inscripción: quién, cuándo (UTC sin zona) y el puntaje de
+    justo antes. Cuelga de la inscripción y no del puntaje, que una corrección a `null` borra."""
+
+    __tablename__ = "poomsae_score_corrections"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    registration_id: Mapped[int] = mapped_column(ForeignKey("registrations.id"), nullable=False, index=True)
+    corrected_by: Mapped[str] = mapped_column(String(USERNAME_LENGTH), nullable=False)
+    corrected_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+    previous_score: Mapped[float] = mapped_column(PoomsaeScoreColumn, nullable=False)
+
+    registration: Mapped["Registration"] = relationship(back_populates="poomsae_score_corrections")
 
 
 # Las llaves de exhibición no tienen categoría ni reglas propias: se gana con 2 rounds.

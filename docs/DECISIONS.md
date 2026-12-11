@@ -59,6 +59,8 @@ actualiza el estado acá.
 | 2026-12-10 | [Correos de cierre: vigilante, envío y límite diario](#2026-12-10--correos-de-cierre-vigilante-envío-y-límite-diario) | Vigente |
 | 2026-12-10 | [Cuentas de la 0.13.0: claves de Google en caché, cuenta tras verificar el correo y una sola regla de inscribir](#2026-12-10--cuentas-de-la-0130-claves-de-google-en-caché-cuenta-tras-verificar-el-correo-y-una-sola-regla-de-inscribir) | Vigente |
 | 2026-12-10 | [Editar un atleta confirmado mueve su inscripción en vez de retirarla](#2026-12-10--editar-un-atleta-confirmado-mueve-su-inscripción-en-vez-de-retirarla) | Vigente |
+| 2026-12-10 | [Esqueleto de la 0.14.0: puntaje de poomsae, mínimos en el grupo de grado y una inscripción por modalidad](#2026-12-10--esqueleto-de-la-0140-puntaje-de-poomsae-mínimos-en-el-grupo-de-grado-y-una-inscripción-por-modalidad) | Vigente |
+| 2026-12-10 | [Reglas de la 0.14.0: poomsae](#2026-12-10--reglas-de-la-0140-poomsae) | Vigente |
 
 ## 2026-09-11 — Render + Neon en vez de Railway/Fly.io/Render-Postgres
 
@@ -1188,3 +1190,52 @@ Ahora, al confirmar un `PATCH /athletes/{id}` que lo saca de su categoría (`reg
 la inscripción pasa sola a la categoría del mismo torneo donde ahora encaja, con el pesaje vuelto a `pending` y sin pesos
 (`not_required` en Festival); si no encaja en ninguna, se retira. La respuesta lo dice (`moved_registrations`,
 `withdrawn_category_ids`). Reemplaza «confirmar el retiro y volver a inscribirlo» de «Reglas de la 0.13.0».
+
+## 2026-12-10 — Esqueleto de la 0.14.0: puntaje de poomsae, mínimos en el grupo de grado y una inscripción por modalidad
+
+Decisiones técnicas del esqueleto; las reglas de negocio que faltaban están en «Reglas de la 0.14.0».
+
+**`PoomsaeScore` aparte, una fila por inscripción.** Cumple la regla de extensibilidad (no reusar `Match` ni
+`RoundScore`) y cuelga de `Registration`: la categoría y el atleta ya están ahí. `recorded_by` y `recorded_at` son
+de la carga original; las correcciones van a su bitácora, `PoomsaeScoreCorrection` (ver «Reglas de la 0.14.0»).
+
+**Puntaje en `Numeric(6, 4)`, leído como `float`.** La base guarda los 4 decimales exactos; la API usa `float` como el
+resto de los números (un `Decimal` de Pydantic viaja como texto en el JSON). La validación exige 0 a 10 y hasta 4
+decimales, así que dos puntajes iguales se comparan sin errores de redondeo.
+
+**Los mínimos de medalla son columnas del grupo de grado.** Son «por grupo de grado y editables en `draft`», que es
+exactamente lo que ya es la estructura: van en el mismo `PUT`, con su bloqueo y su `validate_only`, sin endpoint nuevo.
+El esqueleto ya los guarda y los lee, para no aceptar en el contrato campos que se ignoran en silencio.
+
+**«Una por modalidad» sin restricción en la base.** La regla de «una por torneo» ya vivía solo en `register_athlete`,
+protegida por el bloqueo del torneo; pasar a «una por modalidad» es cambiar esa consulta. Una restricción única
+necesitaría copiar el torneo y la modalidad en la inscripción.
+
+**Las categorías de poomsae se generan en `category_structure.py`**, junto con las de combate (`sync_categories`), no en
+`app/services/poomsae.py`: son la misma estructura y la misma sincronización por clave.
+
+**El valor `poomsae` de `discipline` no es aditivo para el código viejo.** El código ≤ 0.13.x no sabe leer una
+categoría con ese valor; el downgrade de `e3f9b1c7a254` borra las de poomsae con sus inscripciones
+(`.claude/rules/migraciones.md`).
+
+## 2026-12-10 — Reglas de la 0.14.0: poomsae
+
+Lo que el backlog, `para-abel/poomsae.md` y las decisiones anteriores no decían al escribir las tablas de casos de la
+0.14.0 (`BACKLOG.md`), confirmado el mismo día.
+
+**Decisiones del usuario:**
+- Corregir un puntaje de poomsae es como corregir un combate: solo el admin, dentro de `correction_window_minutes`
+  desde la carga original (no desde la última corrección), con bitácora (quién, cuándo y el puntaje anterior). La
+  mesa carga una vez; un segundo `PUT` da `409`. Corregir a `null` borra el puntaje (lo cargado al competidor
+  equivocado) y la bitácora queda: cuelga de la inscripción.
+- `finish` da `409` si alguna categoría de poomsae con competidores no tiene el puntaje de todos, como con combates por
+  jugar.
+
+**Recomendaciones aceptadas:**
+- Las categorías de poomsae se generan siempre (grupo × edad × género, sin Festival), con el filtro `discipline` en
+  `GET /categories` y en la asignación de áreas.
+- Los mínimos de medalla nacen nulos y nulo = sin mínimo; el puntaje va de 0 a 10.
+- Medallas y lugares salen de los puntajes cargados en el momento (provisionales mientras se carga). «Único» es único
+  inscrito, como en combate.
+- El descalificado por peso en combate sigue en poomsae (no se pesa).
+- `/live`, el stream y «Mis combates» no muestran poomsae: la clasificación pública alcanza.

@@ -19,7 +19,7 @@ from app.models import Account, Athlete, Category, Discipline, OutboxEmail, Regi
 from app.services.mailer import Mailer, enqueue, mailer_from_env, send_pending
 
 WATCH_INTERVAL_SECONDS = 60
-DISCIPLINE_LABELS = {Discipline.SPARRING: "Combate"}
+DISCIPLINE_LABELS = {Discipline.SPARRING: "Combate", Discipline.POOMSAE: "Poomsae"}
 
 logger = logging.getLogger(__name__)
 
