@@ -458,7 +458,7 @@ cuentas de instructores, padres y atletas. Sin cambio incompatible para el front
 - [x] **Inscripción pública**: con inscripciones abiertas, la cuenta elige entre las categorías en las que encaja el
       atleta (0.8.0). Queda inscrito al enviarla, sin aprobación. La cuenta retira a su atleta solo mientras sigan
       abiertas. El admin sigue inscribiendo a los atletas sin cuenta.
-- [ ] **El admin corrige hasta iniciar**: después del cierre y durante el pesaje, el admin puede editar cualquier
+- [x] **El admin corrige hasta iniciar**: después del cierre y durante el pesaje, el admin puede editar cualquier
       atleta (género, grado…), inscribir, retirar y cambiar de categoría, porque «siempre hay algún error». Al iniciar
       (sorteo) se congela. Revisar qué permite hoy en `weigh_in`.
 - [x] **Correo al cerrar inscripciones** con [Brevo](https://www.brevo.com) (300 por día gratis): cada cuenta recibe
@@ -566,7 +566,9 @@ el admin:
 | 1 | `POST /registrations` con el torneo en `weigh_in` | `201` con las mismas reglas de encaje; nace `pending` (Festival `not_required`). |
 | 2 | `DELETE /registrations/{id}` en `weigh_in` | `204`, con pesaje cargado o sin él. |
 | 3 | `PATCH /registrations/{id}` `{"category_id": …}` en `registration_open` o `weigh_in` | `200`. Otra categoría del mismo torneo (`422` si no) donde el atleta encaje (`422`); la misma categoría no cambia nada. El pesaje vuelve a `pending` y se borran los pesos, o `not_required` si la nueva es Festival. Bloquea el torneo. |
-| 4 | `PATCH /athletes/{id}` en `weigh_in` con un cambio que lo saca de su categoría | Como con inscripciones abiertas: `409` con las categorías afectadas, y con `confirm_withdrawal=true` se lo retira; después el admin lo inscribe en la nueva. |
+| 4 | `PATCH /athletes/{id}` en `weigh_in` con un cambio que lo saca de su categoría | Como con inscripciones abiertas: `409` con las categorías afectadas y sin cambiar nada. Con `confirm_withdrawal=true`, ver 4b y 4c. |
+| 4b | El mismo `PATCH` con `confirm_withdrawal=true` (en `registration_open` o `weigh_in`; la cuenta solo en `registration_open`) | La inscripción pasa sola a la categoría del mismo torneo donde ahora encaja, con el pesaje en `pending` y sin pesos (`not_required` si es Festival). La respuesta trae `moved_registrations` (`registration_id` y `category_id`). Decisión del usuario 2026-12-10: no hace falta retirar y volver a inscribir. |
+| 4c | Lo mismo, pero no encaja en ninguna categoría del torneo | Se la retira (como hasta ahora) y la respuesta lo dice en `withdrawn_category_ids`. |
 | 5 | `PATCH /athletes/{id}` en `weigh_in` que no lo saca de su categoría | `200`, como hoy. |
 | 6 | Torneo `in_progress` o `finished` | Inscribir, retirar y cambiar de categoría: `409`. El `PATCH` del atleta sigue como hoy (`409` si deja de encajar en un torneo en curso; en uno finalizado se permite). |
 | 7 | `draft` | Inscribir y cambiar de categoría `409`, como hoy. |

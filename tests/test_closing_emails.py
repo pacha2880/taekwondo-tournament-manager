@@ -295,6 +295,36 @@ def test_caso_5_un_cambio_del_admin_despues_del_cierre_no_manda_otro_correo(
     assert len(emails()) == count
 
 
+def test_caso_9_las_correcciones_del_admin_en_pesaje_no_mandan_otro_correo_ni_cambian_la_marca(
+    client, club, category, tournament, make_account, enroll, lap, emails, queued_at, expire_deadline, find_category
+):
+    """Fila 9 de «El admin corrige hasta iniciar»: inscribir, retirar, cambiar de categoría y editar atletas, ya enviados
+    los correos de cierre, no los reenvían."""
+    account = make_account()
+    first = enroll(account)
+    expire_deadline()
+    lap()
+    count, mark = len(emails()), queued_at()
+    assert count > 0 and mark is not None
+
+    late = client.post("/api/v1/athletes", json={
+        "name": "Inscrito Tarde", "ci": "7000001", "birth_date": "2012-05-01", "gender": "male", "grade": "kup_6",
+        "weight_kg": 39, "club_id": club["id"]}).json()
+    late_registration = client.post("/api/v1/registrations", json={"athlete_id": late["id"], "category_id": category["id"]})
+    assert late_registration.status_code == 201
+    other = find_category(tournament["id"], "male", "Cadete", "41.1–45 kg")
+    moved = client.patch(f"/api/v1/athletes/{first['id']}", params={"confirm_withdrawal": True}, json={"weight_kg": 43})
+    assert moved.json()["moved_registrations"][0]["category_id"] == other["id"]
+    registration_id = moved.json()["moved_registrations"][0]["registration_id"]
+    assert client.patch(f"/api/v1/registrations/{registration_id}", json={"category_id": other["id"]}).status_code == 200
+    assert client.delete(f"/api/v1/registrations/{late_registration.json()['id']}").status_code == 204
+    lap()
+    lap()
+
+    assert len(emails()) == count
+    assert queued_at() == mark
+
+
 def test_caso_6_con_clave_los_correos_quedan_pending_y_salen_con_sent_at(
     make_account, enroll, lap, emails, expire_deadline, clock
 ):

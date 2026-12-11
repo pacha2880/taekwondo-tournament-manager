@@ -81,7 +81,7 @@ def test_caso_5_el_patch_cambia_solo_los_campos_enviados_y_un_ci_repetido_es_409
     taken = anon_client.patch(url, headers=ana, json={"ci": "9988776"})
 
     assert ok.status_code == 200
-    assert {**ok.json(), "name": mine["name"], "similar_athlete_ids": []} == mine
+    assert {**ok.json(), "name": mine["name"], "similar_athlete_ids": [], "moved_registrations": [], "withdrawn_category_ids": []} == mine
     assert (taken.status_code, taken.json()["detail"]) == (409, CI_TAKEN)
     assert anon_client.get(url, headers=ana).json()["ci"] == "4455667"
 
@@ -100,7 +100,8 @@ def test_caso_5_con_inscripciones_abiertas_el_retiro_se_confirma(anon_client, an
     assert len(anon_client.get(f"{ACCOUNT}/registrations", headers=ana).json()) == 1
     confirmed = anon_client.patch(url, headers=ana, params={"confirm_withdrawal": True}, json=change)
     assert confirmed.status_code == 200
-    assert anon_client.get(f"{ACCOUNT}/registrations", headers=ana).json() == []
+    moved = anon_client.get(f"{ACCOUNT}/registrations", headers=ana).json()
+    assert len(moved) == 1 and moved[0]["category"]["id"] != category["id"]  # pasó sola a la categoría donde encaja
 
 
 def test_caso_5_en_un_torneo_en_curso_que_deja_de_encajar_es_409(anon_client, client, ana, club, category, tournament, set_tournament_status):

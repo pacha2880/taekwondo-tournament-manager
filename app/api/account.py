@@ -121,8 +121,9 @@ def list_my_athlete_eligible_categories(
     summary="Actualizar un atleta de mi cuenta",
     description="La misma regla que `PATCH /athletes/{id}`: solo cambian los campos enviados. Un CI repetido responde 409 "
     "con el mensaje para pedírselo al organizador. Si el cambio de género, peso, grado o fecha de nacimiento lo saca de "
-    "una categoría con inscripciones abiertas, hay que confirmar con `confirm_withdrawal=true` y se lo retira (sin la "
-    "confirmación, 409 con las categorías); con el torneo en pesaje o en curso, 409 sin remedio para la cuenta: esa "
+    "una categoría con inscripciones abiertas, hay que confirmar con `confirm_withdrawal=true` y su inscripción pasa sola a la "
+    "categoría del torneo donde ahora encaja (`moved_registrations`) o, si no encaja en ninguna, se la retira "
+    "(`withdrawn_category_ids`); sin la confirmación, 409 con las categorías; con el torneo en pesaje o en curso, 409 sin remedio para la cuenta: esa "
     "corrección la hace el admin; en uno finalizado la inscripción no se toca. `similar_athlete_ids` avisa de atletas "
     "parecidos.",
     responses=errors(
@@ -140,7 +141,7 @@ def update_my_athlete(
     payload: AthleteUpdate,
     confirm_withdrawal: bool = Query(
         default=False,
-        description="Confirma que el atleta sea retirado de las categorías de torneos en `registration_open` donde ya no encaja.",
+        description="Confirma el cambio cuando saca al atleta de su categoría con las inscripciones abiertas: la inscripción pasa a la categoría donde ahora encaja o, si no encaja en ninguna, se retira.",
     ),
     account: Account = Depends(require_account),
     db: Session = Depends(get_db),
@@ -148,8 +149,8 @@ def update_my_athlete(
     athlete = owned_athlete_or_404(db, account, athlete_id)
     if payload.club_id is not None:
         get_club_or_404(db, payload.club_id)
-    apply_athlete_update(db, athlete, payload, confirm_withdrawal, CI_TAKEN, account=account)
-    return saved_athlete(db, athlete)
+    outcome = apply_athlete_update(db, athlete, payload, confirm_withdrawal, CI_TAKEN, account=account)
+    return saved_athlete(db, athlete, outcome)
 
 
 @router.get(

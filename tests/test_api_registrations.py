@@ -81,7 +81,7 @@ def test_athlete_in_second_category_of_same_tournament_rejected(client, db_sessi
     assert resp.status_code == 409
 
 
-@pytest.mark.parametrize("status", ["draft", "weigh_in", "in_progress", "finished"])
+@pytest.mark.parametrize("status", ["draft", "in_progress", "finished"])  # en weigh_in el admin sí inscribe (test_api_admin_corrects.py)
 def test_registrations_are_only_open_in_registration_open(
     client, athlete, find_category, draft_tournament, status, set_tournament_status
 ):
@@ -109,8 +109,8 @@ def test_delete_missing_registration_404(client):
     assert client.delete("/api/v1/registrations/999").status_code == 404
 
 
-@pytest.mark.parametrize("status", ["weigh_in", "in_progress", "finished"])
-def test_registrations_cannot_be_deleted_once_registration_closed(
+@pytest.mark.parametrize("status", ["in_progress", "finished"])  # en weigh_in el admin sí retira (test_api_admin_corrects.py)
+def test_registrations_cannot_be_deleted_once_started(
     client, athlete, category, tournament, status, set_tournament_status
 ):
     registration = client.post(

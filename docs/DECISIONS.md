@@ -58,6 +58,7 @@ actualiza el estado acá.
 | 2026-12-09 | [Esqueleto de la 0.13.0: tokens de Firebase con PyJWT, rutas de la cuenta y bandeja de correos](#2026-12-09--esqueleto-de-la-0130-tokens-de-firebase-con-pyjwt-rutas-de-la-cuenta-y-bandeja-de-correos) | Vigente |
 | 2026-12-10 | [Correos de cierre: vigilante, envío y límite diario](#2026-12-10--correos-de-cierre-vigilante-envío-y-límite-diario) | Vigente |
 | 2026-12-10 | [Cuentas de la 0.13.0: claves de Google en caché, cuenta tras verificar el correo y una sola regla de inscribir](#2026-12-10--cuentas-de-la-0130-claves-de-google-en-caché-cuenta-tras-verificar-el-correo-y-una-sola-regla-de-inscribir) | Vigente |
+| 2026-12-10 | [Editar un atleta confirmado mueve su inscripción en vez de retirarla](#2026-12-10--editar-un-atleta-confirmado-mueve-su-inscripción-en-vez-de-retirarla) | Vigente |
 
 ## 2026-09-11 — Render + Neon en vez de Railway/Fly.io/Render-Postgres
 
@@ -1178,3 +1179,12 @@ vincular un atleta existente y el aviso solo trae ids que no dan acceso (`404`).
 
 **Orden de bloqueos.** Torneos primero (por id ascendente), después la fila del atleta (`apply_athlete_update` y
 `register_athlete`): el `PATCH` de peso y la inscripción a la vez no se cruzan ni se bloquean entre sí.
+
+## 2026-12-10 — Editar un atleta confirmado mueve su inscripción en vez de retirarla
+
+Decisión del usuario sobre el hueco del bloque «El admin corrige hasta iniciar» (0.13.0): con la estructura de categorías
+disjunta, un inscrito encaja en una sola categoría, así que «cambiar de categoría» sin tocar al atleta nunca prospera.
+Ahora, al confirmar un `PATCH /athletes/{id}` que lo saca de su categoría (`registration_open`, o `weigh_in` para el admin),
+la inscripción pasa sola a la categoría del mismo torneo donde ahora encaja, con el pesaje vuelto a `pending` y sin pesos
+(`not_required` en Festival); si no encaja en ninguna, se retira. La respuesta lo dice (`moved_registrations`,
+`withdrawn_category_ids`). Reemplaza «confirmar el retiro y volver a inscribirlo» de «Reglas de la 0.13.0».

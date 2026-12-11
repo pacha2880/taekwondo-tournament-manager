@@ -80,7 +80,7 @@ def test_caso_2_las_reglas_de_post_registrations_valen_igual_para_la_cuenta_y_pa
             db_session.commit()
             target = find_category(tournament["id"], "male", "Cadete", "37.1–41 kg", grade_group="Novatos")
         elif scenario == "not_open":
-            set_tournament_status(client, tournament["id"], "weigh_in")
+            set_tournament_status(client, tournament["id"], "in_progress")
         resp = register(who, target)
         outcomes.append((resp.status_code, resp.json()["detail"]))
 

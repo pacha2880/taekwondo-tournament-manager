@@ -100,6 +100,7 @@ PERMISSIONS = {
             ("GET", "/api/v1/matches/{match_id}/corrections"),
             ("POST", "/api/v1/matches/{match_id}/move"),
             ("POST", "/api/v1/registrations"),
+            ("PATCH", "/api/v1/registrations/{registration_id}"),
             ("DELETE", "/api/v1/registrations/{registration_id}"),
             ("GET", "/api/v1/team-users"),
             ("POST", "/api/v1/team-users"),

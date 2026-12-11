@@ -96,6 +96,19 @@ distinto; peso fuera de `min_weight`/`max_weight` (si los tiene); edad fuera de
 Festival no tiene grupo ni pesos: solo revisa género y edad. Además: `409` si el torneo no está en `registration_open` o si
 el atleta ya está inscrito en esa categoría o en otra del mismo torneo.
 
+**El admin corrige hasta iniciar.** El admin inscribe (`POST`) y retira (`DELETE`) también con el torneo en `weigh_in`
+(la inscripción nace `pending`, `not_required` en Festival; se retira con pesos cargados o sin ellos). `PATCH
+/api/v1/registrations/{id}` con `{"category_id": …}` la pasa a otra categoría del mismo torneo (`422` si es de otro
+torneo o el atleta no encaja ahí; `404` si no existe), en `registration_open` o `weigh_in`; el pesaje vuelve a `pending` y
+se borran los pesos (`not_required` si la nueva es Festival), y con la misma categoría no cambia nada. Con el torneo en
+preparación, en curso o finalizado, inscribir, retirar y cambiar de categoría dan `409`. Editar un atleta (`PATCH
+/athletes/{id}`) con un cambio que lo saca de su categoría, en `registration_open` o `weigh_in`, responde `409` con las
+categorías afectadas y, con `confirm_withdrawal=true`, la inscripción pasa sola a la categoría del mismo torneo donde
+ahora encaja (pesaje `pending` sin pesos, `not_required` en Festival: `moved_registrations`) o, si no encaja en ninguna, se
+retira (`withdrawn_category_ids`). Lo mismo vale con las inscripciones abiertas y para la cuenta. Las cuentas
+inscriben y retiran solo con las inscripciones abiertas; su `PATCH` en `weigh_in` sigue dando `409` si el atleta deja de
+encajar.
+
 Para inscribir, listá los que encajan con `GET /api/v1/categories/{id}/eligible-athletes` (requiere token): devuelve
 los atletas que cumplen esa regla, ordenados por nombre, e incluye a los ya inscritos; quiénes son lo da
 `GET /registrations?category_id=`.
@@ -480,11 +493,14 @@ distinguir mayúsculas ni tildes (`perez` encuentra a `Pérez`). Sin `q`, o con 
 `"ci": null` (o `""`); para quitar la estatura, `"height_cm": null`. Si el cambio de **género, peso, grado o fecha de nacimiento** deja al atleta fuera de una categoría en la que
 está inscrito:
 
-- En un torneo **con inscripciones abiertas** responde `409` y no cambia nada; `detail` nombra las categorías
-  afectadas. Para aceptarlo, repetir la misma petición con `?confirm_withdrawal=true`: el atleta se guarda y se lo
-  retira de esas categorías.
-- En un torneo **en pesaje o en curso** responde `409` aunque se envíe `confirm_withdrawal=true` (las inscripciones
-  ya cerraron): ese cambio no se puede hacer.
+- En un torneo **con inscripciones abiertas**, y para el admin también **en pesaje**, responde `409` y no cambia nada;
+  `detail` nombra las categorías afectadas. Para aceptarlo, repetir la misma petición con `?confirm_withdrawal=true`:
+  el atleta se guarda y su inscripción **pasa sola** a la categoría del mismo torneo donde ahora encaja (pesaje
+  `pending` sin pesos, `not_required` en Festival; si hay varias, la que no es Festival de menor id), y se informa en
+  `moved_registrations` (`registration_id`, `category_id`). Solo si no encaja en ninguna se la retira
+  (`withdrawn_category_ids`). Atención: antes confirmar siempre borraba la inscripción; ya no.
+- En un torneo **en pesaje** (cuenta) o **en curso** (todos) responde `409` aunque se envíe `confirm_withdrawal=true`:
+  ese cambio no se puede hacer (la cuenta pide la corrección al admin).
 - En un torneo **finalizado** se permite y la inscripción queda como estaba.
 
 Los dos `409` solo se distinguen por el texto. Lo práctico es mostrar `detail` al usuario y ofrecer
@@ -501,7 +517,7 @@ que ocurre solo al vencer la fecha límite:
   `PATCH /tournaments/{id}` y `registration_deadline`. Todavía no se inscribe a nadie.
 - `POST /api/v1/tournaments/{id}/open-registration`: de `draft` a `registration_open`. Exige una fecha límite futura
   (`409` si falta o ya pasó). Con las inscripciones abiertas se inscribe y se retira a los atletas
-  (`POST` y `DELETE /registrations`); en cualquier otro estado eso responde `409`.
+  (`POST` y `DELETE /registrations`); el admin también las corrige en `weigh_in` (ver «Inscripciones»); en cualquier otro estado eso responde `409`.
 - **Fecha límite (`registration_deadline`):** se envía en ISO 8601 **con zona horaria** (sin zona, `422`), por
   ejemplo `2027-03-01T23:59:00-04:00`, y se devuelve siempre en UTC (`2027-03-02T03:59:00Z`): mostrarla en hora de
   Bolivia. Tiene que ser futura y caer antes del día del torneo, contando el día en UTC (`422`): en hora de Bolivia,

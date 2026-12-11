@@ -7,6 +7,11 @@ from sqlalchemy.orm import Session
 from app.models import Tournament, TournamentStatus
 
 
+# Hasta iniciar el admin corrige (inscribe, retira, cambia de categoría, edita atletas); la cuenta solo con las
+# inscripciones abiertas.
+ADMIN_CORRECTION_STATUSES = (TournamentStatus.REGISTRATION_OPEN, TournamentStatus.WEIGH_IN)
+
+
 def is_hidden_from_public(tournament: Tournament) -> bool:
     """Un torneo en preparación solo lo ve el admin."""
     return tournament.stored_status == TournamentStatus.DRAFT
