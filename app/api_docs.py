@@ -15,6 +15,8 @@ TAG_CATEGORIES = "Categorías"
 TAG_REGISTRATIONS = "Inscripciones"
 TAG_BRACKETS = "Llaves"
 TAG_MATCHES = "Combates"
+TAG_AREAS = "Áreas"
+TAG_LIVE = "Pantalla en vivo"
 TAG_SYSTEM = "Sistema"
 
 API_DESCRIPTION = """
@@ -73,20 +75,30 @@ TAGS_METADATA = [
         "name": TAG_BRACKETS,
         "description": "Llave de eliminación simple de una categoría, sorteada al azar, con pases directos si hace falta; y llaves de exhibición, sin categoría, entre campeones sin pelea.",
     },
-    {"name": TAG_MATCHES, "description": "Combates de una llave y carga de resultados round por round."},
+    {"name": TAG_MATCHES, "description": "Combates de una llave, carga de resultados round por round y marcador en vivo."},
+    {"name": TAG_AREAS, "description": "Áreas de competición (tatamis) de un torneo y la cola de combates de cada una."},
+    {
+        "name": TAG_LIVE,
+        "description": "Pantalla pública para proyectar en el gimnasio: áreas, combate en curso con su marcador y próximos combates; foto y stream (SSE).",
+    },
     {"name": TAG_SYSTEM, "description": "Estado del servicio."},
 ]
 
 _UNAUTHORIZED = "No autenticado: falta el token de acceso, es inválido o venció."
 
 
-def errors(codes: dict[int, str] | None = None, *, auth: bool = False) -> dict:
+def errors(codes: dict[int, str] | None = None, *, auth: bool = False, streaming: bool = False) -> dict:
     """Respuestas de error documentadas de un endpoint.
 
     `auth=True` agrega el 401. El 422 no se declara acá: FastAPI ya documenta el de validación de
     formato, y las reglas de negocio que responden 422 se explican en la descripción del endpoint.
+    `streaming=True` para un endpoint que no responde JSON (SSE): sin eso FastAPI documenta los errores con el tipo
+    del stream, aunque igual son JSON.
     """
     merged = {401: _UNAUTHORIZED} if auth else {}
     merged.update(codes or {})
     assert 422 not in merged, "el 422 se documenta en la descripción del endpoint"
+    if streaming:
+        json_error = {"application/json": {"schema": {"$ref": "#/components/schemas/ErrorResponse"}}}
+        return {code: {"description": text, "content": json_error} for code, text in merged.items()}
     return {code: {"model": ErrorResponse, "description": text} for code, text in merged.items()}

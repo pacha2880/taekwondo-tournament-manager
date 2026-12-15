@@ -6,19 +6,23 @@ from app.auth import ADMIN_ONLY
 from app.database import get_db
 from app.api.lifecycle import require_tournament_status
 from app.models import Match, TournamentStatus
-from app.schemas import ForfeitCreate, Int4, MatchRead, RoundScoreCreate, RoundScoreRead
+from app.schemas import ForfeitCreate, Int4, LiveScoreUpdate, MatchRead, RoundScoreCreate, RoundScoreRead
 from app.services.brackets import fill_athlete_details
 from app.services.scoring import (
+    AreaBusy,
     AthleteNotInMatch,
     ForfeitNotAllowed,
     MatchAlreadyFinished,
+    MatchNotOnArea,
     MatchNotReady,
     MatchWithoutFight,
     RoundOutOfOrder,
     TiedRound,
+    clear_live_score,
     record_forfeit,
     record_round,
     revert_forfeit,
+    set_live_score,
 )
 
 router = APIRouter(prefix="/api/v1/matches", tags=[TAG_MATCHES])
@@ -113,4 +117,62 @@ def undo_forfeit(match_id: Int4, db: Session = Depends(get_db)):
         revert_forfeit(db, match)
     except ForfeitNotAllowed as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
+    return _match_read(db, match)
+
+
+def _get_in_progress_match_or_404(db: Session, match_id: int) -> Match:
+    match = _get_match_or_404(db, match_id)
+    require_tournament_status(
+        match.bracket.tournament, TournamentStatus.IN_PROGRESS, "El marcador en vivo solo se usa con el torneo en curso"
+    )
+    return match
+
+
+@router.put(
+    "/{match_id}/live",
+    response_model=MatchRead,
+    dependencies=ADMIN_ONLY,
+    summary="Marcador en vivo del round en curso",
+    description="La mesa del área manda el marcador **total** del round que se está peleando cada vez que cambia "
+    "(`round_number`, `red_points`, `blue_points`; puede ir empatado). El primer envío, con 0-0, pone el combate en curso en "
+    "su área: la pantalla pública lo muestra al momento. Repetir el mismo envío no cambia nada. Para cerrar el round se usa "
+    "`POST /matches/{id}/rounds` como siempre: el marcador en vivo vuelve a 0-0 para el round siguiente, o se apaga si el "
+    "combate terminó. Mandar los cambios de a uno, esperando la respuesta del anterior, para que uno atrasado no pise al "
+    "último. Solo con el torneo en curso, con el combate pendiente, con sus dos atletas y asignado a un área "
+    "(`PUT /areas/{id}/matches`), y si el área no tiene otro combate en curso. `round_number` tiene que ser el siguiente "
+    "al último round guardado (si no, 409: recargar el combate). Puntos de 0 a 999 (si no, 422). Requiere token.",
+    responses=errors(
+        {
+            400: "El combate todavía no tiene a sus dos atletas definidos.",
+            404: "El combate no existe.",
+            409: "El torneo no está en curso, el combate ya terminó o no se pelea, no tiene área, su área ya tiene otro "
+            "combate en curso o el round no es el que sigue.",
+        },
+        auth=True,
+    ),
+)
+def update_live_score(match_id: Int4, payload: LiveScoreUpdate, db: Session = Depends(get_db)):
+    match = _get_in_progress_match_or_404(db, match_id)
+    try:
+        set_live_score(db, match, payload.round_number, payload.red_points, payload.blue_points)
+    except MatchNotReady as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except (MatchAlreadyFinished, MatchWithoutFight, MatchNotOnArea, AreaBusy, RoundOutOfOrder) as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    return _match_read(db, match)
+
+
+@router.delete(
+    "/{match_id}/live",
+    response_model=MatchRead,
+    dependencies=ADMIN_ONLY,
+    summary="Sacar un combate del vivo",
+    description="Deja el combate sin marcador en vivo (por ejemplo, se puso en curso por error): sale del área como "
+    "combate en curso y vuelve a la cola. Los rounds ya cargados no cambian. Si no estaba en vivo, no cambia nada. Solo "
+    "con el torneo en curso. Requiere token.",
+    responses=errors({404: "El combate no existe.", 409: "El torneo no está en curso."}, auth=True),
+)
+def delete_live_score(match_id: Int4, db: Session = Depends(get_db)):
+    match = _get_in_progress_match_or_404(db, match_id)
+    clear_live_score(db, match)
     return _match_read(db, match)

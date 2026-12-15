@@ -9,9 +9,10 @@ from sqlalchemy.pool import StaticPool
 
 from app import clock as app_clock
 from app.auth import create_access_token
-from app.database import Base, get_db
+from app.database import Base, get_db, get_session_factory
 from app.main import app
 from app.models import Category, Gender, GradeGroup
+from app.services import live_board
 
 
 @pytest.fixture(autouse=True)
@@ -46,6 +47,8 @@ def _test_db():
             db.close()
 
     app.dependency_overrides[get_db] = override_get_db
+    app.dependency_overrides[get_session_factory] = lambda: TestingSessionLocal
+    live_board.reset()
     yield TestingSessionLocal
     app.dependency_overrides.clear()
     engine.dispose()

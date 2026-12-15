@@ -26,6 +26,8 @@ OPTIONAL_TOKEN_ENDPOINTS = {
     ("GET", "/api/v1/categories/{category_id}/registrants"),
     ("GET", "/api/v1/tournaments/{tournament_id}/exhibition-brackets"),
     ("GET", "/api/v1/exhibition-brackets/{bracket_id}"),
+    ("GET", "/api/v1/tournaments/{tournament_id}/live"),
+    ("GET", "/api/v1/tournaments/{tournament_id}/live/stream"),
 }
 
 

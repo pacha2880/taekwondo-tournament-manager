@@ -44,14 +44,16 @@ Al final, cuando todo el ciclo funcione con kyorugi.
       [Notion](https://app.notion.com/p/424fae3be03b816cb6b4d0d4ac47579e)
   - Mesa de inspección: habilitar a cada competidor cuando pasa por la mesa, y estados del combate (pendiente →
     inspección → listo → en combate → terminado). [Notion](https://app.notion.com/p/415fae3be03b8180a362fde6c857ac45)
-  - Numeración de los combates al sortear las llaves: qué pelea va primero.
-  - Áreas de competición: cuántas hay en el torneo y a qué área va cada combate.
+  - Numeración de los combates al sortear las llaves: qué pelea va primero. (Hoy el admin fija el orden a mano en la
+    cola de cada área.)
+  - ~~Áreas de competición: cuántas hay en el torneo y a qué área va cada combate.~~ Hecho: áreas con color y cola
+    por área asignada a mano (pantalla en vivo, [Unreleased]).
   - Horario estimado de cada combate.
   - Poder cambiar esa planificación (orden, área, hora) durante el evento.
 - [ ] Roles de pesaje e inspector; por ahora todo lo hace el admin.
       [Notion](https://app.notion.com/p/415fae3be03b8164b7b5e59d660226c7)
-- [ ] Vista pública de los combates pendientes o siguientes.
-      [Notion](https://app.notion.com/p/415fae3be03b81e9abe9f1bb85380fdc)
+- [x] Vista pública de los combates pendientes o siguientes: pantalla en vivo (`/tournaments/{id}/live` y su stream),
+      [Unreleased]. [Notion](https://app.notion.com/p/415fae3be03b81e9abe9f1bb85380fdc)
 - [ ] Permitir editar un round ya cargado (ver `DECISIONS.md`, 2026-10-26: hoy no hace falta y es el cambio con
       más riesgo de dejar datos inconsistentes).
 - [ ] Acta de resultados imprimible por categoría, a partir de la plantilla `.docx` de la planilla física.

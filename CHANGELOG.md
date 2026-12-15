@@ -10,6 +10,18 @@ minor. Las reglas de las migraciones de base de datos están en
 
 ## [Unreleased]
 
+Pantalla pública en vivo para proyectar en el gimnasio. Aditivo.
+
+### Added
+- Áreas de competición (tatamis) con nombre y color: `POST /api/v1/tournaments/{id}/areas`, `PATCH` y `DELETE /api/v1/areas/{id}`. Se cambian hasta que el torneo termina; un área con combates no se borra.
+- `PUT /api/v1/areas/{id}/matches` (`{"match_ids": [...]}`): la cola completa del área, en orden, asignada a mano. Mueve combates desde otra área y deja sin área a los que faltan; solo con el torneo en curso.
+- Marcador en vivo: `PUT /api/v1/matches/{id}/live` (`round_number`, `red_points`, `blue_points`, el total del round en curso) pone el combate en curso en su área; `DELETE` lo saca. Uno por área. Cerrar el round con `POST /rounds` reinicia el marcador a 0-0; terminar el combate o un retiro lo apaga.
+- `MatchRead` suma `area_id`, `area_order` y `live` (nulo si el combate no está en curso).
+- Pantalla pública, sin token: `GET /api/v1/tournaments/{id}/live` (foto de las áreas con su combate en curso y su cola; `ETag` y `304`) y `GET /api/v1/tournaments/{id}/live/stream` (Server-Sent Events: `snapshot`, `area` y `score`).
+
+### Migración
+- `f3b9c1d5e7a2` crea la tabla `areas` y agrega a `matches` `area_id`, `area_order`, `live_red_points` y `live_blue_points`, todas opcionales.
+
 ## [0.10.0] - 2026-11-30
 
 Podios, ranking de clubes y llaves de exhibición. Aditivo, salvo que en el OpenAPI el `category_id` de `BracketRead` pasa a `int | null`.

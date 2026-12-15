@@ -533,6 +533,23 @@ class RoundScoreRead(RoundScoreCreate):
     round_winner_id: int | None = Field(description="Atleta que ganó el round: el del lado con más puntos.")
 
 
+class LiveScoreUpdate(BaseModel):
+    round_number: Int4Id = Field(
+        description="Round en curso: el siguiente al último guardado (1 si no hay ninguno). Si no lo es, 409.",
+        examples=[1],
+    )
+    red_points: int = Field(ge=0, le=999, description="Puntos del lado rojo en el round en curso, hasta ahora.", examples=[3])
+    blue_points: int = Field(ge=0, le=999, description="Puntos del lado azul en el round en curso, hasta ahora.", examples=[2])
+
+
+class LiveScoreRead(LiveScoreUpdate):
+    model_config = ConfigDict(from_attributes=True)
+
+    round_number: int = Field(description="Round en curso, desde 1: el siguiente al último guardado.", examples=[1])
+    red_points: int = Field(description="Puntos del lado rojo en el round en curso.", examples=[3])
+    blue_points: int = Field(description="Puntos del lado azul en el round en curso.", examples=[2])
+
+
 class MatchRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -578,6 +595,101 @@ class MatchRead(BaseModel):
         "presentó; el ganador avanza) o `no_contest` (sin combate: nadie para pelear, no hay ganador y nadie avanza)."
     )
     round_scores: list[RoundScoreRead] = Field(description="Resultado de cada round cargado, en orden.")
+    area_id: int | None = Field(
+        default=None, description="Id del área (tatami) donde se pelea. Es nulo mientras no se asigna."
+    )
+    area_order: int | None = Field(
+        default=None,
+        description="Lugar del combate en la cola de su área, desde 1 (el orden que fijó el admin). Es nulo sin área.",
+    )
+    live: LiveScoreRead | None = Field(
+        default=None,
+        description="Marcador del round en curso mientras el combate está en el área (ver `PUT /matches/{id}/live`). "
+        "Es nulo si el combate no está en curso.",
+    )
+
+
+HEX_COLOR_REGEX = r"^#[0-9A-Fa-f]{6}$"
+
+
+class AreaBase(BaseModel):
+    name: str = Field(
+        min_length=1, max_length=60, description="Nombre del área. No puede repetirse en el torneo.", examples=["Tatami 1"]
+    )
+    color: str = Field(
+        pattern=HEX_COLOR_REGEX,
+        description="Color con que se muestra el área en la pantalla pública, en hexadecimal `#RRGGBB`.",
+        examples=["#1E88E5"],
+    )
+
+
+class AreaCreate(AreaBase):
+    pass
+
+
+class AreaUpdate(BaseModel):
+    name: str | None = Field(
+        default=None, min_length=1, max_length=60, description="Nuevo nombre. No puede repetirse. Si no se envía, no cambia."
+    )
+    color: str | None = Field(
+        default=None, pattern=HEX_COLOR_REGEX, description="Nuevo color `#RRGGBB`. Si no se envía, no cambia."
+    )
+
+
+class AreaRead(AreaBase):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int = Field(description="Identificador del área.")
+    tournament_id: int = Field(description="Id del torneo al que pertenece el área.")
+
+
+class AreaQueueUpdate(BaseModel):
+    match_ids: list[Int4Id] = Field(
+        max_length=1000,
+        description="Todos los combates del área, en el orden en que se pelean. Los que estaban en otra área pasan a "
+        "esta; los que estaban en esta y no vienen quedan sin área. Lista vacía: el área queda sin combates.",
+        examples=[[12, 15, 13]],
+    )
+
+    @field_validator("match_ids")
+    @classmethod
+    def _no_repeated_matches(cls, value: list[int]) -> list[int]:
+        if len(set(value)) != len(value):
+            raise ValueError("un combate no puede repetirse en la cola")
+        return value
+
+
+class LiveMatchRead(MatchRead):
+    bracket_name: str = Field(
+        description="Nombre de la categoría del combate (el `name` de la categoría) o de la llave de exhibición."
+    )
+    bracket_rounds: int = Field(
+        description="Cantidad de rondas de la llave: el combate es la final si `round_number` es igual a esto, la "
+        "semifinal si es uno menos."
+    )
+    rounds_to_win: int = Field(description="Rounds que hay que ganar para ganar el combate.")
+    athlete_red_club_name: str | None = Field(default=None, description="Club del atleta del lado rojo.")
+    athlete_blue_club_name: str | None = Field(default=None, description="Club del atleta del lado azul.")
+
+
+class LiveAreaRead(BaseModel):
+    id: int = Field(description="Identificador del área.")
+    name: str = Field(description="Nombre del área.")
+    color: str = Field(description="Color del área, `#RRGGBB`.")
+    current_match: LiveMatchRead | None = Field(
+        description="Combate en curso en el área (con `live`), o nulo si no hay ninguno."
+    )
+    next_matches: list[LiveMatchRead] = Field(
+        description="Combates pendientes del área, en orden, sin el que está en curso. Pueden tener un lado nulo "
+        "mientras espera al ganador de otro combate."
+    )
+
+
+class LiveBoardRead(BaseModel):
+    tournament_id: int = Field(description="Id del torneo.")
+    tournament_name: str = Field(description="Nombre del torneo.")
+    status: TournamentStatus = Field(description="Estado del torneo.")
+    areas: list[LiveAreaRead] = Field(description="Las áreas del torneo, en el orden en que se crearon.")
 
 
 class BracketRead(BaseModel):

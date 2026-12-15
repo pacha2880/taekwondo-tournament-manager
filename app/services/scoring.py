@@ -33,21 +33,29 @@ def _rounds_won(db: Session, match_id: int, athlete_id: int) -> int:
     )
 
 
-def record_round(db: Session, match: Match, round_number: int, red_points: int, blue_points: int) -> RoundScore:
-    """Registra un round (no puede empatar). El combate pasa a FINISHED, y el ganador avanza,
-    recién al llegar a `bracket.rounds_to_win` rounds ganados.
-
-    `round_number` tiene que ser el siguiente: así un reenvío (la respuesta se perdió por mala señal) se rechaza
-    en vez de guardarse como el round siguiente."""
+def _require_fightable(match: Match) -> None:
     if match.status == MatchStatus.FINISHED:
         raise MatchAlreadyFinished("El combate ya está finalizado")
     if match.status in (MatchStatus.BYE, MatchStatus.WALKOVER, MatchStatus.NO_CONTEST):
         raise MatchWithoutFight("Este combate no se pelea (pase directo, ganado sin pelear o sin combate): no admite rounds")
     if match.athlete_red_id is None or match.athlete_blue_id is None:
         raise MatchNotReady("El combate todavía no tiene ambos atletas definidos")
+
+
+def _require_next_round(db: Session, match: Match, round_number: int) -> None:
+    """`round_number` tiene que ser el siguiente: así un reenvío (la respuesta se perdió por mala señal) se rechaza
+    en vez de guardarse como el round siguiente."""
     next_round = db.scalar(select(func.count()).select_from(RoundScore).where(RoundScore.match_id == match.id)) + 1
     if round_number != next_round:
         raise RoundOutOfOrder(f"El round que sigue es el {next_round}, no el {round_number}; recargá el combate")
+
+
+def record_round(db: Session, match: Match, round_number: int, red_points: int, blue_points: int) -> RoundScore:
+    """Registra un round (no puede empatar). El combate pasa a FINISHED, y el ganador avanza,
+    recién al llegar a `bracket.rounds_to_win` rounds ganados. Si estaba en vivo, el marcador vuelve a 0-0 para el
+    round siguiente, o se apaga si el combate terminó."""
+    _require_fightable(match)
+    _require_next_round(db, match, round_number)
     if red_points == blue_points:
         raise TiedRound("Un round no puede terminar en empate")
 
@@ -70,10 +78,43 @@ def record_round(db: Session, match: Match, round_number: int, red_points: int, 
         match.winner_id = match.athlete_red_id if red_wins > blue_wins else match.athlete_blue_id
         advance_winner(db, match)
         resolve_pending_walkovers(db, match.bracket_id)
+    if match.is_live:
+        restart = None if match.status == MatchStatus.FINISHED else 0
+        match.live_red_points = match.live_blue_points = restart
 
     db.commit()
     db.refresh(round_score)
     return round_score
+
+
+class MatchNotOnArea(Exception):
+    pass
+
+
+class AreaBusy(Exception):
+    pass
+
+
+def set_live_score(db: Session, match: Match, round_number: int, red_points: int, blue_points: int) -> None:
+    """Pone el combate en curso en su área con el marcador del round que se está peleando (puede ir empatado). La mesa
+    manda el total cada vez que cambia; el round se cierra igual que siempre, con `record_round`."""
+    _require_fightable(match)
+    if match.area_id is None:
+        raise MatchNotOnArea("Asigná el combate a un área antes de ponerlo en curso")
+    busy = db.scalar(
+        select(Match).where(Match.area_id == match.area_id, Match.live_red_points.is_not(None), Match.id != match.id)
+    )
+    if busy:
+        raise AreaBusy(f"{match.area.name} ya tiene otro combate en curso: cerralo o sacalo del vivo antes")
+    _require_next_round(db, match, round_number)
+    match.live_red_points, match.live_blue_points = red_points, blue_points
+    db.commit()
+
+
+def clear_live_score(db: Session, match: Match) -> None:
+    """Saca el combate del vivo (por ejemplo, se llamó por error); los rounds ya cargados no cambian."""
+    match.live_red_points = match.live_blue_points = None
+    db.commit()
 
 
 class ForfeitNotAllowed(Exception):
@@ -98,6 +139,7 @@ def record_forfeit(db: Session, match: Match, athlete_id: int) -> None:
 
     match.status = MatchStatus.WALKOVER
     match.forfeited_athlete_id = athlete_id
+    match.live_red_points = match.live_blue_points = None
     match.winner_id = match.athlete_blue_id if athlete_id == match.athlete_red_id else match.athlete_red_id
     advance_winner(db, match)
     resolve_pending_walkovers(db, match.bracket_id)

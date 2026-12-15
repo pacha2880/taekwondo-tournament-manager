@@ -21,6 +21,12 @@ class Base(DeclarativeBase):
     pass
 
 
+def get_session_factory():
+    """Para lo que abre sesiones propias y cortas, como el stream en vivo: con `get_db` la sesión (y su conexión a la
+    base) quedaría tomada mientras dura la respuesta."""
+    return SessionLocal
+
+
 def get_db():
     db = SessionLocal()
     try:

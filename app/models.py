@@ -1,5 +1,6 @@
 import enum
 from datetime import date, datetime
+from typing import NamedTuple
 
 from sqlalchemy import Date, DateTime, Enum, Float, ForeignKey, Integer, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -153,6 +154,7 @@ class Tournament(Base):
     )
     # Todas las llaves del torneo, las de categoría y las de exhibición (sin delete-orphan: una llave también cuelga de su categoría).
     brackets: Mapped[list["Bracket"]] = relationship(back_populates="tournament", cascade="all")
+    areas: Mapped[list["Area"]] = relationship(back_populates="tournament", cascade="all, delete-orphan", order_by="Area.id")
 
     @property
     def exhibition_brackets(self) -> list["Bracket"]:
@@ -325,11 +327,61 @@ class Match(Base):
     status: Mapped[MatchStatus] = mapped_column(
         Enum(MatchStatus), nullable=False, default=MatchStatus.PENDING
     )
+    # Dónde y en qué orden se pelea (lo asigna el admin a mano) y el marcador del round en curso. Los puntos en vivo
+    # son nulos salvo mientras el combate está en el área: el round oficial sigue siendo `RoundScore`.
+    area_id: Mapped[int | None] = mapped_column(ForeignKey("areas.id"), nullable=True)
+    area_order: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    live_red_points: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    live_blue_points: Mapped[int | None] = mapped_column(Integer, nullable=True)
 
     bracket: Mapped["Bracket"] = relationship(back_populates="matches")
+    area: Mapped["Area | None"] = relationship(back_populates="matches")
     round_scores: Mapped[list["RoundScore"]] = relationship(
         back_populates="match", cascade="all, delete-orphan"
     )
+
+    @property
+    def bracket_name(self) -> str:
+        return self.bracket.category.name if self.bracket.category else self.bracket.name
+
+    @property
+    def bracket_rounds(self) -> int:
+        return self.bracket.size.bit_length() - 1
+
+    @property
+    def rounds_to_win(self) -> int:
+        return self.bracket.rounds_to_win
+
+    @property
+    def is_live(self) -> bool:
+        return self.live_red_points is not None
+
+    @property
+    def live(self) -> "LiveScore | None":
+        if not self.is_live:
+            return None
+        return LiveScore(len(self.round_scores) + 1, self.live_red_points, self.live_blue_points)
+
+
+class LiveScore(NamedTuple):
+    round_number: int
+    red_points: int
+    blue_points: int
+
+
+class Area(Base):
+    """Área de competición (tatami) de un torneo, con el color con que se muestra en la pantalla pública."""
+
+    __tablename__ = "areas"
+    __table_args__ = (UniqueConstraint("tournament_id", "name", name="uq_area_name"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    tournament_id: Mapped[int] = mapped_column(ForeignKey("tournaments.id"), nullable=False)
+    name: Mapped[str] = mapped_column(String(60), nullable=False)
+    color: Mapped[str] = mapped_column(String(7), nullable=False)
+
+    tournament: Mapped["Tournament"] = relationship(back_populates="areas")
+    matches: Mapped[list["Match"]] = relationship(back_populates="area", order_by="Match.area_order")
 
 
 class RoundScore(Base):

@@ -44,6 +44,7 @@ actualiza el estado acá.
 | 2026-11-26 | [Ciclo del torneo de la 0.9.0: un solo camino, fecha límite y peso oficial en la inscripción](#2026-11-26--ciclo-del-torneo-de-la-090-un-solo-camino-fecha-límite-y-peso-oficial-en-la-inscripción) | Vigente |
 | 2026-11-29 | [Podio, ranking, exhibición y retiro de la 0.10.0](#2026-11-29--podio-ranking-exhibición-y-retiro-de-la-0100) | Reemplazada en parte por 2026-11-30 (medallas y sin pelea) |
 | 2026-11-30 | [Medallas con retiros y descalificados (0.10.0)](#2026-11-30--medallas-con-retiros-y-descalificados-0100) | Vigente |
+| 2026-12-01 | [Pantalla en vivo: SSE sobre una foto en memoria](#2026-12-01--pantalla-en-vivo-sse-sobre-una-foto-en-memoria) | Vigente |
 
 ## 2026-09-11 — Render + Neon en vez de Railway/Fly.io/Render-Postgres
 
@@ -827,3 +828,33 @@ Por eso `Match.forfeited_athlete_id` es lo que distingue un retiro de un walkove
 
 **La exhibición sigue sin sumar.** Ahora el campeón de una llave por descalificados ya suma 7 como oro: la exhibición es
 para que pelee, no un segundo resultado, y sumarla premiaría dos veces la misma categoría.
+
+## 2026-12-01 — Pantalla en vivo: SSE sobre una foto en memoria
+
+Pedido del usuario: un marcador para proyectar en el gimnasio, con colores por tatami, punto a punto. Decisiones del
+usuario: áreas mínimas (nombre y color, editables hasta `finished`), combates asignados **a mano** a cada área y en
+orden (sin reparto automático), pantalla pública sin token y una mesa que manda el **total** del round cada vez que
+cambia (no un evento por punto ni faltas separadas). Mesa de inspección, horarios y numeración automática siguen en el
+backlog («El día del evento»).
+
+**Tiempo real: Server-Sent Events.** Se compararon polling con ETag, SSE y WebSocket contra Render gratis (0,1 CPU,
+5 GB/mes de salida, una instancia, respuestas cortadas a los 100 min) y Neon gratis (horas de cómputo). La pantalla solo
+lee: WebSocket agrega una dirección que no se usa, reconexión a mano en el cliente y un contrato fuera de OpenAPI. Polling
+con 300 celulares son ~150 pedidos/s contra 0,1 CPU y repite cabeceras: gasta más CPU y más ancho de banda. SSE: el
+navegador reconecta solo, FastAPI 0.141 lo trae nativo (`fastapi.sse`, con ping cada 15 s; sin dependencias nuevas),
+las conexiones abiertas son corutinas que no ocupan hilos ni conexiones a la base, y con eventos chicos (`score`, ~100
+bytes) el ancho de banda queda lejos del cupo. El `GET /live` con ETag queda igual: es la foto inicial, el respaldo para
+clientes sin SSE y lo fácil de testear.
+
+**Ningún cliente consulta la base.** Un listener de `after_commit` en `Session` sube un contador en memoria; la foto de un
+torneo se arma una sola vez por versión (con un lock) y la comparten el `GET` y todos los streams, que solo comparan el
+contador cada 0,5 s. Cada stream calcula qué cambió respecto de lo último que mandó (`board_events`): un commit ajeno
+no manda nada. El stream no usa `get_db`: la sesión quedaría abierta, con su conexión, mientras dura la respuesta; usa
+`get_session_factory` para sesiones cortas. **Supuesto: un solo proceso.** Con varios workers o instancias el contador
+tendría que salir de la base (`LISTEN/NOTIFY`); hoy no hace falta.
+
+**El marcador en vivo vive en `Match`, no en `RoundScore`.** El round oficial sigue siendo `RoundScore`, cargado con
+`POST /rounds` (y su regla de número de round siguiente); `live_red_points`/`live_blue_points` son el borrador visible
+del round en curso, y que no sean nulos es lo que pone al combate «en curso» en su área. El `round_number` del vivo no se
+guarda: es el siguiente round. Se valida igual que al cargar un round, para que un envío atrasado de la mesa no caiga en
+el round siguiente.

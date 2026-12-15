@@ -59,6 +59,12 @@ def require_in_progress_for_exhibition(tournament: Tournament) -> None:
     )
 
 
+def require_areas_editable(tournament: Tournament) -> None:
+    """Las áreas son logística del día del evento, no reglas: se arman y se cambian hasta que el torneo termina."""
+    if tournament.status == TournamentStatus.FINISHED:
+        raise HTTPException(status_code=409, detail="Las áreas no se cambian con el torneo finalizado")
+
+
 def require_draft_for_ranking_points(tournament: Tournament) -> None:
     require_tournament_status(
         tournament,

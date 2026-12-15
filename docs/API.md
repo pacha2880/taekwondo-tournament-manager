@@ -224,6 +224,61 @@ con `GET /matches/{id}`, como siempre.
   (`409`: «La llave ya tiene rounds cargados: no se puede borrar»).
 - `POST /tournaments/{id}/finish` también exige las llaves de exhibición terminadas (`409` con su `name`).
 
+## Pantalla en vivo
+
+Marcador para proyectar en el gimnasio (y para el celular del público): por cada **área** (tatami) con su color, el
+combate en curso con el marcador del round que se está peleando, los rounds ya cerrados y los próximos combates.
+
+**Lo que arma el admin (con token):**
+
+1. Áreas: `POST /tournaments/{id}/areas` con `name` (1 a 60 caracteres, único en el torneo; `409` si se repite) y
+   `color` (`#RRGGBB`; si no, `422`). `PATCH /areas/{id}` cambia nombre o color; `DELETE /areas/{id}` (`204`) solo si
+   nunca tuvo combates (`409`). Se pueden cambiar en cualquier estado salvo `finished` (`409`).
+2. Cola de cada área, con el torneo `in_progress`: `PUT /areas/{id}/matches` con `{"match_ids": [12, 15, 13]}`, todos los
+   combates del área en el orden en que se pelean. Un combate que estaba en otra área pasa a esta (mover = mandar la
+   cola nueva del destino); uno que estaba y no viene queda sin área. `422` si un id no es del torneo o se repite. Devuelve
+   la cola. Cada combate lleva `area_id` y `area_order` (desde 1).
+3. Mesa de cada área: `PUT /matches/{id}/live` con `{"round_number": 1, "red_points": 3, "blue_points": 2}`, el
+   **total** del round en curso, cada vez que cambia (puede ir empatado; puntos de 0 a 999). El primer envío (0-0) pone
+   el combate en curso. `round_number` es el siguiente round a guardar (`409` si no: recargar el combate). Al terminar el
+   round, `POST /matches/{id}/rounds` como siempre: el marcador en vivo vuelve a 0-0 con el `round_number` siguiente, o se
+   apaga si el combate terminó (también con un retiro). `DELETE /matches/{id}/live` lo saca del vivo sin tocar los
+   rounds. Errores: `409` si el combate no tiene área, si su área ya tiene otro combate en curso, si terminó o no se
+   pelea; `400` si le falta un atleta. Un combate en curso no se puede sacar ni mover de su área (`409`).
+   **Mandar los envíos de a uno**, esperando la respuesta del anterior: si dos viajan juntos, uno atrasado puede pisar
+   al último. Repetir el mismo envío no cambia nada.
+
+**Lo que muestra la pantalla (público, sin token):**
+
+- `GET /tournaments/{id}/live`: la foto completa. `areas` en el orden en que se crearon, cada una con `name`, `color`,
+  `current_match` (o `null`) y `next_matches` (pendientes en orden; un lado puede ser `null` mientras espera a otro
+  combate). Cada combate es un `MatchRead` más `bracket_name` (nombre de la categoría o de la exhibición),
+  `bracket_rounds` (es la final si `round_number == bracket_rounds`), `rounds_to_win` y el club de cada lado
+  (`athlete_red_club_name`, `athlete_blue_club_name`). El marcador en vivo está en `live`; los rounds cerrados, en
+  `round_scores`. Trae `ETag`: con `fetch(url, {cache: "no-cache"})` el navegador manda `If-None-Match` solo y recibe
+  `304` sin cuerpo si nada cambió (no agregar la cabecera a mano: dispara un preflight de CORS en cada pedido).
+- `GET /tournaments/{id}/live/stream`: Server-Sent Events. En el navegador, `new EventSource(url)` y un
+  `addEventListener` por evento:
+  - `snapshot`: la foto completa, igual que el `GET`. Llega al conectar y cuando cambian las áreas o el estado del
+    torneo: reemplazar todo.
+  - `area`: un área entera (igual a un elemento de `areas`), cuando cambia su combate en curso o su cola.
+  - `score`: `{"area_id", "match_id", "round_number", "red_points", "blue_points"}`, solo el marcador. Es el más
+    frecuente: actualizar los números del área sin redibujar el resto.
+  - Comentarios `: ping` cada ~15 s, para que nada corte la conexión: el navegador los ignora.
+- Los podios no van en el stream: `GET /tournaments/{id}/podiums` (público desde `in_progress`); conviene pedirlos de
+  nuevo cuando un combate sale de `current_match` sin pasar a otro.
+- En `draft`, sin token, los dos responden `404`.
+
+**Cortes de red.** El servidor cierra el stream a los 30 minutos (Render corta toda respuesta a los 100) y ante un
+reinicio; `EventSource` reconecta solo a los 3 s y recibe otra vez `snapshot`, así que no hay nada que reconciliar.
+Mientras no hay conexión, mostrar «Sin conexión · último dato hh:mm:ss» sobre lo último recibido. Para un cliente que
+no soporte SSE, pedir el `GET` cada 2-3 s (con `cache: "no-cache"`, la mayoría serán `304` livianos). En el plan gratis,
+abrir la pantalla unos minutos antes del evento: la primera conexión despierta el servidor (30-50 s).
+
+**Sugerencia de diseño (no es contrato):** una columna o franja por área con su color; arriba el combate en curso
+(nombres y club en rojo y azul, marcador grande, round actual y rounds ganados), debajo los 3-4 próximos de la cola;
+nombres largos con elipsis; tipografía legible a 15 m.
+
 ## Atletas
 
 **Estatura:** `height_cm` es opcional, un entero de 50 a 250 (cm); fuera de rango o con decimales responde `422`.

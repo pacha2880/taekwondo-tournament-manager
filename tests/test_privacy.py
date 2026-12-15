@@ -1,9 +1,11 @@
 """Ningún endpoint público devuelve datos personales de los atletas (hay menores)."""
 
+import json
 import re
 
 import pytest
 
+from app.api import live
 from app.models import Bracket
 from tests.test_api_auth import OPTIONAL_TOKEN_ENDPOINTS, PUBLIC_ENDPOINTS
 
@@ -20,14 +22,24 @@ def _keys(value):
             yield from _keys(item)
 
 
+def _body(resp):
+    """El JSON de la respuesta; de un stream SSE, el `data` de cada evento."""
+    if resp.headers["content-type"].startswith("text/event-stream"):
+        return [json.loads(line[len("data: ") :]) for line in resp.text.splitlines() if line.startswith("data: ")]
+    return resp.json()
+
+
 def test_public_endpoints_never_return_sensitive_athlete_fields(
-    client, anon_client, club, category, register_n_athletes, generate_bracket, db_session
+    client, anon_client, club, category, register_n_athletes, generate_bracket, db_session, monkeypatch
 ):
+    monkeypatch.setattr(live, "STREAM_MAX_SECONDS", 0)  # el stream manda la foto y se cierra
     register_n_athletes(client, club, category, 2)
     bracket = generate_bracket(client, category).json()
     exhibition = Bracket(tournament_id=category["tournament_id"], name="Exhibición 1", size=2)
     db_session.add(exhibition)
     db_session.commit()
+    area = client.post(f"/api/v1/tournaments/{category['tournament_id']}/areas", json={"name": "T1", "color": "#000000"})
+    client.put(f"/api/v1/areas/{area.json()['id']}/matches", json={"match_ids": [bracket["matches"][0]["id"]]})
     path_values = {
         "club_id": club["id"],
         "tournament_id": category["tournament_id"],
@@ -45,7 +57,7 @@ def test_public_endpoints_never_return_sensitive_athlete_fields(
         resp = anon_client.get(path.format(**path_values))
 
         assert resp.status_code == 200, (path, resp.status_code)
-        exposed = SENSITIVE_FIELDS & set(_keys(resp.json()))
+        exposed = SENSITIVE_FIELDS & set(_keys(_body(resp)))
         assert not exposed, f"{path} devuelve datos personales: {sorted(exposed)}"
 
 

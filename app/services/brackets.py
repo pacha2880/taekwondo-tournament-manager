@@ -230,6 +230,17 @@ def fill_athlete_details(db: Session, category_id: int | None, match_reads: list
         match_read.athlete_blue_disqualified = match_read.athlete_blue_id in disqualified
 
 
+def match_reads(db: Session, matches: list[Match], read_class: type) -> list:
+    """`MatchRead` (o una subclase) de combates de llaves distintas, con `fill_athlete_details` por llave."""
+    reads = [read_class.model_validate(match) for match in matches]
+    by_category: dict[int | None, list] = {}
+    for match, read in zip(matches, reads):
+        by_category.setdefault(match.bracket.category_id, []).append(read)
+    for category_id, category_reads in by_category.items():
+        fill_athlete_details(db, category_id, category_reads)
+    return reads
+
+
 def generate_bracket(db: Session, category: Category, rng: random.Random | None = None) -> Bracket:
     """Sortea la llave de la categoría con sus inscritos. Hace flush, no commit: lo hace quien llama."""
     participants = [

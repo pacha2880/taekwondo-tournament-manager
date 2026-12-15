@@ -1,7 +1,20 @@
 from fastapi import FastAPI
 from fastapi.responses import RedirectResponse
 
-from app.api import athletes, auth, brackets, categories, category_structure, clubs, exhibition, matches, registrations, tournaments
+from app.api import (
+    areas,
+    athletes,
+    auth,
+    brackets,
+    categories,
+    category_structure,
+    clubs,
+    exhibition,
+    live,
+    matches,
+    registrations,
+    tournaments,
+)
 from app.api_docs import API_DESCRIPTION, TAG_SYSTEM, TAGS_METADATA
 from app.config import check_production_settings, cors_origins
 from app.cors import add_cors
@@ -30,6 +43,8 @@ app.include_router(registrations.router)
 app.include_router(brackets.router)
 app.include_router(exhibition.router)
 app.include_router(matches.router)
+app.include_router(areas.router)
+app.include_router(live.router)
 
 
 @app.get("/", include_in_schema=False)
