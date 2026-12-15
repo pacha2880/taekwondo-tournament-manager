@@ -127,7 +127,7 @@ los atletas que cumplen esa regla, ordenados por nombre, e incluye a los ya insc
 
 La consulta inversa es `GET /api/v1/athletes/{id}/eligible-categories?tournament_id=` (requiere token; `tournament_id`
 es obligatorio): devuelve las categorías de ese torneo en las que encaja el atleta, ordenadas por id, sin mirar si ya
-está inscrito ni el estado del torneo. Con la estructura de la Copa Diamante normalmente es una sola. `404` si el atleta o el torneo no existen.
+está inscrito ni el estado del torneo. Con la estructura de la Copa Diamante encaja en una de combate y en una de poomsae (una por modalidad). `404` si el atleta o el torneo no existen.
 
 Cada inscripción trae `registered_by_account_id`: la cuenta que la hizo, o `null` si la hizo el organizador. Hasta que
 lleguen las cuentas (0.13.0, en construcción) siempre es `null`.
@@ -466,7 +466,7 @@ cuentas». En las lecturas públicas con token opcional, un token de cuenta se t
 | `GET /account` | `id`, `email`, `name`, `is_active`; crea la cuenta al primer login y actualiza correo y nombre desde el token. |
 | `GET` y `POST /account/athletes` | Sus atletas (solo los suyos, con CI, fecha de nacimiento y peso) y crear uno (mismo body que `POST /athletes`; el `club_id` es de `GET /clubs`). Responde con `account_id` y `similar_athlete_ids`. |
 | `GET` y `PATCH /account/athletes/{id}` | Ver y editar uno suyo, con la misma regla que `PATCH /athletes/{id}` (incluido `confirm_withdrawal`). |
-| `GET /account/athletes/{id}/eligible-categories?tournament_id=` | Las categorías donde encaja (normalmente una). |
+| `GET /account/athletes/{id}/eligible-categories?tournament_id=` | Las categorías donde encaja (una por modalidad: combate y poomsae). |
 | `GET /account/registrations` (`tournament_id` opcional) | Las inscripciones de sus atletas, con pesos. |
 | `POST /account/registrations` | `{"athlete_id", "category_id"}`: inscribe al instante, sin aprobación, solo con el torneo en `registration_open` (`409` si no), si encaja (`422`) y no está ya inscrito en el torneo (`409`). |
 | `DELETE /account/registrations/{id}` | Retira la inscripción, aunque la haya hecho el organizador, mientras sigan abiertas (`409` después: desde el pesaje retira solo el admin). |
@@ -508,7 +508,7 @@ está inscrito:
 
 - En un torneo **con inscripciones abiertas**, y para el admin también **en pesaje**, responde `409` y no cambia nada;
   `detail` nombra las categorías afectadas. Para aceptarlo, repetir la misma petición con `?confirm_withdrawal=true`:
-  el atleta se guarda y su inscripción **pasa sola** a la categoría del mismo torneo donde ahora encaja (pesaje
+  el atleta se guarda y su inscripción **pasa sola** a la categoría de la misma modalidad del mismo torneo donde ahora encaja (pesaje
   `pending` sin pesos, `not_required` en Festival; si hay varias, la que no es Festival de menor id), y se informa en
   `moved_registrations` (`registration_id`, `category_id`). Solo si no encaja en ninguna se la retira
   (`withdrawn_category_ids`). Atención: antes confirmar siempre borraba la inscripción; ya no.
@@ -621,7 +621,7 @@ Los errores responden `{"detail": "mensaje en español"}`, pensado para mostrarl
 | `401` | Falta el token, es inválido o venció | volver a iniciar sesión |
 | `403` | Lectura que sin token no se ve | lista de inscritos y filtro `has_registrants` antes del Pesaje, sin token |
 | `404` | No existe | id inexistente; llave todavía no sorteada |
-| `409` | Choca con datos existentes o con el estado actual | nombre de club o CI repetido; atleta ya inscrito en esa u otra categoría del torneo; combate ya terminado, o `bye`, `walkover` o `no_contest` (no admiten rounds); retiro de un combate que no está pendiente o sin sus dos atletas; corrección de un combate sin resultado corregible, fuera del plazo, con el torneo terminado o cuyo combate siguiente ya se peleó; deshacer un retiro cuyo combate siguiente ya avanzó; round que no es el siguiente; torneo que ya empezó o que todavía tiene combates por jugar; edición de atleta (ver arriba) |
+| `409` | Choca con datos existentes o con el estado actual | nombre de club o CI repetido; atleta ya inscrito en esa u otra categoría de su modalidad del torneo; combate ya terminado, o `bye`, `walkover` o `no_contest` (no admiten rounds); retiro de un combate que no está pendiente o sin sus dos atletas; corrección de un combate sin resultado corregible, fuera del plazo, con el torneo terminado o cuyo combate siguiente ya se peleó; deshacer un retiro cuyo combate siguiente ya avanzó; round que no es el siguiente; torneo que ya empezó o que todavía tiene combates por jugar; edición de atleta (ver arriba) |
 | `422` | No cumple una regla, o el cuerpo no tiene el formato esperado | atleta que no encaja en la categoría; round empatado; retiro de un atleta que no es lado del combate; fecha inválida |
 
 En los `422` de formato (campo faltante, tipo incorrecto), `detail` no es un texto sino una **lista** con

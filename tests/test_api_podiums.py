@@ -250,7 +250,7 @@ def test_festival_categories_have_no_podium(client, tournament, start_with, podi
 
     listed = [p["category_id"] for p in client.get(f"/api/v1/tournaments/{tournament['id']}/podiums").json()]
 
-    assert listed == [c["id"] for c in categories if not c["is_festival"]]
+    assert listed == [c["id"] for c in categories if not c["is_festival"] and c["discipline"] == "sparring"]
 
 
 def test_podiums_are_not_available_before_the_tournament_starts(client, tournament, set_tournament_status):

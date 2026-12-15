@@ -232,3 +232,52 @@ def test_area_caso_3_start_neither_queues_nor_assigns_poomsae(client, club, tour
     assert client.get(f"{API}/categories/{poomsae_category['id']}").json()["area_id"] is None
     for area in client.get(f"{API}/tournaments/{tournament['id']}/areas").json():
         assert client.get(f"{API}/areas/{area['id']}/queue").json() == []
+
+
+def test_categorias_caso_8_a_draft_tournament_without_poomsae_gets_them_on_the_next_put(client, db_session, draft_tournament):
+    from sqlalchemy import delete
+
+    from app.models import Category, Discipline
+
+    db_session.execute(delete(Category).where(Category.tournament_id == draft_tournament["id"], Category.discipline == Discipline.POOMSAE))
+    db_session.commit()
+    assert _categories(client, draft_tournament, discipline="poomsae") == []
+
+    structure = client.get(f"{API}/tournaments/{draft_tournament['id']}/category-structure").json()
+    body = {"grade_groups": structure["grade_groups"], "age_divisions": structure["age_divisions"][1:]}
+    assert client.put(f"{API}/tournaments/{draft_tournament['id']}/category-structure", json=body).status_code == 200
+    assert len(_categories(client, draft_tournament, discipline="poomsae")) == 30
+
+
+def test_area_caso_4_in_progress_changing_or_deleting_the_area_keeps_queues(client, club, tournament, poomsae_category, set_tournament_status):
+    _register(client, _athlete(client, club, "5300001"), poomsae_category)
+    set_tournament_status(client, tournament["id"], "in_progress")
+    areas = client.get(f"{API}/tournaments/{tournament['id']}/areas").json()
+    url = f"{API}/tournaments/{tournament['id']}/category-areas"
+    assert client.put(url, json={"area_id": areas[0]["id"], "category_ids": [poomsae_category["id"]]}).status_code == 200
+    assert client.put(url, json={"area_id": areas[1]["id"], "category_ids": [poomsae_category["id"]]}).status_code == 200
+    assert client.delete(f"{API}/areas/{areas[1]['id']}").status_code == 204
+    assert client.get(f"{API}/categories/{poomsae_category['id']}").json()["area_id"] is None
+    assert client.get(f"{API}/areas/{areas[0]['id']}/queue").json() == []
+
+
+def test_poomsae_with_one_registrant_is_not_in_podiums_ranking_candidates_or_awards(client, club, tournament, poomsae_category, set_tournament_status):
+    athlete = _athlete(client, club, "5400001")
+    _register(client, athlete, poomsae_category)
+    set_tournament_status(client, tournament["id"], "in_progress")
+    base = f"{API}/tournaments/{tournament['id']}"
+
+    assert poomsae_category["id"] not in [p["category_id"] for p in client.get(f"{base}/podiums").json()]
+    assert all(row["club_id"] != club["id"] or row["gold"] == 0 for row in client.get(f"{base}/ranking").json())
+    assert client.get(f"{base}/exhibition-candidates").json() == []
+    awards = client.get(f"{base}/awards")
+    assert awards.status_code == 200  # sin medalla de combate: sus filas (como Festival) no traen lugar
+    assert [a["place_min"] for a in awards.json() if a["category_id"] == poomsae_category["id"]] == [None]
+
+
+def test_my_matches_never_lists_poomsae(client, club, tournament, poomsae_category, set_tournament_status):
+    athlete = _athlete(client, club, "5500001")
+    _register(client, athlete, poomsae_category)
+    set_tournament_status(client, tournament["id"], "in_progress")
+    assert client.get(f"{API}/tournaments/{tournament['id']}/athletes/{athlete['id']}/matches").json() == []
+    assert client.get(f"{API}/tournaments/{tournament['id']}/clubs/{club['id']}/matches").json() == []

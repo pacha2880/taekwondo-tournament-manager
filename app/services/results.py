@@ -85,9 +85,9 @@ def load_categories(db: Session, tournament: Tournament) -> list[Category]:
 
 
 def category_medals(categories: list[Category]) -> list[CategoryMedals]:
-    """Medallas (ids de atleta) de cada categoría que no es Festival, en el orden recibido. Las que aún no se
-    definen son `None`."""
-    return [CategoryMedals(c, *_category_medals(c)) for c in categories if not c.is_festival]
+    """Medallas (ids de atleta) de cada categoría de combate que no es Festival, en el orden recibido. Las que aún no se
+    definen son `None`. Poomsae no entra: sus medallas salen del puntaje (0.14.0, carril de poomsae)."""
+    return [CategoryMedals(c, *_category_medals(c)) for c in categories if not c.is_festival and not c.is_poomsae]
 
 
 def _podium_athletes(db: Session, athlete_ids: set[int]) -> dict[int, PodiumAthleteRead]:
@@ -102,7 +102,7 @@ def _podium_athletes(db: Session, athlete_ids: set[int]) -> dict[int, PodiumAthl
 
 
 def list_podiums(db: Session, tournament: Tournament) -> list[CategoryPodiumRead]:
-    """Podio de cada categoría que no es Festival, en el orden en que se listan las categorías (por id)."""
+    """Podio de cada categoría de combate que no es Festival, en el orden en que se listan las categorías (por id)."""
     results = category_medals(load_categories(db, tournament))
     athletes = _podium_athletes(db, {a for r in results for a in r.medals if a is not None})
     return [

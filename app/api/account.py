@@ -101,7 +101,7 @@ def read_my_athlete(athlete_id: Int4, account: Account = Depends(require_account
     response_model=list[CategoryRead],
     summary="Listar las categorías en las que encaja un atleta de mi cuenta",
     description="Como `GET /athletes/{id}/eligible-categories`, para los atletas de la cuenta: las categorías del torneo "
-    "`tournament_id` que cumplen la regla de inscripción. Sirve para elegir en qué inscribirlo.",
+    "`tournament_id` que cumplen la regla de inscripción (de combate y de poomsae, una por modalidad). Sirve para elegir en qué inscribirlo.",
     responses=errors({**SESSION_ERRORS, 404: "El atleta no existe o no es de la cuenta, o el torneo no existe."}, auth=True),
 )
 def list_my_athlete_eligible_categories(
@@ -122,7 +122,7 @@ def list_my_athlete_eligible_categories(
     description="La misma regla que `PATCH /athletes/{id}`: solo cambian los campos enviados. Un CI repetido responde 409 "
     "con el mensaje para pedírselo al organizador. Si el cambio de género, peso, grado o fecha de nacimiento lo saca de "
     "una categoría con inscripciones abiertas, hay que confirmar con `confirm_withdrawal=true` y su inscripción pasa sola a la "
-    "categoría del torneo donde ahora encaja (`moved_registrations`) o, si no encaja en ninguna, se la retira "
+    "categoría de la misma modalidad donde ahora encaja (`moved_registrations`) o, si no encaja en ninguna, se la retira "
     "(`withdrawn_category_ids`); sin la confirmación, 409 con las categorías; con el torneo en pesaje o en curso, 409 sin remedio para la cuenta: esa "
     "corrección la hace el admin; en uno finalizado la inscripción no se toca. `similar_athlete_ids` avisa de atletas "
     "parecidos.",
@@ -141,7 +141,7 @@ def update_my_athlete(
     payload: AthleteUpdate,
     confirm_withdrawal: bool = Query(
         default=False,
-        description="Confirma el cambio cuando saca al atleta de su categoría con las inscripciones abiertas: la inscripción pasa a la categoría donde ahora encaja o, si no encaja en ninguna, se retira.",
+        description="Confirma el cambio cuando saca al atleta de su categoría con las inscripciones abiertas: la inscripción pasa a la categoría de su misma modalidad donde ahora encaja o, si no encaja en ninguna, se retira.",
     ),
     account: Account = Depends(require_account),
     db: Session = Depends(get_db),

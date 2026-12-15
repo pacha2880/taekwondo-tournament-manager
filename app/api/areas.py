@@ -173,9 +173,9 @@ def assign_areas_to_categories(tournament_id: Int4, payload: CategoryAreaAssignm
 def _select_categories(db: Session, tournament: Tournament, payload: CategoryAreaAssignment) -> list[Category]:
     has_filter = payload.age_division_id is not None or payload.gender is not None or payload.discipline is not None
     if payload.category_ids and has_filter:
-        raise HTTPException(status_code=422, detail="`category_ids` no se combina con `age_division_id` ni `gender`")
+        raise HTTPException(status_code=422, detail="`category_ids` no se combina con `age_division_id`, `gender` ni `discipline`")
     if not payload.category_ids and not has_filter:
-        raise HTTPException(status_code=422, detail="Falta el selector: `category_ids`, `age_division_id` o `gender`")
+        raise HTTPException(status_code=422, detail="Falta el selector: `category_ids`, `age_division_id`, `gender` o `discipline`")
     query = select(Category).where(Category.tournament_id == tournament.id).order_by(Category.id)
     if payload.category_ids:
         wanted = set(payload.category_ids)

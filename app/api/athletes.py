@@ -89,7 +89,7 @@ def get_athlete(athlete_id: Int4, db: Session = Depends(get_db)):
     description="Devuelve, ordenadas por id, las categorías del torneo `tournament_id` que cumplen la regla de "
     "`POST /registrations` para este atleta (género, peso, edad y grupo de grado). Es la consulta inversa de "
     "`GET /categories/{id}/eligible-athletes`; la usará la inscripción pública. Con la estructura de la Copa Diamante "
-    "un atleta normalmente encaja en exactamente una categoría. No mira si el atleta ya está inscrito ni el estado del "
+    "un atleta encaja en una categoría de combate y en una de poomsae (una por modalidad). No mira si el atleta ya está inscrito ni el estado del "
     "torneo. Requiere token.",
     responses=errors({404: "El atleta o el torneo no existe."}, auth=True),
 )
@@ -120,7 +120,7 @@ def list_eligible_categories(
         "en `in_progress` se rechaza (409) si el atleta deja de cumplir las reglas de su categoría; en un torneo en "
         "`registration_open` o `weigh_in`, si deja de cumplirlas hay que confirmar con `confirm_withdrawal=true` (sin la "
         "confirmación responde 409 con las categorías afectadas y no cambia nada) y entonces su inscripción pasa sola a la "
-        "categoría del mismo torneo donde ahora encaja (pesaje `pending` sin pesos; `moved_registrations`) o, si no "
+        "categoría de la misma modalidad del mismo torneo donde ahora encaja (pesaje `pending` sin pesos; `moved_registrations`) o, si no "
         "encaja en ninguna, se la retira (`withdrawn_category_ids`); en un torneo finalizado se permite y la inscripción "
         "no se toca. La respuesta trae `similar_athlete_ids` (atletas parecidos, sin contarse a sí "
         "mismo). Requiere token."
@@ -139,7 +139,7 @@ def update_athlete(
     payload: AthleteUpdate,
     confirm_withdrawal: bool = Query(
         default=False,
-        description="Confirma el cambio cuando saca al atleta de su categoría en un torneo en `registration_open` o `weigh_in`: la inscripción pasa a la categoría donde ahora encaja o, si no encaja en ninguna, se retira.",
+        description="Confirma el cambio cuando saca al atleta de su categoría en un torneo en `registration_open` o `weigh_in`: la inscripción pasa a la categoría de su misma modalidad donde ahora encaja o, si no encaja en ninguna, se retira.",
     ),
     db: Session = Depends(get_db),
 ):
