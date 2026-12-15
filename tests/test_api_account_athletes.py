@@ -149,7 +149,8 @@ def test_caso_7_las_categorias_donde_encaja_un_atleta_suyo(anon_client, ana, clu
     resp = anon_client.get(f"{ACCOUNT}/athletes/{mine['id']}/eligible-categories", headers=ana, params={"tournament_id": tournament["id"]})
 
     assert resp.status_code == 200
-    assert [c["id"] for c in resp.json()] == [category["id"]]
+    assert [c["id"] for c in resp.json() if c["discipline"] == "sparring"] == [category["id"]]
+    assert [c["discipline"] for c in resp.json()].count("poomsae") == 1
     assert anon_client.get(f"{ACCOUNT}/athletes/{mine['id']}/eligible-categories", headers=ana, params={"tournament_id": 999}).status_code == 404
 
 

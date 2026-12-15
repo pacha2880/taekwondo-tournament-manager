@@ -201,7 +201,7 @@ def load_category(api, tournament_id: int, club_ids: dict, entry: dict) -> int:
         payload = {k: v for k, v in data.items() if k not in ("club", "register")}
         athlete = api("POST", "/api/v1/athletes", {**payload, "club_id": club_ids[data["club"]]})
         if category_id is None:
-            [category] = api("GET", f"/api/v1/athletes/{athlete['id']}/eligible-categories?tournament_id={tournament_id}")
+            [category] = [c for c in api("GET", f"/api/v1/athletes/{athlete['id']}/eligible-categories?tournament_id={tournament_id}") if c["discipline"] == "sparring"]
             category_id = category["id"]
         if data["register"]:
             api("POST", "/api/v1/registrations", {"athlete_id": athlete["id"], "category_id": category_id})

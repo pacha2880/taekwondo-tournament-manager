@@ -11,8 +11,8 @@ def _structure(client, tournament):
     return client.get(f"/api/v1/tournaments/{tournament['id']}/category-structure")
 
 
-def _categories(client, tournament):
-    return client.get("/api/v1/categories", params={"tournament_id": tournament["id"]}).json()
+def _categories(client, tournament, **params):
+    return client.get("/api/v1/categories", params={"tournament_id": tournament["id"], **params}).json()
 
 
 def test_a_new_tournament_starts_with_the_copa_diamante_grade_groups(client, tournament):
@@ -49,7 +49,7 @@ def test_a_new_tournament_starts_with_the_copa_diamante_age_and_weight_divisions
 
 
 def test_every_combination_of_the_structure_is_a_category(client, tournament):
-    categories = _categories(client, tournament)
+    categories = _categories(client, tournament, discipline="sparring")
 
     # Festival: 1 por género. El resto: 3 grupos × 2 géneros × (Infantil 12 + Cadete 10 + Junior 5 + Mayores 4 + Senior 4)
     assert len(categories) == 2 + 210
@@ -57,7 +57,7 @@ def test_every_combination_of_the_structure_is_a_category(client, tournament):
 
 def test_generated_categories_carry_their_age_and_weight_range(client, tournament):
     junior_male = [
-        c for c in _categories(client, tournament)
+        c for c in _categories(client, tournament, discipline="sparring")
         if c["age_label"] == "Junior" and c["gender"] == "male" and c["grade_group_name"] == "Principiantes"
     ]
 
@@ -142,7 +142,7 @@ def test_changing_a_weight_limit_keeps_the_category_and_updates_its_range(client
 
     labels = [c["weight_label"] for c in _categories(client, draft_tournament) if c["age_label"] == "Junior" and c["gender"] == "male"]
     assert labels.count("Hasta 50 kg") == 3 and "Hasta 48 kg" not in labels
-    assert len(_categories(client, draft_tournament)) == 212
+    assert len(_categories(client, draft_tournament)) == 242
 
 
 def test_removing_a_group_and_adding_an_age_recalculates_the_categories(client, draft_tournament):
@@ -153,9 +153,9 @@ def test_removing_a_group_and_adding_an_age_recalculates_the_categories(client, 
     resp = _put(client, draft_tournament, body)
 
     assert resp.status_code == 200
-    # Festival 2 + 2 grupos × (Infantil 24 + Cadete 20 + Junior 10 + Mayores 8 + Senior 8 + Master 2 + 1)
-    assert len(_categories(client, draft_tournament)) == 2 + 2 * 73
-    assert len(resp.json()["categories"]) == 2 + 2 * 73
+    # Combate: Festival 2 + 2 grupos × (Infantil 24 + Cadete 20 + Junior 10 + Mayores 8 + Senior 8 + Master 2 + 1); poomsae: 2 grupos × 6 divisiones × 2 géneros
+    assert len(_categories(client, draft_tournament)) == 2 + 2 * 73 + 2 * 6 * 2
+    assert len(resp.json()["categories"]) == 2 + 2 * 73 + 2 * 6 * 2
     assert resp.json()["age_divisions"][-2]["to_age"] == 39
     assert resp.json()["age_divisions"][-1]["to_age"] is None
 
@@ -168,9 +168,9 @@ def test_validate_only_returns_the_result_without_saving(client, draft_tournamen
     resp = _put(client, draft_tournament, body, validate_only="true")
 
     assert resp.status_code == 200
-    assert len(resp.json()["categories"]) == 212 - 3 * 2 * 4
+    assert len(resp.json()["categories"]) == 242 - 3 * 2 * 4 - 3 * 2
     assert _structure(client, draft_tournament).json() == before
-    assert len(_categories(client, draft_tournament)) == 212
+    assert len(_categories(client, draft_tournament)) == 242
 
 
 @pytest.mark.parametrize(

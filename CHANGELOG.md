@@ -18,7 +18,8 @@ minor. Las reglas de las migraciones de base de datos están en
   `{"category_id": …}`: pasa la inscripción a otra categoría del mismo torneo donde el atleta encaje y reinicia el
   pesaje (`pending` sin pesos, `not_required` en Festival). Con el torneo iniciado, todo eso sigue dando `409`. La
   cuenta no cambia: no inscribe ni retira desde el pesaje. No se reenvían los correos de cierre.
-- Poomsae, primera parte (0.14.0): `discipline` suma el valor `poomsae` (todavía no hay categorías de poomsae). La
+- Categorías de poomsae (0.14.0): cada torneo trae ahora 242 categorías (212 de combate y 30 de poomsae: grupo de grado × edad × género, sin peso ni Festival), cada una con su `discipline`, y `GET /categories` suma el filtro `discipline` (`sparring` o `poomsae`). Cambio de comportamiento: sin filtro, el listado ya incluye las de poomsae; el frontend que solo quiere combate usa `discipline=sparring`. Un atleta se inscribe en una categoría de combate y en una de poomsae del mismo torneo (a lo sumo una por modalidad; `409` con «otra categoría de combate/poomsae»); la de poomsae no se pesa (`not_required`, y cargarle un peso da `409` «Esta inscripción no necesita pesaje»). `PUT /tournaments/{id}/category-areas` acepta `discipline`; poomsae no entra a la cola ni se sortea.
+- Poomsae, primera parte (0.14.0): `discipline` suma el valor `poomsae` (las categorías vienen en la entrada anterior). La
   estructura de categorías suma, en cada grupo de grado, `poomsae_min_gold`, `poomsae_min_silver` y
   `poomsae_min_bronze`: el puntaje mínimo (0 a 10, hasta 4 decimales) para que el único inscrito de una categoría de
   poomsae lleve cada medalla; nulos por defecto, se editan con el `PUT` de la estructura en `draft` y no pueden ir de

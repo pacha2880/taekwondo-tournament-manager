@@ -88,7 +88,7 @@ def get_registration_for_weigh_in(db: Session, registration_id: int) -> Registra
         registration.category.tournament, TournamentStatus.WEIGH_IN, "El pesaje solo se carga con el torneo en pesaje"
     )
     if registration.weigh_in_status == WeighInStatus.NOT_REQUIRED:
-        raise HTTPException(status_code=409, detail="Festival no necesita pesaje")
+        raise HTTPException(status_code=409, detail="Esta inscripción no necesita pesaje")
     return registration
 
 

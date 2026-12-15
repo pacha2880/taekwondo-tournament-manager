@@ -95,15 +95,23 @@ def test_caso_1_register_in_sparring_and_poomsae(client, athlete, category, poom
     assert _register(client, athlete, poomsae_category).status_code == 201
 
 
-def test_caso_2_second_sparring_category_rejected(client, athlete, category, tournament, find_category):
+def test_caso_2_second_sparring_category_rejected(client, db_session, athlete, category, tournament, find_category):
+    from app.models import Athlete
+
     _register(client, athlete, category)
+    db_session.get(Athlete, athlete["id"]).weight_kg = 43  # el PATCH no deja una inscripción que ya no encaja
+    db_session.commit()
     other = find_category(tournament["id"], "male", "Cadete", "41.1–45 kg")
     resp = _register(client, athlete, other)
     assert (resp.status_code, resp.json()["detail"]) == (409, "El atleta ya está inscrito en otra categoría de combate de este torneo")
 
 
-def test_caso_3_second_poomsae_category_rejected(client, athlete, poomsae_category, poomsae):
+def test_caso_3_second_poomsae_category_rejected(client, db_session, athlete, poomsae_category, poomsae):
+    from app.models import Athlete, Grade
+
     _register(client, athlete, poomsae_category)
+    db_session.get(Athlete, athlete["id"]).grade = Grade.KUP_5
+    db_session.commit()
     resp = _register(client, athlete, poomsae[("Novatos", "Cadete", "male")])
     assert (resp.status_code, resp.json()["detail"]) == (409, "El atleta ya está inscrito en otra categoría de poomsae de este torneo")
 

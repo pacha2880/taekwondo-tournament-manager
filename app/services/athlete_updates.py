@@ -7,10 +7,11 @@ from fastapi import HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.models import Account, Athlete, TournamentStatus, WeighInStatus
+from app.models import Account, Athlete, TournamentStatus
 from app.schemas import AthleteRead, AthleteSavedRead, AthleteUpdate, MovedRegistration
 from app.services.athlete_duplicates import similar_athlete_ids
 from app.services.eligibility import category_mismatch
+from app.services.registration_rules import starting_weigh_in_status
 from app.services.tournament_access import ADMIN_CORRECTION_STATUSES, lock_tournament_or_404
 
 FIELDS_THAT_AFFECT_CATEGORY = ("gender", "weight_kg", "grade", "birth_date")
@@ -44,7 +45,7 @@ def withdraw_registrations_that_no_longer_fit(
     db: Session, athlete: Athlete, changes: dict, confirmed: bool, is_admin: bool = False
 ) -> dict:
     """El admin corrige también en `weigh_in`; la cuenta solo con las inscripciones abiertas. En `in_progress` nadie.
-    Confirmado, la inscripción pasa sola a la categoría del torneo donde el atleta ahora encaja (pesaje a `pending` sin
+    Confirmado, la inscripción pasa sola a la categoría del torneo de la misma modalidad donde el atleta ahora encaja (pesaje a `pending` sin
     pesos, `not_required` en Festival) y, si no encaja en ninguna, se retira. Devuelve qué se movió y qué se retiró."""
     outcome = {"moved": [], "withdrawn": []}
     can_withdraw = ADMIN_CORRECTION_STATUSES if is_admin else (TournamentStatus.REGISTRATION_OPEN,)
@@ -79,7 +80,7 @@ def withdraw_registrations_that_no_longer_fit(
             "del torneo donde encaje o, si no encaja en ninguna, se lo retira",
         )
     for registration in no_longer_fit:
-        fitting = [c for c in registration.category.tournament.categories if category_mismatch(proposed, c) is None]
+        fitting = [c for c in registration.category.tournament.categories if c.discipline == registration.category.discipline and category_mismatch(proposed, c) is None]
         new_category = min(fitting, key=lambda c: (c.is_festival, c.id), default=None)  # determinista: no Festival primero
         if new_category is None:
             outcome["withdrawn"].append(registration.category_id)
@@ -88,7 +89,7 @@ def withdraw_registrations_that_no_longer_fit(
         registration.category_id = new_category.id
         registration.first_weight_kg = None
         registration.second_weight_kg = None
-        registration.weigh_in_status = WeighInStatus.NOT_REQUIRED if new_category.is_festival else WeighInStatus.PENDING
+        registration.weigh_in_status = starting_weigh_in_status(new_category)
         outcome["moved"].append(MovedRegistration(registration_id=registration.id, category_id=new_category.id))
     return outcome
 

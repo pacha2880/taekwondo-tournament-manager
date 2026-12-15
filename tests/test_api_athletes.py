@@ -456,7 +456,8 @@ def test_eligible_categories_with_default_structure_is_exactly_one(client, athle
     resp = _eligible_categories(client, athlete, tournament)
 
     assert resp.status_code == 200
-    assert [c["id"] for c in resp.json()] == [category["id"]]
+    assert [(c["discipline"], c["id"]) for c in resp.json() if c["discipline"] == "sparring"] == [("sparring", category["id"])]
+    assert [c["discipline"] for c in resp.json()].count("poomsae") == 1
 
 
 def test_eligible_categories_empty_when_athlete_fits_none(client, club, tournament, db_session):

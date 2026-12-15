@@ -873,7 +873,7 @@ class AreaRead(AreaBase):
 
 class CategoryAreaAssignment(BaseModel):
     """Asigna un área a muchas categorías del torneo a la vez: las de `category_ids`, o las que cumplen todos los
-    filtros enviados (`age_division_id`, `gender`)."""
+    filtros enviados (`age_division_id`, `gender`, `discipline`)."""
 
     area_id: Int4Id | None = Field(
         description="Id del área, del mismo torneo. `null` deja las categorías sin área (se reparten al iniciar)."
@@ -885,6 +885,9 @@ class CategoryAreaAssignment(BaseModel):
         default=None, description="Todas las categorías de esta división de edad (de la estructura del torneo)."
     )
     gender: Gender | None = Field(default=None, description="Todas las categorías de este género.")
+    discipline: Discipline | None = Field(
+        default=None, description="Todas las categorías de esta modalidad: `sparring` o `poomsae`."
+    )
 
 
 class AreaQueueUpdate(BaseModel):

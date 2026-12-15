@@ -187,7 +187,7 @@ def test_festival_needs_no_weigh_in(client, festival_registration):
         client.delete(_url(festival_registration)),
     ):
         assert resp.status_code == 409
-        assert resp.json()["detail"] == "Festival no necesita pesaje"
+        assert resp.json()["detail"] == "Esta inscripción no necesita pesaje"
 
 
 def test_weigh_in_requires_a_token(anon_client):

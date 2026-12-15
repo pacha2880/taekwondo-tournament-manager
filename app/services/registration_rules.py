@@ -19,6 +19,11 @@ from app.services.tournament_access import (
 NOT_OPEN = "Las inscripciones no están abiertas"
 
 
+def starting_weigh_in_status(category: Category) -> WeighInStatus:
+    """Festival y poomsae no se pesan."""
+    return WeighInStatus.NOT_REQUIRED if category.is_festival or category.is_poomsae else WeighInStatus.PENDING
+
+
 def register_athlete(db: Session, athlete: Athlete, category_id: int, by_account: Account | None = None) -> Registration:
     """Inscribe y hace commit. Bloquea el torneo antes de revisar y relee con el bloqueo: dos inscripciones a la vez del
     mismo atleta dejan una sola. `by_account` (la cuenta que inscribe a un atleta suyo) se guarda en
@@ -45,19 +50,23 @@ def register_athlete(db: Session, athlete: Athlete, category_id: int, by_account
     )
     if existing:
         raise HTTPException(status_code=409, detail="El atleta ya está inscrito en esta categoría")
-    other_tournament_registration = db.scalar(
+    other_in_same_modality = db.scalar(
         select(Registration)
         .join(Category, Registration.category_id == Category.id)
-        .where(Registration.athlete_id == athlete.id, Category.tournament_id == category.tournament_id)
+        .where(
+            Registration.athlete_id == athlete.id,
+            Category.tournament_id == category.tournament_id,
+            Category.discipline == category.discipline,
+        )
     )
-    if other_tournament_registration:
-        raise HTTPException(status_code=409, detail="El atleta ya está inscrito en otra categoría de este torneo")
+    if other_in_same_modality:
+        modality = "poomsae" if category.is_poomsae else "combate"
+        raise HTTPException(status_code=409, detail=f"El atleta ya está inscrito en otra categoría de {modality} de este torneo")
 
     registration = Registration(
         athlete_id=athlete.id, category_id=category_id, registered_by_account_id=by_account.id if by_account else None
     )
-    if category.is_festival:
-        registration.weigh_in_status = WeighInStatus.NOT_REQUIRED
+    registration.weigh_in_status = starting_weigh_in_status(category)
     db.add(registration)
     db.commit()
     db.refresh(registration)
@@ -89,8 +98,8 @@ def withdraw_registration_as_admin(db: Session, registration_id: int) -> None:
 
 
 def change_registration_category(db: Session, registration_id: int, category_id: int) -> Registration:
-    """El admin pasa una inscripción a otra categoría del mismo torneo donde el atleta encaje, y hace commit. El pesaje
-    vuelve a `pending` sin pesos (`not_required` en Festival): el peso se juzga contra la categoría nueva. Bloquea el
+    """El admin pasa una inscripción a otra categoría de la misma modalidad y del mismo torneo donde el atleta encaje, y hace commit. El pesaje
+    vuelve a `pending` sin pesos (`not_required` en Festival y poomsae): el peso se juzga contra la categoría nueva. Bloquea el
     torneo, después la inscripción (así un pesaje a la vez espera y no se pierde) y después el atleta."""
     registration = db.get(Registration, registration_id)
     if not registration:
@@ -107,6 +116,8 @@ def change_registration_category(db: Session, registration_id: int, category_id:
         raise HTTPException(status_code=422, detail="La categoría es de otro torneo")
     if category.id == registration.category_id:
         return registration
+    if category.discipline != registration.category.discipline:
+        raise HTTPException(status_code=422, detail="El cambio de categoría es dentro de la misma modalidad")
     athlete = registration.athlete
     db.refresh(athlete, with_for_update=True)
     mismatch = category_mismatch(athlete, category)
@@ -115,7 +126,7 @@ def change_registration_category(db: Session, registration_id: int, category_id:
     registration.category_id = category.id
     registration.first_weight_kg = None
     registration.second_weight_kg = None
-    registration.weigh_in_status = WeighInStatus.NOT_REQUIRED if category.is_festival else WeighInStatus.PENDING
+    registration.weigh_in_status = starting_weigh_in_status(category)
     db.commit()
     db.refresh(registration)
     return registration

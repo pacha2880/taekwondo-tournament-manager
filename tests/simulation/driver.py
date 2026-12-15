@@ -121,7 +121,7 @@ class Simulation:
             category = inv.expected_category(athlete, self.structure, self.categories, TOURNAMENT_DATE.year)
             if self.rng.random() < ELIGIBLE_CHECK_RATE:  # la inscripción ya confirma que encaja; esto, que encaja en una sola
                 eligible = self.api.get(f"/athletes/{athlete['id']}/eligible-categories", params={"tournament_id": self.tournament_id})
-                assert [c["id"] for c in eligible] == [category["id"]], f"I1: {spec.name} encaja en {[c['name'] for c in eligible]}, debería ser {category['name']}"
+                assert [c["id"] for c in eligible if c["discipline"] == "sparring"] == [category["id"]], f"I1: {spec.name} encaja en {[c['name'] for c in eligible]}, debería ser {category['name']}"
             if self.rng.random() < 0.1:
                 wrong = self.rng.choice([c for c in self.categories if c["id"] != category["id"]])
                 self.api.post("/registrations", {"athlete_id": athlete["id"], "category_id": wrong["id"]}, expected=422)  # I2
