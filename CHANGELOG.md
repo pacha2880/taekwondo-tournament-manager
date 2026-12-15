@@ -10,6 +10,16 @@ minor. Las reglas de las migraciones de base de datos están en
 
 ## [Unreleased]
 
+### Changed
+- `PATCH /api/v1/tournaments/{id}`: con atletas inscritos, la fecha del torneo no puede pasar a otro año (`409`). La
+  edad se cuenta por el año del torneo y el cambio dejaba a los inscritos fuera de su división de edad.
+
+### Fixed
+- El mismo request enviado varias veces a la vez (doble clic, reintento) ya no responde `500` ni se aplica dos veces:
+  `start`, `finish`, `open-registration`, `close-registration`, el pesaje, la inscripción, la carga de un round y el
+  retiro (`forfeit` y deshacerlo) responden `2xx` una sola vez y `409` las demás. Antes, `start` repetido respondía `500` y el pesaje o `finish` se
+  aceptaban más de una vez.
+
 ## [0.10.0] - 2026-11-30
 
 Podios, ranking de clubes y llaves de exhibición. Aditivo, salvo que en el OpenAPI el `category_id` de `BracketRead` pasa a `int | null`.

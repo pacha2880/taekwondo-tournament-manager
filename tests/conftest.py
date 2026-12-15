@@ -19,10 +19,14 @@ def _long_secret_key(monkeypatch):
     monkeypatch.setenv("SECRET_KEY", "clave-de-prueba-solo-para-pytest-0123456789")
 
 
-@pytest.fixture()
-def _test_db():
+def database_is_sqlite() -> bool:
+    return os.environ.get("DATABASE_URL", "sqlite:///:memory:").startswith("sqlite")
+
+
+def open_test_database():
+    """Base de tests vacía (SQLite en memoria, o DATABASE_URL) servida por la app. Devuelve (engine, sessionmaker)."""
     database_url = os.environ.get("DATABASE_URL", "sqlite:///:memory:")
-    is_sqlite = database_url.startswith("sqlite")
+    is_sqlite = database_is_sqlite()
 
     if is_sqlite:
         engine = create_engine(
@@ -46,9 +50,19 @@ def _test_db():
             db.close()
 
     app.dependency_overrides[get_db] = override_get_db
-    yield TestingSessionLocal
+    return engine, TestingSessionLocal
+
+
+def close_test_database(engine) -> None:
     app.dependency_overrides.clear()
     engine.dispose()
+
+
+@pytest.fixture()
+def _test_db():
+    engine, TestingSessionLocal = open_test_database()
+    yield TestingSessionLocal
+    close_test_database(engine)
 
 
 @pytest.fixture()

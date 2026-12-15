@@ -44,6 +44,7 @@ actualiza el estado acá.
 | 2026-11-26 | [Ciclo del torneo de la 0.9.0: un solo camino, fecha límite y peso oficial en la inscripción](#2026-11-26--ciclo-del-torneo-de-la-090-un-solo-camino-fecha-límite-y-peso-oficial-en-la-inscripción) | Vigente |
 | 2026-11-29 | [Podio, ranking, exhibición y retiro de la 0.10.0](#2026-11-29--podio-ranking-exhibición-y-retiro-de-la-0100) | Reemplazada en parte por 2026-11-30 (medallas y sin pelea) |
 | 2026-11-30 | [Medallas con retiros y descalificados (0.10.0)](#2026-11-30--medallas-con-retiros-y-descalificados-0100) | Vigente |
+| 2026-12-01 | [Modo caos con Hypothesis; bloqueo de filas contra requests repetidos](#2026-12-01--modo-caos-con-hypothesis-bloqueo-de-filas-contra-requests-repetidos) | Vigente |
 
 ## 2026-09-11 — Render + Neon en vez de Railway/Fly.io/Render-Postgres
 
@@ -827,3 +828,27 @@ Por eso `Match.forfeited_athlete_id` es lo que distingue un retiro de un walkove
 
 **La exhibición sigue sin sumar.** Ahora el campeón de una llave por descalificados ya suma 7 como oro: la exhibición es
 para que pelee, no un segundo resultado, y sumarla premiaría dos veces la misma categoría.
+## 2026-12-01 — Modo caos con Hypothesis; bloqueo de filas contra requests repetidos
+
+**Modo caos (`tests/chaos/`).** Un organizador desordenado: una máquina de estados de Hypothesis
+(`RuleBasedStateMachine`) que mezcla acciones legales e ilegales para el estado del torneo, mueve el reloj y repite
+requests. Tras cada paso revisa: ningún `5xx`; `detail` en texto y sin valores de enum crudos; el código esperado para
+el estado (un `2xx` de una acción ilegal es una transición ilegal); un `4xx` no cambia la base; y los invariantes de
+`tests/chaos/invariants.py` (inscripciones que encajan, pesaje coherente, llaves y combates bien formados, el estado
+que nunca retrocede, resultados que no cambian ya finalizado). Por qué Hypothesis y no un script con semilla: achica
+sola la secuencia que falla a la mínima, y la reproduce. Por qué no un agente LLM: no es reproducible, cuesta por
+corrida y no hace falta (2026-09-11). Cada ejemplo arranca en un estado al azar con atletas inscritos: empezando
+siempre en `draft`, 29 de 31 ejemplos nunca salían de ahí. Corre a mano (`-m chaos`), no en el CI: tarda minutos y
+es aleatorio. Los hallazgos se convierten en tests normales.
+
+**Requests simultáneos.** Contra Postgres, 8 copias del mismo request a la vez: `start` respondía `500`
+(`IntegrityError` al sortear dos veces la misma llave), y el pesaje y `finish` se aceptaban más de una vez. Las
+escrituras que revisan un estado antes de cambiarlo bloquean la fila con `SELECT ... FOR UPDATE`: el torneo en las
+acciones del ciclo y al inscribir (`lock_tournament_or_404`), la inscripción en el pesaje y el combate al cargar un
+round o registrar (o deshacer) un retiro. El segundo request espera al primero y ve el estado nuevo: `409`. SQLite ignora el bloqueo (y en los tests
+usa una sola conexión), por eso estos tests se saltan sin Postgres.
+
+**Con inscritos, la fecha del torneo no pasa a otro año (`409`).** Primer hallazgo del caos: la edad se cuenta por el
+año del torneo, y mover la fecha a otro año (permitido para un torneo postergado) dejaba a todos fuera de su división
+de edad sin que nadie lo revisara. Decisión del usuario: rechazarlo con inscritos, en cualquier estado; dentro del
+mismo año se sigue pudiendo mover.

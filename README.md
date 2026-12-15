@@ -56,6 +56,17 @@ docker compose exec db createdb -U taekwondo taekwondo_test
 DATABASE_URL="postgresql+psycopg://taekwondo:taekwondo@localhost:5432/taekwondo_test" .venv/bin/pytest -q
 ```
 
+**Modo caos** (`tests/chaos/`, fuera de la suite diaria y del CI): un organizador desordenado que usa la API en
+cualquier orden, con [Hypothesis](https://hypothesis.readthedocs.io/), y revisa tras cada paso que no haya `5xx` ni
+datos inconsistentes. Si encuentra algo, imprime la secuencia mínima que lo reproduce.
+
+```bash
+.venv/bin/pytest -m chaos -q -s                               # perfil corto (~2 min)
+HYPOTHESIS_PROFILE=caos .venv/bin/pytest -m chaos -q -s       # largo (~1 h)
+# Requests simultáneos: solo contra Postgres (si no, se saltan)
+DATABASE_URL="postgresql+psycopg://taekwondo:taekwondo@localhost:5432/taekwondo_test" .venv/bin/pytest -m chaos -q
+```
+
 En el día a día no hace falta: el CI la corre en cada PR a `main` (ver Versionado).
 
 `docker compose down` para parar (el volumen `pgdata` persiste los datos entre reinicios).

@@ -24,8 +24,10 @@ from app.services.scoring import (
 router = APIRouter(prefix="/api/v1/matches", tags=[TAG_MATCHES])
 
 
-def _get_match_or_404(db: Session, match_id: int) -> Match:
-    match = db.get(Match, match_id)
+def _get_match_or_404(db: Session, match_id: int, lock: bool = False) -> Match:
+    """Con `lock`, el combate queda bloqueado hasta el commit (en Postgres): el mismo round o retiro enviado dos veces a
+    la vez se aplica una sola, y el segundo ve el combate ya cambiado."""
+    match = db.get(Match, match_id, with_for_update=lock)
     if not match:
         raise HTTPException(status_code=404, detail="Combate no encontrado")
     return match
@@ -59,7 +61,7 @@ def get_match(match_id: Int4, db: Session = Depends(get_db)):
     responses=errors({400: "El combate todavía no tiene a sus dos atletas definidos.", 404: "El combate no existe.", 409: "El torneo no está en curso, el combate ya terminó o no se pelea (pase directo, ganado sin pelear o sin combate), o el número de round no es el siguiente."}, auth=True),
 )
 def create_round_score(match_id: Int4, payload: RoundScoreCreate, db: Session = Depends(get_db)):
-    match = _get_match_or_404(db, match_id)
+    match = _get_match_or_404(db, match_id, lock=True)
     require_tournament_status(
         match.bracket.tournament, TournamentStatus.IN_PROGRESS, "Solo se pueden cargar resultados con el torneo en curso"
     )
@@ -83,7 +85,7 @@ def create_round_score(match_id: Int4, payload: RoundScoreCreate, db: Session = 
     responses=errors({404: "El combate no existe.", 409: "El torneo no está en curso, el combate no está pendiente, todavía no tiene a sus dos atletas definidos o ya tiene rounds cargados."}, auth=True),
 )
 def forfeit_match(match_id: Int4, payload: ForfeitCreate, db: Session = Depends(get_db)):
-    match = _get_match_or_404(db, match_id)
+    match = _get_match_or_404(db, match_id, lock=True)
     require_tournament_status(
         match.bracket.tournament, TournamentStatus.IN_PROGRESS, "Solo se puede registrar un retiro con el torneo en curso"
     )
@@ -105,7 +107,7 @@ def forfeit_match(match_id: Int4, payload: ForfeitCreate, db: Session = Depends(
     responses=errors({404: "El combate no existe.", 409: "El torneo no está en curso, el combate no tiene un retiro para deshacer o el combate siguiente ya se resolvió o tiene rounds."}, auth=True),
 )
 def undo_forfeit(match_id: Int4, db: Session = Depends(get_db)):
-    match = _get_match_or_404(db, match_id)
+    match = _get_match_or_404(db, match_id, lock=True)
     require_tournament_status(
         match.bracket.tournament, TournamentStatus.IN_PROGRESS, "Solo se puede deshacer un retiro con el torneo en curso"
     )
