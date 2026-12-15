@@ -116,6 +116,14 @@ Render). Es seguro porque, dentro de `0.x`, las migraciones solo agregan (reglas
 .venv/bin/pytest -q
 ```
 
+La suite incluye un simulador (`tests/simulation/`) que genera torneos al azar, los juega de punta a punta por la API y
+verifica llaves, avance, podios y ranking. Por defecto corre 3 torneos (~10 s cada uno); para buscar bugs, más:
+
+```bash
+SIM_SEEDS=200 .venv/bin/pytest tests/simulation -q   # semillas 1 a 200
+SIM_SEED=57 .venv/bin/pytest tests/simulation -q     # reproduce el fallo de esa semilla (lo dice el error)
+```
+
 ## Autenticación de la API
 
 Las lecturas de torneos, categorías, clubes, llaves y combates son **públicas**, salvo los torneos en

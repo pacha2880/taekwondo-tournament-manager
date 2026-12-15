@@ -44,6 +44,7 @@ actualiza el estado acá.
 | 2026-11-26 | [Ciclo del torneo de la 0.9.0: un solo camino, fecha límite y peso oficial en la inscripción](#2026-11-26--ciclo-del-torneo-de-la-090-un-solo-camino-fecha-límite-y-peso-oficial-en-la-inscripción) | Vigente |
 | 2026-11-29 | [Podio, ranking, exhibición y retiro de la 0.10.0](#2026-11-29--podio-ranking-exhibición-y-retiro-de-la-0100) | Reemplazada en parte por 2026-11-30 (medallas y sin pelea) |
 | 2026-11-30 | [Medallas con retiros y descalificados (0.10.0)](#2026-11-30--medallas-con-retiros-y-descalificados-0100) | Vigente |
+| 2026-11-30 | [Simulador de torneos con semilla, dentro de pytest](#2026-11-30--simulador-de-torneos-con-semilla-dentro-de-pytest) | Vigente |
 
 ## 2026-09-11 — Render + Neon en vez de Railway/Fly.io/Render-Postgres
 
@@ -827,3 +828,25 @@ Por eso `Match.forfeited_athlete_id` es lo que distingue un retiro de un walkove
 
 **La exhibición sigue sin sumar.** Ahora el campeón de una llave por descalificados ya suma 7 como oro: la exhibición es
 para que pelee, no un segundo resultado, y sumarla premiaría dos veces la misma categoría.
+
+## 2026-11-30 — Simulador de torneos con semilla, dentro de pytest
+
+`tests/simulation/` genera torneos al azar (la estructura de la Copa Diamante o una al azar, clubes, categorías de 1 a
+24 inscritos, todos los caminos del pesaje, retiros en combate y deshacerlos), los corre por la API con `TestClient` y
+verifica invariantes en cada etapa. Lo no obvio:
+
+**Semilla propia y no Hypothesis.** Con `random.Random(seed)` no hay dependencia nueva y un fallo se repite con
+`SIM_SEED=<n>`. Hypothesis achicaría solo el torneo que falla, pero cada ejemplo necesita una base nueva y choca con
+los fixtures por función; un torneo chico que falla se lee igual a mano. Un agente LLM se descartó: no es reproducible.
+
+**El oráculo no importa `app`.** `invariants.py` recalcula la categoría desde `GET /category-structure`, el podio desde
+la llave y las reglas de `docs/API.md`, y el ranking desde el podio, sin llamar a `category_mismatch` ni a
+`results.py`: si no, una regla rota se confirmaría a sí misma. El generador sí importa las constantes de la Copa
+Diamante, que son datos.
+
+**El sorteo se siembra en el test.** `start` llama a `generate_bracket` sin `rng`; el test lo reemplaza en
+`app.api.tournaments` por uno sembrado con la semilla del torneo. Producción no cambia.
+
+**Pocos torneos por defecto.** Cada torneo son ~300 requests a ~50 ms (el costo está en la API), así que la suite corre
+3 y los cientos se piden con `SIM_SEEDS`. Correrlo contra Render dev queda para después: el driver recibe cualquier
+cliente HTTP, pero allá el sorteo no se puede sembrar.

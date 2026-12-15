@@ -40,6 +40,8 @@ Al final, cuando todo el ciclo funcione con kyorugi.
 
 ## Más adelante / sin versión
 
+- [ ] Correr el simulador de torneos (`tests/simulation/`) contra Render dev por HTTP, con un cliente httpx en vez de
+      `TestClient`. Allá el sorteo no se siembra y deja datos en dev (ver `DECISIONS.md`, 2026-11-30).
 - [ ] **El día del evento** (pedido de Abel, 2026-11-26; va después del ciclo completo).
       [Notion](https://app.notion.com/p/424fae3be03b816cb6b4d0d4ac47579e)
   - Mesa de inspección: habilitar a cada competidor cuando pasa por la mesa, y estados del combate (pendiente →
