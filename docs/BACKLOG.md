@@ -730,7 +730,7 @@ torneo antes de revisar.
 |---|---|---|
 | 1 | Puntaje cargado hace 10 min, `{"score": 7.9}` | `200` con el puntaje nuevo. La bitácora suma una fila con `corrected_by`, `corrected_at` (UTC) y `previous_score`. `recorded_by` y `recorded_at` no cambian. |
 | 2 | Pasaron más de `correction_window_minutes` desde `recorded_at` | `409` «Pasó el plazo para corregir este puntaje». El plazo corre desde la carga original, no desde la última corrección. |
-| 3 | `{"score": null}` (lo cargado al competidor equivocado) | `200`: queda sin puntaje y la bitácora guarda el anterior. La mesa lo puede volver a cargar con `PUT`, y el plazo corre desde esa carga nueva. |
+| 3 | `{"score": null}` (lo cargado al competidor equivocado) | `204` sin cuerpo: queda sin puntaje y la bitácora guarda el anterior. La mesa lo puede volver a cargar con `PUT`, y el plazo corre desde esa carga nueva. |
 | 4 | Inscripción sin puntaje | `409` (no hay puntaje que corregir). Inexistente: `404`. De combate: `422`. |
 | 5 | Puntaje nuevo igual al de otro competidor de la categoría | `422`, como al cargar. Igual al que ya tenía: `200` (no es empate consigo mismo) y suma la fila. |
 | 6 | Más de 4 decimales o fuera de 0 a 10 | `422`. |
@@ -789,7 +789,7 @@ mesa carga, son provisionales, como el ranking en vivo.
 | 2 | Selector `age_division_id` y/o `gender` | Incluye las de poomsae de esa división; el filtro opcional `discipline` lo acota a una modalidad. |
 | 3 | `start` | Las de poomsae no tienen llave aunque tengan 2 o más inscritos, no entran a ninguna cola ni suman carga; sin área, siguen sin área (no se reparten). |
 | 4 | Cambiar o borrar el área de una categoría de poomsae, en cualquier estado | Ninguna cola cambia; al borrar el área, la categoría queda sin área. |
-| 5 | `finish` con una categoría de poomsae con competidores y alguno sin puntaje | `409` «Faltan puntajes de poomsae», como con combates por jugar. Con todos los puntajes, o una categoría sin inscritos: no lo impide. |
+| 5 | `finish` con una categoría de poomsae con competidores y alguno sin puntaje | `409` «Faltan puntajes de poomsae en: A, B» (los nombres de las categorías), como con combates por jugar. Con todos los puntajes, o una categoría sin inscritos: no lo impide. |
 
 #### Pantalla pública, `/live` y «Mis combates»
 

@@ -76,9 +76,9 @@ class PoomsaeScoreSimulation:
         elif score is not None and self.tied(registration, score):
             expected = 422
         else:
-            expected = 200
+            expected = 204 if score is None else 200
         self.call("POST", f"/registrations/{registration}/poomsae-score/corrections", expected, json={"score": score})
-        if expected == 200:
+        if expected in (200, 204):
             self.history[registration].append(self.scores[registration])
             if score is None:
                 del self.scores[registration]

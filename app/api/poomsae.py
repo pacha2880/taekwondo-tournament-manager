@@ -1,10 +1,10 @@
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Response
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.api.categories import REGISTRANTS_NOT_PUBLIC_YET, get_visible_category_or_404
 from app.api.lifecycle import registrants_are_public
-from app.api_docs import TAG_REGISTRATIONS, errors
+from app.api_docs import TAG_CATEGORIES, TAG_REGISTRATIONS, errors
 from app.auth import ADMIN_ONLY, OPTIONAL_TOKEN, is_admin_request, require_api_admin, require_control_table
 from app.database import get_db
 from app.models import PoomsaeScoreCorrection, Registration
@@ -18,7 +18,7 @@ from app.schemas import (
 )
 from app.services.poomsae import correct_poomsae_score, poomsae_ranking, record_poomsae_score
 
-router = APIRouter(prefix="/api/v1", tags=[TAG_REGISTRATIONS])
+router = APIRouter(prefix="/api/v1")
 
 
 def _score_read(registration: Registration) -> PoomsaeScoreRead:
@@ -34,6 +34,7 @@ def _score_read(registration: Registration) -> PoomsaeScoreRead:
 
 @router.put(
     "/registrations/{registration_id}/poomsae-score",
+    tags=[TAG_REGISTRATIONS],
     response_model=PoomsaeScoreRead,
     summary="Cargar el puntaje de poomsae de un competidor",
     description="Carga el puntaje final (de 0 a 10, hasta 4 decimales) de una inscripción de poomsae, una sola vez y solo con "
@@ -57,10 +58,11 @@ def record_score(
 
 @router.post(
     "/registrations/{registration_id}/poomsae-score/corrections",
-    response_model=PoomsaeScoreRead | None,
+    tags=[TAG_REGISTRATIONS],
+    response_model=PoomsaeScoreRead,
     summary="Corregir el puntaje de poomsae de un competidor",
     description="Solo el admin. Reemplaza el puntaje y anota en la bitácora quién, cuándo y el puntaje de justo antes. "
-    "`score` `null` lo borra (lo cargado al competidor equivocado; responde `null`) y la mesa lo puede volver a cargar. "
+    "`score` `null` lo borra (lo cargado al competidor equivocado; responde 204 sin cuerpo) y la mesa lo puede volver a cargar. "
     "Solo con el torneo en curso y hasta `correction_window_minutes` después de la carga original (`recorded_at`); "
     "pasado el plazo, 409. Un puntaje igual al de otro competidor de la categoría es 422. Requiere token.",
     responses=errors(
@@ -79,11 +81,14 @@ def create_poomsae_score_correction(
 ):
     registration = correct_poomsae_score(db, registration_id, payload.score, username)
     db.commit()
-    return _score_read(registration) if registration.poomsae_score else None
+    if registration.poomsae_score is None:
+        return Response(status_code=204)
+    return _score_read(registration)
 
 
 @router.get(
     "/registrations/{registration_id}/poomsae-score/corrections",
+    tags=[TAG_REGISTRATIONS],
     response_model=list[PoomsaeScoreCorrectionRead],
     dependencies=ADMIN_ONLY,
     summary="Leer la bitácora de correcciones de un puntaje de poomsae",
@@ -103,6 +108,7 @@ def list_poomsae_score_corrections(registration_id: Int4, db: Session = Depends(
 
 @router.get(
     "/categories/{category_id}/poomsae-ranking",
+    tags=[TAG_CATEGORIES],
     response_model=list[PoomsaeRankingEntryRead],
     summary="Clasificación de una categoría de poomsae",
     description="Los competidores por puntaje, de mayor a menor, con su lugar; al final los que no tienen puntaje, por "

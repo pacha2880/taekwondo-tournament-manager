@@ -1,10 +1,7 @@
 from fastapi import HTTPException
 
 from app import clock
-from sqlalchemy.orm import object_session
-
 from app.models import FINAL_MATCH_STATUSES, Bracket, Tournament, TournamentStatus
-from app.services.poomsae import require_all_poomsae_scores
 from app.services.tournament_access import (  # noqa: F401 (reexportados)
     ADMIN_CORRECTION_STATUSES,
     is_hidden_from_public,
@@ -45,7 +42,6 @@ def require_all_matches_played(tournament: Tournament) -> None:
     if pending:
         names = ", ".join(pending)
         raise HTTPException(status_code=409, detail=f"Quedan combates por jugar en: {names}")
-    require_all_poomsae_scores(object_session(tournament), tournament.id)
 
 
 def require_in_progress_for_exhibition(tournament: Tournament) -> None:

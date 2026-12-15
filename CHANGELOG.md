@@ -27,7 +27,7 @@ minor. Las reglas de las migraciones de base de datos están en
   una vez, de 0 a 10 con hasta 4 decimales y sin empates dentro de la categoría; `POST` y `GET
   /registrations/{id}/poomsae-score/corrections` (solo admin) corrigen dentro de `correction_window_minutes` con
   bitácora; `GET /categories/{id}/poomsae-ranking` es la clasificación pública (nombre y club, sin CI, fecha de
-  nacimiento ni peso). `POST /tournaments/{id}/finish` da `409` si falta algún puntaje de poomsae.
+  nacimiento ni peso). Corregir con `score` `null` borra el puntaje y responde `204` sin cuerpo. `POST /tournaments/{id}/finish` da `409` si falta algún puntaje de poomsae (con los nombres de las categorías).
 - Migración de poomsae (0.14.0): para volver a un tag ≤ 0.13.x sobre una base ya migrada hay que correr su downgrade
   (`alembic downgrade -1`), que borra las categorías de poomsae con sus inscripciones y puntajes.
 - Correos al vencer la fecha límite de inscripción (0.13.0): una sola vez por torneo, cada cuenta con atletas suyos

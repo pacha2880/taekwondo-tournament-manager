@@ -187,7 +187,8 @@ def test_caso_corregir_3_null_borra_y_se_puede_volver_a_cargar(client, clock, sc
     put(client, scene["a"], 7.5)
     clock.advance(minutes=29)
 
-    assert correct(client, scene["a"], None).status_code == 200
+    nulled = correct(client, scene["a"], None)
+    assert nulled.status_code == 204 and nulled.content == b""
     assert ranking(client, scene["category"]).json()[-1]["score"] is None
     assert [e["previous_score"] for e in log(client, scene["a"]).json()] == [7.5]
     clock.advance(minutes=29)
@@ -209,6 +210,14 @@ def test_caso_corregir_5_empate_con_otro_422_pero_con_el_propio_200(client, scen
     assert correct(client, scene["a"], 8).status_code == 422
     assert correct(client, scene["a"], 7).status_code == 200
     assert len(log(client, scene["a"]).json()) == 1
+
+
+def test_caso_corregir_6_sin_score_422(client, scene):
+    put(client, scene["a"], 7)
+
+    resp = client.post(f"/api/v1/registrations/{scene['a']}/poomsae-score/corrections", json={})
+
+    assert resp.status_code == 422
 
 
 @pytest.mark.parametrize("score", [7.12345, -1, 10.5])
@@ -254,7 +263,7 @@ def test_caso_corregir_10_la_bitacora_viene_ordenada_y_vacia_sin_correcciones(cl
     assert [e["previous_score"] for e in log(client, scene["a"]).json()] == [7]
 
 
-def test_caso_corregir_11_el_podio_se_recalcula_al_leer(client, scene):
+def test_caso_corregir_11_la_clasificacion_se_recalcula_al_leer(client, scene):
     put(client, scene["a"], 7)
     put(client, scene["b"], 8)
     assert [r["place"] for r in ranking(client, scene["category"]).json()[:2]] == [1, 2]
@@ -289,7 +298,10 @@ def test_caso_clasificacion_3_visibilidad_sin_token(client, anon_client, scene, 
     for status, expected in [(TournamentStatus.DRAFT, 404), (TournamentStatus.REGISTRATION_OPEN, 403), (TournamentStatus.WEIGH_IN, 200)]:
         tournament.stored_status = status
         db_session.commit()
-        assert anon_client.get(url).status_code == expected
+        resp = anon_client.get(url)
+        assert resp.status_code == expected
+        if expected == 200:  # antes de iniciar: todos sin puntaje y por nombre
+            assert [(r["name"], r["score"], r["place"]) for r in resp.json()] == [("Ana", None, None), ("Beto", None, None), ("Carla", None, None)]
         assert ranking(client, scene["category"]).status_code == 200  # con token, siempre
 
 
@@ -318,7 +330,8 @@ def test_caso_finish_exige_todos_los_puntajes(client, scene, db_session):
 
     resp = client.post(url)
 
-    assert resp.status_code == 409 and resp.json()["detail"] == "Faltan puntajes de poomsae"
+    name = db_session.get(Category, scene["category"]).name
+    assert resp.status_code == 409 and resp.json()["detail"] == f"Faltan puntajes de poomsae en: {name}"
     put(client, scene["c"], 9)
     assert client.post(url).status_code == 200
 

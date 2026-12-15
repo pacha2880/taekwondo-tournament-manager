@@ -100,18 +100,20 @@ def _now():
 def require_all_poomsae_scores(db: Session, tournament_id: int) -> None:
     """`409` si alguna categoría de poomsae del torneo tiene competidores sin puntaje (lo pide `finish`)."""
     missing = db.scalars(
-        select(Registration.id)
-        .join(Category)
+        select(Category)
+        .join(Registration)
         .outerjoin(PoomsaeScore)
         .where(
             Category.tournament_id == tournament_id,
             Category.discipline == Discipline.POOMSAE,
             PoomsaeScore.id.is_(None),
         )
-        .limit(1)
-    ).first()
-    if missing is not None:
-        raise HTTPException(status_code=409, detail="Faltan puntajes de poomsae")
+        .distinct()
+        .order_by(Category.id)
+    ).all()
+    if missing:
+        names = ", ".join(category.name for category in missing)
+        raise HTTPException(status_code=409, detail=f"Faltan puntajes de poomsae en: {names}")
 
 
 def poomsae_ranking(db: Session, category: Category) -> list[PoomsaeRankingEntryRead]:
