@@ -1,10 +1,16 @@
 """Puntaje, corrección y clasificación de poomsae (tablas «Puntaje», «Corregir un puntaje» y «Clasificación» de la 0.14.0)."""
 
+import itertools
+from datetime import date
+
 import pytest
 from sqlalchemy import select
 
 from app.auth import create_access_token
 from app.models import Athlete, Category, Discipline, Registration, Tournament, TournamentStatus, WeighInStatus
+
+
+_ci_numbers = itertools.count()
 
 
 def make_poomsae_category(db, like: Category) -> Category:
@@ -28,7 +34,7 @@ def enroll(db, club, category: Category, names: list[str]) -> list[int]:
     ids = []
     for name in names:
         athlete = Athlete(
-            name=name, ci=f"ci-{category.id}-{name}", birth_date=__import__("datetime").date(2012, 1, 1),
+            name=name, ci=str(5_000_000 + next(_ci_numbers)), birth_date=date(2012, 1, 1),
             gender=category.gender, grade="kup_6", weight_kg=40, club_id=club["id"],
         )
         db.add(athlete)
@@ -108,13 +114,10 @@ def test_caso_4_solo_con_el_torneo_en_curso(client, scene, db_session, status):
     assert put(client, scene["a"], 7).status_code == 409
 
 
-def test_caso_5_inscripcion_de_combate_o_inexistente(client, scene, club, register_n_athletes):
-    combat_registration = client.get("/api/v1/registrations", params={"tournament_id": scene["tournament"]}).json()
-    combat = [r for r in combat_registration if r["category_id"] == scene["combat"]["id"]]
-    if not combat:
-        combat = register_n_athletes(client, club, scene["combat"], 1)
+def test_caso_5_inscripcion_de_combate_o_inexistente(client, scene, club, db_session):
+    [combat] = enroll(db_session, club, db_session.get(Category, scene["combat"]["id"]), ["Zoe"])
 
-    resp = put(client, combat[0]["id"], 7)
+    resp = put(client, combat, 7)
 
     assert resp.status_code == 422 and resp.json()["detail"] == "La inscripción no es de poomsae"
     assert put(client, 999999, 7).status_code == 404
@@ -129,7 +132,6 @@ def test_caso_6_no_puede_igualar_el_puntaje_de_otro_de_la_categoria(client, scen
     assert resp.json()["detail"] == "Otro competidor de la categoría ya tiene ese puntaje: cargá el del desempate"
     assert ranking(client, scene["category"]).json()[0]["score"] == 7.835
     other = make_poomsae_category(db_session, db_session.get(Category, scene["category"]))
-    other.gender = other.gender  # misma estructura, otra categoría
     other.age_label = "Otra"
     [other_registration] = enroll(db_session, club, other, ["Dani"])
     assert put(client, other_registration, 7.835).status_code == 200
@@ -193,11 +195,11 @@ def test_caso_corregir_3_null_borra_y_se_puede_volver_a_cargar(client, clock, sc
     assert correct(client, scene["a"], 7.7).status_code == 200  # el plazo corre desde la carga nueva
 
 
-def test_caso_corregir_4_sin_puntaje_inexistente_y_de_combate(client, scene, club, register_n_athletes):
+def test_caso_corregir_4_sin_puntaje_inexistente_y_de_combate(client, scene, club, db_session):
     assert correct(client, scene["a"], 7).status_code == 409
     assert correct(client, 999999, 7).status_code == 404
-    [combat] = register_n_athletes(client, club, scene["combat"], 1)
-    assert correct(client, combat["id"], 7).status_code == 422
+    [combat] = enroll(db_session, club, db_session.get(Category, scene["combat"]["id"]), ["Zoe"])
+    assert correct(client, combat, 7).status_code == 422
 
 
 def test_caso_corregir_5_empate_con_otro_422_pero_con_el_propio_200(client, scene):
@@ -282,6 +284,7 @@ def test_caso_clasificacion_2_campos_publicos(client, scene):
 
 def test_caso_clasificacion_3_visibilidad_sin_token(client, anon_client, scene, db_session):
     tournament = db_session.get(Tournament, scene["tournament"])
+    tournament.registration_deadline = None
     url = f"/api/v1/categories/{scene['category']}/poomsae-ranking"
     for status, expected in [(TournamentStatus.DRAFT, 404), (TournamentStatus.REGISTRATION_OPEN, 403), (TournamentStatus.WEIGH_IN, 200)]:
         tournament.stored_status = status

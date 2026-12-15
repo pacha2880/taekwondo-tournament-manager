@@ -5,8 +5,9 @@ import re
 
 import pytest
 from app.api import live
-from app.models import Area, Bracket, Match
+from app.models import Area, Bracket, Category, Match
 from tests.test_api_auth import OPTIONAL_TOKEN_ENDPOINTS, PUBLIC_ENDPOINTS
+from tests.test_api_poomsae_scores import enroll, make_poomsae_category
 
 SENSITIVE_FIELDS = {"birth_date", "weight_kg", "first_weight_kg", "second_weight_kg", "ci", "height_cm"}
 
@@ -51,13 +52,17 @@ def test_public_endpoints_never_return_sensitive_athlete_fields(
         "bracket_id": exhibition.id,
     }
 
+    poomsae = make_poomsae_category(db_session, db_session.get(Category, category["id"]))
+    enroll(db_session, club, poomsae, ["Ana"])
+
     for method, path in sorted(PUBLIC_ENDPOINTS | OPTIONAL_TOKEN_ENDPOINTS):
         if method != "GET":
             continue
         params = re.findall(r"\{(\w+)\}", path)
         missing = [p for p in params if p not in path_values]
         assert not missing, f"Agregar un valor de prueba para {missing} ({path})"
-        resp = anon_client.get(path.format(**path_values))
+        values = {**path_values, "category_id": poomsae.id} if path.endswith("poomsae-ranking") else path_values
+        resp = anon_client.get(path.format(**values))
 
         assert resp.status_code == 200, (path, resp.status_code)
         exposed = SENSITIVE_FIELDS & set(_keys(_body(resp)))

@@ -20,6 +20,7 @@ from app.api import (
     live,
     matches,
     outbox,
+    poomsae,
     registrations,
     team_users,
     tournaments,
@@ -78,6 +79,7 @@ app.include_router(awards.router)
 app.include_router(account.router)
 app.include_router(accounts.router)
 app.include_router(outbox.router)
+app.include_router(poomsae.router)
 
 
 @app.get("/", include_in_schema=False)
