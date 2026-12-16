@@ -3,22 +3,10 @@ es la fila de la tabla."""
 
 import datetime
 
-import pytest
-
-from tests.account_scene import ACCOUNT, athlete_payload, create_my_athlete, my_account_id
+from tests.account_scene import ACCOUNT, ana, athlete_payload, beto, create_my_athlete, my_account_id  # noqa: F401 (fixtures)
 
 CI_TAKEN = "Ya existe un atleta con ese CI. Pídele al organizador que lo vincule a tu cuenta"
 NOT_FOUND = "Atleta no encontrado"
-
-
-@pytest.fixture()
-def ana(account_headers):
-    return account_headers("uid-ana", email="ana@example.com")
-
-
-@pytest.fixture()
-def beto(account_headers):
-    return account_headers("uid-beto", email="beto@example.com")
 
 
 def enroll(anon_client, headers, athlete, category):

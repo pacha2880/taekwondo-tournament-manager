@@ -1,22 +1,11 @@
 """Tabla «Inscripción pública» de la 0.13.0 (docs/BACKLOG.md). El número de cada caso es la fila de la tabla."""
 
 import pytest
-from sqlalchemy import select
 
-from app.models import Athlete, Category, Gender, Grade
-from tests.account_scene import ACCOUNT, create_my_athlete, my_account_id
+from app.models import Athlete, Grade
+from tests.account_scene import ACCOUNT, ana, beto, create_my_athlete, festival_category, my_account_id  # noqa: F401 (fixtures)
 
 NOT_OPEN = "Las inscripciones no están abiertas"
-
-
-@pytest.fixture()
-def ana(account_headers):
-    return account_headers("uid-ana", email="ana@example.com")
-
-
-@pytest.fixture()
-def beto(account_headers):
-    return account_headers("uid-beto", email="beto@example.com")
 
 
 @pytest.fixture()
@@ -30,12 +19,6 @@ def enroll(anon_client, headers, athlete, category):
 
 def admin_register(client, athlete, category):
     return client.post("/api/v1/registrations", json={"athlete_id": athlete["id"], "category_id": category["id"]})
-
-
-def festival_category(db_session, tournament):
-    return {"id": db_session.scalars(select(Category).where(
-        Category.tournament_id == tournament["id"], Category.age_label == "Festival", Category.gender == Gender.MALE
-    )).one().id}
 
 
 def test_casos_1_4_9_la_cuenta_inscribe_a_su_atleta_una_vez_y_el_admin_sigue_inscribiendo_a_cualquiera(

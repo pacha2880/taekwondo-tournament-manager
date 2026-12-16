@@ -1,10 +1,9 @@
 """Tabla «El admin corrige hasta iniciar» de la 0.13.0 (docs/BACKLOG.md). El número de cada caso es la fila de la tabla."""
 
 import pytest
-from sqlalchemy import select
 
-from app.models import Athlete, Category, Gender, Tournament, TournamentStatus
-from tests.account_scene import ACCOUNT, create_my_athlete
+from app.models import Athlete, Tournament, TournamentStatus
+from tests.account_scene import ACCOUNT, create_my_athlete, festival_category
 
 NOT_OPEN = "Las inscripciones no están abiertas"
 REGISTRATIONS = "/api/v1/registrations"
@@ -32,12 +31,6 @@ def set_weight_in_db(db_session, athlete, weight_kg):
     """Cambia el peso sin pasar por el PATCH (que no deja dejar a un inscrito fuera de su categoría)."""
     db_session.get(Athlete, athlete["id"]).weight_kg = weight_kg
     db_session.commit()
-
-
-def festival_category(db_session, tournament):
-    return {"id": db_session.scalars(select(Category).where(
-        Category.tournament_id == tournament["id"], Category.age_label == "Festival", Category.gender == Gender.MALE
-    )).one().id}
 
 
 def new_athlete(client, club, name, ci, **overrides):
