@@ -1,40 +1,22 @@
 """Sin token se ocultan los torneos en preparación y la lista de inscritos antes del Pesaje."""
 
-import pytest
+DRAFT_PATHS = [  # (ruta, ¿con token responde 200?): la llave de un torneo sin sortear es 404 también con token
+    ("/api/v1/tournaments/{t}", True),
+    ("/api/v1/tournaments/{t}/category-structure", True),
+    ("/api/v1/categories/{c}", True),
+    ("/api/v1/categories/{c}/registrants", True),
+    ("/api/v1/categories/{c}/bracket", False),
+]
 
 
-@pytest.fixture()
-def draft_category(client, draft_tournament):
-    return client.get("/api/v1/categories", params={"tournament_id": draft_tournament["id"]}).json()[0]
+def test_a_draft_tournament_is_404_without_token_and_readable_with_token(anon_client, client, draft_tournament):
+    draft_category = client.get("/api/v1/categories", params={"tournament_id": draft_tournament["id"]}).json()[0]
 
-
-@pytest.mark.parametrize(
-    "path",
-    [
-        "/api/v1/tournaments/{t}",
-        "/api/v1/tournaments/{t}/category-structure",
-        "/api/v1/categories/{c}",
-        "/api/v1/categories/{c}/registrants",
-        "/api/v1/categories/{c}/bracket",
-    ],
-)
-def test_draft_tournament_endpoints_are_404_without_token(anon_client, draft_tournament, draft_category, path):
-    resp = anon_client.get(path.format(t=draft_tournament["id"], c=draft_category["id"]))
-
-    assert resp.status_code == 404
-
-
-@pytest.mark.parametrize(
-    "path",
-    [
-        "/api/v1/tournaments/{t}",
-        "/api/v1/tournaments/{t}/category-structure",
-        "/api/v1/categories/{c}",
-        "/api/v1/categories/{c}/registrants",
-    ],
-)
-def test_draft_tournament_endpoints_work_with_token(client, draft_tournament, draft_category, path):
-    assert client.get(path.format(t=draft_tournament["id"], c=draft_category["id"])).status_code == 200
+    for path, readable_with_token in DRAFT_PATHS:
+        url = path.format(t=draft_tournament["id"], c=draft_category["id"])
+        assert anon_client.get(url).status_code == 404, path
+        if readable_with_token:
+            assert client.get(url).status_code == 200, path
 
 
 def test_draft_tournament_is_hidden_from_lists_without_token(anon_client, client, tournament):
@@ -51,34 +33,24 @@ def test_draft_tournament_is_hidden_from_lists_without_token(anon_client, client
     assert draft_tournament["id"] in {c["tournament_id"] for c in client.get("/api/v1/categories").json()}
 
 
-@pytest.mark.parametrize("status,public", [("registration_open", False), ("weigh_in", True), ("in_progress", True), ("finished", True)])
-def test_registrants_are_published_from_weigh_in(
-    anon_client, client, club, category, register_n_athletes, set_tournament_status, status, public
-):
-    register_n_athletes(client, club, category, 1)
-    set_tournament_status(client, category["tournament_id"], status)
-    url = f"/api/v1/categories/{category['id']}/registrants"
-
-    anonymous = anon_client.get(url)
-
-    assert anonymous.status_code == (200 if public else 403)
-    if not public:
-        assert anonymous.json()["detail"] == "La lista de inscritos se publica al cerrar las inscripciones"
-    assert len(client.get(url).json()) == 1
-
-
-def test_has_registrants_without_token_needs_a_tournament_past_registration(
+def test_registrants_and_has_registrants_are_published_from_weigh_in(
     anon_client, client, club, category, register_n_athletes, set_tournament_status
 ):
-    register_n_athletes(client, club, category, 2)
+    register_n_athletes(client, club, category, 1)  # sin combates: el torneo puede finalizar
     tournament_id = category["tournament_id"]
-    url = "/api/v1/categories"
+    registrants = f"/api/v1/categories/{category['id']}/registrants"
+    categories = "/api/v1/categories"
 
-    assert anon_client.get(url, params={"has_registrants": True}).status_code == 403
-    assert anon_client.get(url, params={"has_registrants": True, "tournament_id": tournament_id}).status_code == 403
-    assert client.get(url, params={"has_registrants": True}).status_code == 200
+    hidden = anon_client.get(registrants)
+    assert (hidden.status_code, hidden.json()["detail"]) == (403, "La lista de inscritos se publica al cerrar las inscripciones")
+    assert anon_client.get(categories, params={"has_registrants": True}).status_code == 403
+    assert anon_client.get(categories, params={"has_registrants": True, "tournament_id": tournament_id}).status_code == 403
+    assert client.get(categories, params={"has_registrants": True}).status_code == 200
+    assert len(client.get(registrants).json()) == 1
 
-    set_tournament_status(client, tournament_id, "weigh_in")
-    resp = anon_client.get(url, params={"has_registrants": True, "tournament_id": tournament_id})
-
-    assert [c["id"] for c in resp.json()] == [category["id"]]
+    for status in ("weigh_in", "in_progress", "finished"):
+        set_tournament_status(client, tournament_id, status)
+        assert anon_client.get(registrants).status_code == 200, status
+        assert len(client.get(registrants).json()) == 1, status
+        with_registrants = anon_client.get(categories, params={"has_registrants": True, "tournament_id": tournament_id})
+        assert [c["id"] for c in with_registrants.json()] == [category["id"]], status
