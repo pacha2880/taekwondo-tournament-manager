@@ -1,10 +1,3 @@
-"""add accounts, athlete owner, who registered, outbox of closing emails and their mark on the tournament
-
-Revision ID: d8e3a5f1c724
-Revises: c6a1f3e9d482
-Create Date: 2026-12-09 12:00:00.000000
-
-"""
 from datetime import datetime, timezone
 from typing import Sequence, Union
 
@@ -12,18 +5,15 @@ from alembic import op
 import sqlalchemy as sa
 
 
-# revision identifiers, used by Alembic.
 revision: str = 'd8e3a5f1c724'
 down_revision: Union[str, Sequence[str], None] = 'c6a1f3e9d482'
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
-# SQLAlchemy guarda los NOMBRES del enum (en mayúscula).
 outbox_status = sa.Enum('PENDING', 'SENT', 'FAILED', 'HELD', name='outboxstatus')
 
 
 def upgrade() -> None:
-    """Upgrade schema. Todo aditivo: tablas nuevas, columnas opcionales y el backfill de la marca de los correos."""
     op.create_table(
         'accounts',
         sa.Column('id', sa.Integer(), nullable=False),
@@ -64,7 +54,6 @@ def upgrade() -> None:
         )
     with op.batch_alter_table('tournaments') as batch:
         batch.add_column(sa.Column('closing_emails_queued_at', sa.DateTime(), nullable=True))
-    # Los torneos que ya cerraron inscripciones quedan marcados: el vigilante no manda correos viejos.
     now = datetime.now(timezone.utc).replace(tzinfo=None)
     op.execute(
         sa.text(
@@ -75,7 +64,6 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    """Downgrade schema."""
     with op.batch_alter_table('tournaments') as batch:
         batch.drop_column('closing_emails_queued_at')
     with op.batch_alter_table('registrations') as batch:

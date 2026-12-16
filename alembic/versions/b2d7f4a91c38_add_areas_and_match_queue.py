@@ -1,32 +1,20 @@
-"""add areas, the area of each category, and on matches the queue, phase, inspection and finish time
-
-Revision ID: b2d7f4a91c38
-Revises: e8f2b6c3a047
-Create Date: 2026-12-04 12:00:00.000000
-
-"""
 from typing import Sequence, Union
 
 from alembic import op
 import sqlalchemy as sa
 
 
-# revision identifiers, used by Alembic.
 revision: str = 'b2d7f4a91c38'
 down_revision: Union[str, Sequence[str], None] = 'e8f2b6c3a047'
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
-# SQLAlchemy guarda los NOMBRES del enum (en mayúscula).
 match_phase = sa.Enum('PENDING', 'CALLED', 'READY', name='matchphase')
 
-# Las mismas 2 áreas con que nace un torneo nuevo (app/services/queue.py); la migración no importa `app`. Solo para los
-# torneos sin iniciar (`weigh_in` se guarda como REGISTRATION_OPEN): los iniciados no tienen cola.
 DEFAULT_AREAS = [("Área 1", "#1E88E5"), ("Área 2", "#43A047")]
 
 
 def upgrade() -> None:
-    """Upgrade schema. Todo aditivo: tabla nueva y columnas opcionales o con valor por defecto."""
     op.create_table(
         'areas',
         sa.Column('id', sa.Integer(), nullable=False),
@@ -62,7 +50,6 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    """Downgrade schema."""
     with op.batch_alter_table('matches') as batch:
         batch.drop_constraint('fk_matches_area_id', type_='foreignkey')
         batch.drop_column('finished_at')
