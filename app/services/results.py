@@ -12,6 +12,8 @@ from app.schemas import CategoryPodiumRead, ClubRankingRead, ExhibitionCandidate
 
 Medals = tuple[int | None, int | None, int | None]  # oro, plata, bronce (ids de atleta)
 NO_MEDALS: Medals = (None, None, None)
+# Lo que cuenta el ranking de clubes; cada uno vale los puntos del torneo en `points_<tipo>`.
+RANKING_KINDS = ("gold", "silver", "bronze", "without_fight", "festival")
 
 
 def _fought_loser(match: Match) -> int | None:
@@ -90,7 +92,8 @@ def category_medals(categories: list[Category]) -> list[CategoryMedals]:
     return [CategoryMedals(c, *_category_medals(c)) for c in categories if not c.is_festival]
 
 
-def _podium_athletes(db: Session, athlete_ids: set[int]) -> dict[int, PodiumAthleteRead]:
+def podium_athletes(db: Session, athlete_ids: set[int]) -> dict[int, PodiumAthleteRead]:
+    """Nombre y club de cada atleta, solo datos públicos."""
     return {
         row.id: PodiumAthleteRead(id=row.id, name=row.name, club_id=row.club_id, club_name=row.club_name)
         for row in db.execute(
@@ -104,7 +107,7 @@ def _podium_athletes(db: Session, athlete_ids: set[int]) -> dict[int, PodiumAthl
 def list_podiums(db: Session, tournament: Tournament) -> list[CategoryPodiumRead]:
     """Podio de cada categoría que no es Festival, en el orden en que se listan las categorías (por id)."""
     results = category_medals(load_categories(db, tournament))
-    athletes = _podium_athletes(db, {a for r in results for a in r.medals if a is not None})
+    athletes = podium_athletes(db, {a for r in results for a in r.medals if a is not None})
     return [
         CategoryPodiumRead(
             category_id=r.category.id,
@@ -130,7 +133,7 @@ def exhibition_candidates(db: Session, tournament: Tournament) -> list[Exhibitio
         for athlete_id in (match.athlete_red_id, match.athlete_blue_id)
         if athlete_id is not None
     )
-    athletes = _podium_athletes(db, {athlete_id for _, athlete_id in champions})
+    athletes = podium_athletes(db, {athlete_id for _, athlete_id in champions})
     return [
         ExhibitionCandidateRead(
             **athletes[athlete_id].model_dump(),
@@ -145,44 +148,29 @@ def exhibition_candidates(db: Session, tournament: Tournament) -> list[Exhibitio
 def club_ranking(db: Session, tournament: Tournament) -> list[ClubRankingRead]:
     """Ranking de clubes con los puntos del torneo, calculado al pedirlo. Solo clubes con algún punto, medalla o niño de Festival."""
     categories = load_categories(db, tournament)
-    festival_athletes = [r.athlete_id for c in categories if c.is_festival for r in c.registrations]
     # Sin llave, el único inscrito suma «sin pelea»; el campeón de una llave siempre suma oro.
-    medals = [
+    scored = [
         (kind, athlete_id)
         for r in category_medals(categories)
         for kind, athlete_id in zip(("gold" if r.category.bracket else "without_fight", "silver", "bronze"), r.medals)
         if athlete_id is not None
     ]
-    club_of = dict(
-        db.execute(
-            select(Athlete.id, Athlete.club_id).where(
-                Athlete.id.in_({a for _, a in medals} | set(festival_athletes))
-            )
-        ).all()
-    )
+    scored += [("festival", r.athlete_id) for c in categories if c.is_festival for r in c.registrations]
+    athlete_ids = {athlete_id for _, athlete_id in scored}
+    club_of = dict(db.execute(select(Athlete.id, Athlete.club_id).where(Athlete.id.in_(athlete_ids))).all())
     tally: defaultdict[int, Counter] = defaultdict(Counter)
-    for kind, athlete_id in medals:
+    for kind, athlete_id in scored:
         tally[club_of[athlete_id]][kind] += 1
-    for athlete_id in festival_athletes:
-        tally[club_of[athlete_id]]["festival"] += 1
 
+    # Cada club del tally tiene al menos una medalla o un niño de Festival: no hace falta filtrar los que no suman.
     names = dict(db.execute(select(Club.id, Club.name).where(Club.id.in_(list(tally)))).all())
     ranking = [
         ClubRankingRead(
             club_id=club_id,
             club_name=names[club_id],
-            points=count["gold"] * tournament.points_gold
-            + count["silver"] * tournament.points_silver
-            + count["bronze"] * tournament.points_bronze
-            + count["without_fight"] * tournament.points_without_fight
-            + count["festival"] * tournament.points_festival,
-            gold=count["gold"],
-            silver=count["silver"],
-            bronze=count["bronze"],
-            without_fight=count["without_fight"],
-            festival=count["festival"],
+            points=sum(count[kind] * getattr(tournament, f"points_{kind}") for kind in RANKING_KINDS),
+            **{kind: count[kind] for kind in RANKING_KINDS},
         )
         for club_id, count in tally.items()
     ]
-    ranking = [c for c in ranking if c.points or c.gold or c.silver or c.bronze or c.without_fight or c.festival]
     return sorted(ranking, key=lambda c: (-c.points, -c.gold, -c.silver, -c.bronze, c.club_name))

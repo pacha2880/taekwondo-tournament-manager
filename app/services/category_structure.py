@@ -18,11 +18,7 @@ POOMSAE_MEDAL_MINIMUMS = ("poomsae_min_gold", "poomsae_min_silver", "poomsae_min
 
 # Copa Diamante 2026 (convocatoria real del club, ver la plantilla en Notion). Es la estructura con la que nace todo
 # torneo nuevo hasta que existan plantillas editables.
-COPA_DIAMANTE_GRADE_GROUPS = [
-    ("Principiantes", Grade.KUP_10),
-    ("Novatos", Grade.KUP_5),
-    ("Avanzados", Grade.KUP_1),
-]
+COPA_DIAMANTE_GRADE_GROUPS = [("Principiantes", Grade.KUP_10), ("Novatos", Grade.KUP_5), ("Avanzados", Grade.KUP_1)]
 # Festival (los más chicos) está siempre y es fijo: primera división de edad, hasta FESTIVAL_MAX_AGE años contados por
 # año de nacimiento, sin pesos ni grupos de grado; una lista general por género.
 FESTIVAL_NAME = "Festival"
@@ -38,27 +34,28 @@ COPA_DIAMANTE_AGE_DIVISIONS = [
 ]
 
 
+def _weight_limit_rows(male: list[float], female: list[float]) -> list[WeightLimit]:
+    return [
+        WeightLimit(gender=gender, position=j, upper_limit=limit)
+        for gender, limits in ((Gender.MALE, male), (Gender.FEMALE, female))
+        for j, limit in enumerate(limits)
+    ]
+
+
 def add_default_structure(tournament: Tournament) -> None:
     tournament.grade_groups = [
         GradeGroup(position=i, name=name, from_grade=from_grade)
         for i, (name, from_grade) in enumerate(COPA_DIAMANTE_GRADE_GROUPS)
     ]
-    tournament.age_divisions = []
-    for i, (name, from_age, male_limits, female_limits) in enumerate(COPA_DIAMANTE_AGE_DIVISIONS):
-        division = AgeDivision(position=i, name=name, from_age=from_age)
-        for gender, limits in ((Gender.MALE, male_limits), (Gender.FEMALE, female_limits)):
-            division.weight_limits += [
-                WeightLimit(gender=gender, position=j, upper_limit=limit) for j, limit in enumerate(limits or [])
-            ]
-        tournament.age_divisions.append(division)
+    tournament.age_divisions = [
+        AgeDivision(position=i, name=name, from_age=from_age, weight_limits=_weight_limit_rows(male or [], female or []))
+        for i, (name, from_age, male, female) in enumerate(COPA_DIAMANTE_AGE_DIVISIONS)
+    ]
 
 
 def grade_range(groups: list[GradeGroup], index: int) -> tuple[Grade, Grade]:
     """Primer y último grado del grupo en `index` (los grupos van ordenados por `position`)."""
-    if index + 1 < len(groups):
-        last = GRADES[GRADES.index(groups[index + 1].from_grade) - 1]
-    else:
-        last = GRADES[-1]
+    last = GRADES[GRADES.index(groups[index + 1].from_grade) - 1] if index + 1 < len(groups) else GRADES[-1]
     return groups[index].from_grade, last
 
 
@@ -234,11 +231,7 @@ def apply_structure(db: Session, tournament: Tournament, payload: CategoryStruct
     for position, data in enumerate(payload.age_divisions, start=1):
         division = existing_divisions.get(data.id) or AgeDivision()
         division.position, division.name, division.from_age = position, data.name.strip(), data.from_age
-        division.weight_limits = [
-            WeightLimit(gender=gender, position=j, upper_limit=limit)
-            for gender, limits in ((Gender.MALE, data.weight_limits.male), (Gender.FEMALE, data.weight_limits.female))
-            for j, limit in enumerate(limits)
-        ]
+        division.weight_limits = _weight_limit_rows(data.weight_limits.male, data.weight_limits.female)
         divisions.append(division)
     tournament.age_divisions = divisions
 
