@@ -15,7 +15,6 @@ PUBLIC_ENDPOINTS = {
     ("GET", "/api/v1/tournaments/{tournament_id}/podiums"),
     ("GET", "/api/v1/tournaments/{tournament_id}/ranking"),
 }
-# Públicos, pero con token de admin devuelven más (torneos en `draft`, inscritos antes del Pesaje).
 OPTIONAL_TOKEN_ENDPOINTS = {
     ("GET", "/api/v1/tournaments"),
     ("GET", "/api/v1/tournaments/{tournament_id}"),
@@ -47,14 +46,14 @@ def _bearer(token):
 
 
 def _api_operations_by_protection():
-    """(protegidos, opcionales, públicos): opcional es el que acepta token pero también `{}` (sin token)."""
     protected, optional, unprotected = set(), set(), set()
     for path, operations in app.openapi()["paths"].items():
         if not path.startswith("/api/v1"):
             continue
         for method, operation in operations.items():
             security = operation.get("security")
-            group = unprotected if not security else optional if {} in security else protected
+            also_accepts_no_token = security and {} in security
+            group = unprotected if not security else optional if also_accepts_no_token else protected
             group.add((method.upper(), path))
     return protected, optional, unprotected
 
@@ -157,6 +156,7 @@ def test_bad_tokens_are_rejected_and_a_small_clock_skew_is_tolerated(anon_client
     assert "venció" in expired.json()["detail"]
     assert get(_token(secret="otra-clave-distinta-de-32-bytes-o-mas!!")).status_code == 401
     assert get(unsigned).status_code == 401
-    assert get(jwt.encode({"sub": "admin"}, secret_key(), algorithm=ALGORITHM)).status_code == 401  # sin `exp`
+    without_exp = jwt.encode({"sub": "admin"}, secret_key(), algorithm=ALGORITHM)
+    assert get(without_exp).status_code == 401
     assert get(_token(sub="otro")).status_code == 401
     assert get(_token(iat=now + timedelta(seconds=10))).status_code == 200
