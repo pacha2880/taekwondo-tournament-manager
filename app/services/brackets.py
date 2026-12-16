@@ -158,12 +158,17 @@ def resolve_athlete_names(db: Session, matches: list[Match]) -> dict[int, str]:
     return {a.id: a.name for a in db.scalars(select(Athlete).where(Athlete.id.in_(athlete_ids)))}
 
 
+def next_match_of(db: Session, match: Match) -> Match | None:
+    """El combate de la siguiente ronda al que avanza el ganador de `match`; None en la final."""
+    return db.get(Match, match.next_match_id) if match.next_match_id is not None else None
+
+
 def place_in_next_match(db: Session, match: Match, athlete_id: int | None) -> None:
     """Pone a `athlete_id` (o vacía el lado, con `None`) en el slot que le corresponde a `match` en la siguiente ronda:
     el slot par es el lado rojo y el impar el azul."""
-    if match.next_match_id is None:
+    next_match = next_match_of(db, match)
+    if next_match is None:
         return
-    next_match = db.get(Match, match.next_match_id)
     if match.slot % 2 == 0:
         next_match.athlete_red_id = athlete_id
     else:

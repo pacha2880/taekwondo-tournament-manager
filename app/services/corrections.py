@@ -9,10 +9,10 @@ from datetime import timedelta
 
 from sqlalchemy.orm import Session
 
-from app import clock
-from app.models import Match, MatchCorrection, MatchPhase, MatchStatus, RoundScore, WinMethod
+from app.models import Match, MatchCorrection, MatchPhase, MatchStatus, RoundScore, WinMethod, utc_now_naive
 from app.schemas import MatchCorrectionCreate
-from app.services.brackets import place_in_next_match
+from app.services.brackets import next_match_of, place_in_next_match
+from app.services.queue import is_pending
 
 
 class CorrectionNotAllowed(Exception):
@@ -41,7 +41,7 @@ def _require_correctable(match: Match) -> None:
     if match.status != MatchStatus.FINISHED and not is_forfeit:
         raise CorrectionNotAllowed("Solo se corrige un combate con un resultado cargado (no un pase directo, un ganado sin pelear automático ni uno pendiente)")
     window = timedelta(minutes=match.bracket.tournament.correction_window_minutes)
-    if match.finished_at is None or clock.utc_now().replace(tzinfo=None) - match.finished_at > window:
+    if match.finished_at is None or utc_now_naive() - match.finished_at > window:
         raise CorrectionNotAllowed("Pasó el plazo para corregir este combate")
 
 
@@ -54,7 +54,7 @@ def _winner_of(match: Match, correction: MatchCorrectionCreate) -> int:
     for number, scored in enumerate(correction.round_scores, start=1):
         if scored.red_points == scored.blue_points:
             raise InvalidCorrection(f"El round {number} no puede terminar en empate")
-        wins[sides[0] if scored.red_points > scored.blue_points else sides[1]] += 1
+        wins[match.side_ahead(scored.red_points, scored.blue_points)] += 1
         if deciding_round is None and max(wins.values()) >= rounds_to_win:
             deciding_round = number
     if correction.winner_id is not None and correction.winner_id not in sides:
@@ -91,29 +91,27 @@ def correct_match(db: Session, match: Match, correction: MatchCorrectionCreate, 
     _require_correctable(match)
     winner_id = _winner_of(match, correction)
 
-    next_match = db.get(Match, match.next_match_id) if match.next_match_id else None
-    if winner_id != match.winner_id and next_match and (next_match.round_scores or next_match.status != MatchStatus.PENDING):
+    next_match = next_match_of(db, match)
+    if winner_id != match.winner_id and next_match and not is_pending(next_match):
         raise CorrectionNotAllowed("El combate siguiente ya se peleó: no se puede cambiar el ganador")
 
     match.round_scores.clear()
     db.flush()  # libera los números de round antes de reinsertarlos (restricción única)
     for number, scored in enumerate(correction.round_scores, start=1):
-        red_won = scored.red_points > scored.blue_points
         match.round_scores.append(
             RoundScore(
                 round_number=number,
                 red_points=scored.red_points,
                 blue_points=scored.blue_points,
-                round_winner_id=match.athlete_red_id if red_won else match.athlete_blue_id,
+                round_winner_id=match.side_ahead(scored.red_points, scored.blue_points),
                 recorded_by=corrected_by,
             )
         )
 
     by_points = correction.win_method == WinMethod.POINTS
     if winner_id != match.winner_id and next_match:
-        is_red_side = match.slot % 2 == 0
         place_in_next_match(db, match, winner_id)
-        if is_red_side:
+        if match.slot % 2 == 0:
             next_match.red_inspected = False
         else:
             next_match.blue_inspected = False
@@ -121,15 +119,11 @@ def correct_match(db: Session, match: Match, correction: MatchCorrectionCreate, 
             next_match.stored_phase = MatchPhase.CALLED
     match.winner_id = winner_id
     match.win_method = correction.win_method
-    match.forfeited_athlete_id = None if by_points else _other_side(match, winner_id)
+    match.forfeited_athlete_id = None if by_points else match.opponent_of(winner_id)
     match.result_recorded_by = None if by_points else corrected_by
     match.status = MatchStatus.FINISHED if by_points or correction.round_scores else MatchStatus.WALKOVER
 
-    entry = MatchCorrection(match_id=match.id, corrected_by=corrected_by, corrected_at=clock.utc_now().replace(tzinfo=None), previous=previous)
+    entry = MatchCorrection(match_id=match.id, corrected_by=corrected_by, corrected_at=utc_now_naive(), previous=previous)
     db.add(entry)
     db.flush()
     return entry
-
-
-def _other_side(match: Match, athlete_id: int) -> int:
-    return match.athlete_blue_id if athlete_id == match.athlete_red_id else match.athlete_red_id

@@ -142,6 +142,11 @@ class WeighInStatus(str, enum.Enum):
     NOT_REQUIRED = "not_required"
 
 
+def utc_now_naive() -> datetime:
+    """Hora del servidor en UTC sin zona, como se guardan todas las columnas `DateTime`."""
+    return clock.utc_now().replace(tzinfo=None)
+
+
 def current_status(
     stored_status: TournamentStatus, registration_deadline: datetime | None, now: datetime
 ) -> TournamentStatus:
@@ -476,6 +481,17 @@ class Match(Base):
     def phase(self) -> MatchPhase | None:
         """La fase solo tiene sentido mientras el combate no terminó."""
         return None if self.status in FINAL_MATCH_STATUSES else self.stored_phase
+
+    @property
+    def has_both_athletes(self) -> bool:
+        return self.athlete_red_id is not None and self.athlete_blue_id is not None
+
+    def side_ahead(self, red: int, blue: int) -> int | None:
+        """El atleta del lado con más (puntos de un round o rounds ganados); los empates no llegan acá."""
+        return self.athlete_red_id if red > blue else self.athlete_blue_id
+
+    def opponent_of(self, athlete_id: int) -> int | None:
+        return self.athlete_blue_id if athlete_id == self.athlete_red_id else self.athlete_red_id
 
 
 class RoundScore(Base):
