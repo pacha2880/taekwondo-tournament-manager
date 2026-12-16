@@ -1,5 +1,3 @@
-"""El oráculo de lecturas detecta lo que tiene que detectar (si no, un invariante que nunca falla no prueba nada)."""
-
 import pytest
 
 from tests.simulation import read_invariants as inv
@@ -18,9 +16,13 @@ def test_a_queue_with_consecutive_estimates_passes():
 @pytest.mark.parametrize(
     "rows",
     [
-        [_row(1, 1, start="2027-05-10T13:10:00Z"), _row(2, 2, start="2027-05-10T13:00:00Z")],  # la hora baja
-        [_row(1, 1, "finished", start="2027-05-10T13:00:00Z")],  # un terminado con hora
-        [_row(2, 2, start="2027-05-10T13:00:00Z"), _row(1, 1, start="2027-05-10T13:10:00Z")],  # cola desordenada
+        pytest.param(
+            [_row(1, 1, start="2027-05-10T13:10:00Z"), _row(2, 2, start="2027-05-10T13:00:00Z")], id="time_goes_down"
+        ),
+        pytest.param([_row(1, 1, "finished", start="2027-05-10T13:00:00Z")], id="finished_with_estimate"),
+        pytest.param(
+            [_row(2, 2, start="2027-05-10T13:00:00Z"), _row(1, 1, start="2027-05-10T13:10:00Z")], id="queue_out_of_order"
+        ),
     ],
 )
 def test_a_queue_that_breaks_the_estimates_fails(rows):

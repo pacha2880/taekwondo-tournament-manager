@@ -1,7 +1,3 @@
-"""`Simulation` que además lee lo público del día del evento mientras se juega (hora estimada, `/live`, «Mis combates»)
-y verifica `read_invariants`. Los chequeos van en una muestra de los pasos (cada request son ~50 ms) con su propio
-generador al azar, para no alterar el torneo que juega la semilla."""
-
 import random
 
 from tests.simulation import read_invariants as inv
@@ -20,27 +16,26 @@ class ReadingSimulation(Simulation):
         super().create_tournament()
         url = f"/tournaments/{self.tournament_id}"
         self.api.call("PATCH", url, json={"matches_start_at": MATCHES_START_AT})
-        self.anon.get(f"{url}/live", expected=404)  # en preparación y sin token
+        self.anon.get(f"{url}/live", expected=404)
         self.duration = self.api.get(url)["match_duration_minutes"]
 
     def start(self) -> None:
         super().start()
-        queued = self.check_reads()
+        queued = self.check_reads_and_count_queued()
         assert queued or not self.brackets, "R2: `start` no armó ninguna cola y hay llaves: las lecturas de cola serían vacías"
 
     def refresh(self, category_id: int) -> dict:
         bracket = super().refresh(category_id)
         if self.read_rng.random() < READ_CHECK_RATE:
-            self.check_reads()
+            self.check_reads_and_count_queued()
         return bracket
 
     def finish(self) -> None:
-        self.check_reads()
+        self.check_reads_and_count_queued()
         super().finish()
-        self.check_reads()
+        self.check_reads_and_count_queued()
 
-    def check_reads(self) -> int:
-        """Devuelve cuántos combates hay en las colas."""
+    def check_reads_and_count_queued(self) -> int:
         url = f"/tournaments/{self.tournament_id}"
         board = self.anon.get(f"{url}/live")
         inv.check_no_private_data(board, "/live")
