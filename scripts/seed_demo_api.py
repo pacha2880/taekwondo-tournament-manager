@@ -1,36 +1,13 @@
-"""Carga datos de prueba por la API: un torneo en cada estado del ciclo, con casos borde a la vista.
-
-- «Copa de Prueba (en preparación)» (`draft`): fecha futura, fecha límite fijada sin abrir y estructura retocada (el
-  grupo «Principiantes» se llama «Iniciación» y Junior masculino suma la división 63.1–68 kg). Sin inscritos.
-- «Copa de Prueba (inscripciones abiertas)» (`registration_open`): fecha límite en 1 año y torneo después. 6 categorías
-  con 23 inscritos, una con un solo inscrito, dos de Festival (niños sin CI) y un atleta sin inscribir.
-- «Copa de Prueba (pesaje)» (`weigh_in`): 6 categorías con 19 inscritos, una con un solo inscrito y dos de Festival.
-  Los primeros inscritos no Festival quedan uno en cada estado del pesaje (sin pesar, no entró en el primer pesaje,
-  segundo pesaje habilitado, descalificado y habilitado en el segundo pesaje); el resto, habilitado. Festival no se pesa.
-- «Copa de Prueba (en curso)» (`in_progress`): 9 categorías con 49 inscritos, todos pesados y habilitados salvo uno
-  descalificado por peso y uno que no se presentó (los dos en la primera categoría, de 7: su llave muestra
-  `walkover`). `start` sortea todas las llaves y el seed las juega en distintos momentos: dos terminadas, cuatro a
-  medias (con combates terminados y alguno con 1 o 2 rounds cargados) y una sin empezar. Dos categorías con un solo
-  inscrito dan campeones sin pelea, con los que se arma una llave de exhibición sin jugar.
-- «Copa de Prueba (finalizado)» (`finished`): 5 categorías, todos los inscritos pesados y habilitados salvo, en la
-  primera (de 3), un descalificado y uno que no se presentó: se cruzan entre sí (`no_contest`) y el habilitado, que
-  tiene el pase directo, gana la final por `walkover`. Cuatro con la llave jugada hasta el final (de 3, 4, 5 y 8
-  inscritos: dos con pases directos) y una con un solo inscrito, sin llave.
-El resto de las categorías de cada torneo (la estructura de la Copa Diamante) queda vacía.
-
-Uso, desde la raíz del repo:
-    .venv/bin/python scripts/seed_demo_api.py {local,dev,prod}
-local es tu servidor en el puerto 8000. El usuario y la clave del admin salen de `.env` (ver `.env.example`).
-Si alguno de los torneos ya existe, no hace nada. Nunca borra datos: para empezar de cero, `scripts/reset_data.py`.
-"""
 import json
 import random
 import sys
 import urllib.error
 import urllib.parse
 import urllib.request
+from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
+from typing import NamedTuple
 
 from dotenv import dotenv_values
 
@@ -40,7 +17,7 @@ API_URLS = {
     "dev": "https://taekwondo-tournament-manager-dev.onrender.com",
     "prod": "https://taekwondo-tournament-manager.onrender.com",
 }
-TIMEOUT_SECONDS = 90  # el primer request del plan gratis de Render puede tardar 30-50 s
+RENDER_FREE_PLAN_COLD_START_TIMEOUT_SECONDS = 90
 
 CLUB_NAMES = ["Dojang Prueba Norte", "Dojang Prueba Sur", "Dojang Prueba Este"]
 MALE_NAMES = ["Mateo", "Santiago", "Diego", "Luis", "Carlos", "Andrés", "Bruno", "Marcelo", "Sebastián", "Joaquín", "Rodrigo", "Gabriel"]
@@ -49,128 +26,201 @@ SURNAMES = ["Quispe", "Mamani", "Flores", "Condori", "Rojas", "Vargas", "Gutiér
 BEGINNERS = [f"kup_{n}" for n in range(10, 5, -1)]
 ADVANCED = ["kup_1", "dan"]
 
-# Qué se juega en cada llave, en orden:
-#   ("all",)                        todos los combates hasta terminar la llave
-#   ("rounds", n)                   todos los combates de las rondas 1 a n
-#   ("some", ronda, k)              k combates listos de esa ronda, terminados
-#   ("half", ronda, k, rounds)      k combates listos de esa ronda con `rounds` rounds cargados y sin terminar
-# (género, división de edad y de peso que le toca (solo para mostrar), grados, edades (la edad es el año del torneo menos
-#  el de nacimiento), rango de pesos, atletas, inscritos, qué se juega)
-# La categoría no se crea: es la de la estructura del torneo en la que encajan esos atletas, así que sus grados, edades y
-# pesos tienen que caer todos en la misma (ver COPA_DIAMANTE_* en app/services/category_structure.py). Festival (hasta
-# 9 años) no tiene grupo de grado ni pesos; sus atletas van sin CI.
-# `start` sortea la llave con 2 o más inscritos (con uno solo la categoría queda sin llave) y el sorteo es del servidor,
-# al azar: el plan no puede asumir quién queda en cada lugar, solo juega los combates que estén listos. Toda categoría
-# de más de 3 atletas repite club (son 3 clubes), así que la separación de clubes se ve.
+FESTIVAL = "Festival"
+CADETE_WITHOUT_CI_RATE = 0.3
+CI_WITH_COMPLEMENT_RATE = 0.1
+
+
+@dataclass(frozen=True)
+class PlayWholeBracket:
+    pass
+
+
+@dataclass(frozen=True)
+class FinishRoundsUpTo:
+    last_round: int
+
+
+@dataclass(frozen=True)
+class FinishSomeReadyMatches:
+    round_number: int
+    matches: int
+
+
+@dataclass(frozen=True)
+class LeaveSomeReadyMatchesHalfPlayed:
+    round_number: int
+    matches: int
+    rounds_recorded: int
+
+
+BracketStep = PlayWholeBracket | FinishRoundsUpTo | FinishSomeReadyMatches | LeaveSomeReadyMatchesHalfPlayed
+
+
+class CategorySpec(NamedTuple):
+    gender: str
+    expected_division_label: str
+    grades: list[str]
+    ages_in_tournament_year: tuple[int, int]
+    weights_kg: tuple[float, float]
+    athletes: int
+    registered: int
+    plan: list[BracketStep]
+
+
 IN_PROGRESS_SPECS = [
-    ("male", "Cadete 41.1–45 kg", BEGINNERS, (12, 14), (41.1, 45), 7, 7, [("all",)]),
-    ("male", "Cadete 49.1–53 kg", BEGINNERS, (12, 14), (49.1, 53), 6, 6, [("all",)]),
-    ("female", "Cadete 37.1–41 kg", BEGINNERS, (12, 14), (37.1, 41), 5, 5, [("rounds", 1), ("half", 2, 1, 1)]),
-    ("male", "Junior 55.1–63 kg", BEGINNERS, (15, 17), (55.1, 63), 10, 10, [("rounds", 1), ("some", 2, 2), ("half", 2, 1, 2)]),
-    ("female", "Junior 49.1–55 kg", BEGINNERS, (15, 17), (49.1, 55), 6, 6, [("some", 1, 1), ("half", 1, 1, 1)]),
-    ("male", "Mayores 58.1–68 kg", ADVANCED, (18, 29), (58.1, 68), 8, 8, [("rounds", 1), ("some", 2, 1), ("half", 2, 1, 1)]),
-    ("female", "Mayores 49.1–57 kg", ADVANCED, (18, 29), (49.1, 57), 8, 5, []),
-    ("male", "Cadete 37.1–41 kg", BEGINNERS, (12, 14), (37.1, 41), 1, 1, []),
-    ("female", "Junior 55.1–63 kg", BEGINNERS, (15, 17), (55.1, 63), 1, 1, []),
+    CategorySpec("male", "Cadete 41.1–45 kg", BEGINNERS, (12, 14), (41.1, 45), athletes=7, registered=7, plan=[PlayWholeBracket()]),
+    CategorySpec("male", "Cadete 49.1–53 kg", BEGINNERS, (12, 14), (49.1, 53), athletes=6, registered=6, plan=[PlayWholeBracket()]),
+    CategorySpec(
+        "female", "Cadete 37.1–41 kg", BEGINNERS, (12, 14), (37.1, 41), athletes=5, registered=5,
+        plan=[FinishRoundsUpTo(1), LeaveSomeReadyMatchesHalfPlayed(round_number=2, matches=1, rounds_recorded=1)],
+    ),
+    CategorySpec(
+        "male", "Junior 55.1–63 kg", BEGINNERS, (15, 17), (55.1, 63), athletes=10, registered=10,
+        plan=[
+            FinishRoundsUpTo(1),
+            FinishSomeReadyMatches(round_number=2, matches=2),
+            LeaveSomeReadyMatchesHalfPlayed(round_number=2, matches=1, rounds_recorded=2),
+        ],
+    ),
+    CategorySpec(
+        "female", "Junior 49.1–55 kg", BEGINNERS, (15, 17), (49.1, 55), athletes=6, registered=6,
+        plan=[
+            FinishSomeReadyMatches(round_number=1, matches=1),
+            LeaveSomeReadyMatchesHalfPlayed(round_number=1, matches=1, rounds_recorded=1),
+        ],
+    ),
+    CategorySpec(
+        "male", "Mayores 58.1–68 kg", ADVANCED, (18, 29), (58.1, 68), athletes=8, registered=8,
+        plan=[
+            FinishRoundsUpTo(1),
+            FinishSomeReadyMatches(round_number=2, matches=1),
+            LeaveSomeReadyMatchesHalfPlayed(round_number=2, matches=1, rounds_recorded=1),
+        ],
+    ),
+    CategorySpec("female", "Mayores 49.1–57 kg", ADVANCED, (18, 29), (49.1, 57), athletes=8, registered=5, plan=[]),
+    CategorySpec("male", "Cadete 37.1–41 kg", BEGINNERS, (12, 14), (37.1, 41), athletes=1, registered=1, plan=[]),
+    CategorySpec("female", "Junior 55.1–63 kg", BEGINNERS, (15, 17), (55.1, 63), athletes=1, registered=1, plan=[]),
 ]
 FINISHED_SPECS = [
-    ("male", "Cadete 41.1–45 kg", BEGINNERS, (12, 14), (41.1, 45), 3, 3, [("all",)]),
-    ("female", "Cadete 37.1–41 kg", BEGINNERS, (12, 14), (37.1, 41), 4, 4, [("all",)]),
-    ("female", "Junior 49.1–55 kg", BEGINNERS, (15, 17), (49.1, 55), 5, 5, [("all",)]),
-    ("male", "Mayores 58.1–68 kg", ADVANCED, (18, 29), (58.1, 68), 8, 8, [("all",)]),
-    ("female", "Mayores 49.1–57 kg", ADVANCED, (18, 29), (49.1, 57), 1, 1, []),
+    CategorySpec("male", "Cadete 41.1–45 kg", BEGINNERS, (12, 14), (41.1, 45), athletes=3, registered=3, plan=[PlayWholeBracket()]),
+    CategorySpec("female", "Cadete 37.1–41 kg", BEGINNERS, (12, 14), (37.1, 41), athletes=4, registered=4, plan=[PlayWholeBracket()]),
+    CategorySpec("female", "Junior 49.1–55 kg", BEGINNERS, (15, 17), (49.1, 55), athletes=5, registered=5, plan=[PlayWholeBracket()]),
+    CategorySpec("male", "Mayores 58.1–68 kg", ADVANCED, (18, 29), (58.1, 68), athletes=8, registered=8, plan=[PlayWholeBracket()]),
+    CategorySpec("female", "Mayores 49.1–57 kg", ADVANCED, (18, 29), (49.1, 57), athletes=1, registered=1, plan=[]),
 ]
 WEIGH_IN_SPECS = [
-    ("male", "Cadete 49.1–53 kg", BEGINNERS, (12, 14), (49.1, 53), 5, 5, []),
-    ("female", "Cadete 37.1–41 kg", BEGINNERS, (12, 14), (37.1, 41), 1, 1, []),
-    ("female", "Junior 49.1–55 kg", BEGINNERS, (15, 17), (49.1, 55), 4, 4, []),
-    ("male", "Mayores 58.1–68 kg", ADVANCED, (18, 29), (58.1, 68), 3, 3, []),
-    ("male", "Festival", BEGINNERS, (5, 9), (20, 35), 4, 4, []),
-    ("female", "Festival", BEGINNERS, (5, 9), (20, 35), 2, 2, []),
+    CategorySpec("male", "Cadete 49.1–53 kg", BEGINNERS, (12, 14), (49.1, 53), athletes=5, registered=5, plan=[]),
+    CategorySpec("female", "Cadete 37.1–41 kg", BEGINNERS, (12, 14), (37.1, 41), athletes=1, registered=1, plan=[]),
+    CategorySpec("female", "Junior 49.1–55 kg", BEGINNERS, (15, 17), (49.1, 55), athletes=4, registered=4, plan=[]),
+    CategorySpec("male", "Mayores 58.1–68 kg", ADVANCED, (18, 29), (58.1, 68), athletes=3, registered=3, plan=[]),
+    CategorySpec("male", FESTIVAL, BEGINNERS, (5, 9), (20, 35), athletes=4, registered=4, plan=[]),
+    CategorySpec("female", FESTIVAL, BEGINNERS, (5, 9), (20, 35), athletes=2, registered=2, plan=[]),
 ]
 REGISTRATION_OPEN_SPECS = [
-    ("male", "Cadete 41.1–45 kg", BEGINNERS, (12, 14), (41.1, 45), 6, 6, []),
-    ("female", "Cadete 37.1–41 kg", BEGINNERS, (12, 14), (37.1, 41), 4, 4, []),
-    ("male", "Junior 55.1–63 kg", BEGINNERS, (15, 17), (55.1, 63), 6, 5, []),
-    ("female", "Mayores 49.1–57 kg", ADVANCED, (18, 29), (49.1, 57), 1, 1, []),
-    ("male", "Festival", BEGINNERS, (5, 9), (20, 35), 4, 4, []),
-    ("female", "Festival", BEGINNERS, (5, 9), (20, 35), 3, 3, []),
+    CategorySpec("male", "Cadete 41.1–45 kg", BEGINNERS, (12, 14), (41.1, 45), athletes=6, registered=6, plan=[]),
+    CategorySpec("female", "Cadete 37.1–41 kg", BEGINNERS, (12, 14), (37.1, 41), athletes=4, registered=4, plan=[]),
+    CategorySpec("male", "Junior 55.1–63 kg", BEGINNERS, (15, 17), (55.1, 63), athletes=6, registered=5, plan=[]),
+    CategorySpec("female", "Mayores 49.1–57 kg", ADVANCED, (18, 29), (49.1, 57), athletes=1, registered=1, plan=[]),
+    CategorySpec("male", FESTIVAL, BEGINNERS, (5, 9), (20, 35), athletes=4, registered=4, plan=[]),
+    CategorySpec("female", FESTIVAL, BEGINNERS, (5, 9), (20, 35), athletes=3, registered=3, plan=[]),
 ]
 
-# Cómo queda el pesaje de los primeros inscritos no Festival del torneo en pesaje, en orden; el resto queda `cleared`.
-# `second_cleared`: no entró en el primer pesaje, se le habilitó el segundo y entró.
-WEIGH_IN_CASES = ["pending", "failed_first", "second_allowed", "disqualified", "second_cleared"]
-# Lo mismo para los torneos que se juegan (la primera categoría): un descalificado y uno sin pesar, que `start` pasa a
-# `no_show`. Los dos entran en la llave y pierden sin pelear.
-PLAYED_WEIGH_IN_CASES = ["disqualified", "pending"]
-OVERWEIGHT_KG = 0.6  # cuánto se pasa del máximo de su categoría quien no entra
+WEIGHED_BY_DEFAULT = "cleared"
+WEIGH_IN_STAGE_FIRST_OUTCOMES = ["pending", "failed_first", "second_allowed", "disqualified", "cleared_in_second_weigh_in"]
+PLAYED_TOURNAMENT_FIRST_OUTCOMES = ["disqualified", "pending"]
+FAILED_WEIGHT_OVER_CATEGORY_MAX_KG = 0.6
 
 STAGES = ["draft", "registration_open", "weigh_in", "in_progress", "finished"]
-# `days_to_date`: cuántos días desde hoy es el torneo (negativo: ya se jugó). `deadline_days`: la fecha límite de
-# inscripción, en días desde hoy; desde el Pesaje se la adelanta a ahora con close-registration.
+
+
+@dataclass(frozen=True)
+class DemoTournament:
+    name: str
+    location: str
+    stage: str
+    days_until_tournament: int
+    days_until_registration_deadline: int
+    rng_seed: int
+    specs: list[CategorySpec]
+    summary: str
+
+
 TOURNAMENTS = [
-    {
-        "name": "Copa de Prueba (en preparación)", "location": "La Paz, Bolivia", "stage": "draft",
-        "days_to_date": 120, "deadline_days": 90, "seed": 1, "specs": [],
-        "summary": "estructura retocada, fecha límite fijada, sin inscritos",
-    },
-    {
-        "name": "Copa de Prueba (inscripciones abiertas)", "location": "Santa Cruz, Bolivia", "stage": "registration_open",
-        "days_to_date": 386, "deadline_days": 365, "seed": 2, "specs": REGISTRATION_OPEN_SPECS,
-        "summary": "6 categorías, 23 inscritos (una con 1, dos de Festival sin CI) y 1 atleta sin inscribir",
-    },
-    {
-        "name": "Copa de Prueba (pesaje)", "location": "Sucre, Bolivia", "stage": "weigh_in",
-        "days_to_date": 14, "deadline_days": 7, "seed": 3, "specs": WEIGH_IN_SPECS,
-        "summary": "6 categorías, 19 inscritos (una con 1, dos de Festival sin CI), lista pública; pesaje: 1 sin pesar, "
+    DemoTournament(
+        name="Copa de Prueba (en preparación)", location="La Paz, Bolivia", stage="draft",
+        days_until_tournament=120, days_until_registration_deadline=90, rng_seed=1, specs=[],
+        summary="estructura retocada, fecha límite fijada, sin inscritos",
+    ),
+    DemoTournament(
+        name="Copa de Prueba (inscripciones abiertas)", location="Santa Cruz, Bolivia", stage="registration_open",
+        days_until_tournament=386, days_until_registration_deadline=365, rng_seed=2, specs=REGISTRATION_OPEN_SPECS,
+        summary="6 categorías, 23 inscritos (una con 1, dos de Festival sin CI) y 1 atleta sin inscribir",
+    ),
+    DemoTournament(
+        name="Copa de Prueba (pesaje)", location="Sucre, Bolivia", stage="weigh_in",
+        days_until_tournament=14, days_until_registration_deadline=7, rng_seed=3, specs=WEIGH_IN_SPECS,
+        summary="6 categorías, 19 inscritos (una con 1, dos de Festival sin CI), lista pública; pesaje: 1 sin pesar, "
         "1 no entró, 1 con segundo pesaje habilitado, 1 descalificado, 1 habilitado en el segundo y el resto habilitado",
-    },
-    {
-        "name": "Copa de Prueba (en curso)", "location": "Cochabamba, Bolivia", "stage": "in_progress",
-        "days_to_date": -11, "deadline_days": 7, "seed": 2026, "specs": IN_PROGRESS_SPECS,
-        "summary": "9 categorías, 49 inscritos, todos pesados salvo 1 descalificado y 1 que no se presentó (`walkover` en la "
+    ),
+    DemoTournament(
+        name="Copa de Prueba (en curso)", location="Cochabamba, Bolivia", stage="in_progress",
+        days_until_tournament=-11, days_until_registration_deadline=7, rng_seed=2026, specs=IN_PROGRESS_SPECS,
+        summary="9 categorías, 49 inscritos, todos pesados salvo 1 descalificado y 1 que no se presentó (`walkover` en la "
         "llave): 2 llaves terminadas, 4 a medias y 1 sin empezar, y una llave de exhibición de 2 campeones sin pelea",
-    },
-    {
-        "name": "Copa de Prueba (finalizado)", "location": "Tarija, Bolivia", "stage": "finished",
-        "days_to_date": -60, "deadline_days": 7, "seed": 4, "specs": FINISHED_SPECS,
-        "summary": "5 categorías, 21 inscritos, todos pesados salvo, en la de 3, 1 descalificado y 1 que no se presentó "
+    ),
+    DemoTournament(
+        name="Copa de Prueba (finalizado)", location="Tarija, Bolivia", stage="finished",
+        days_until_tournament=-60, days_until_registration_deadline=7, rng_seed=4, specs=FINISHED_SPECS,
+        summary="5 categorías, 21 inscritos, todos pesados salvo, en la de 3, 1 descalificado y 1 que no se presentó "
         "(`no_contest` y `walkover`): 4 llaves terminadas (3, 4, 5 y 8 inscritos) y 1 categoría con 1 inscrito",
-    },
+    ),
 ]
 
 
-def build_category(spec, rng: random.Random, used_cis: set[str], tournament_year: int) -> dict:
-    """Devuelve el nombre de la categoría, sus atletas (con `club` por nombre y `register`) y qué se juega."""
-    gender, label, grades, ages, weights, count, registered, plan = spec
-    first_names = MALE_NAMES if gender == "male" else FEMALE_NAMES
-    birth_years = (tournament_year - ages[1], tournament_year - ages[0])
+class DemoAthlete(NamedTuple):
+    payload: dict
+    club_name: str
+    register: bool
+
+
+class CategoryEntry(NamedTuple):
+    label: str
+    athletes: list[DemoAthlete]
+    plan: list[BracketStep]
+
+
+def athlete_goes_without_ci(division_label: str, rng: random.Random) -> bool:
+    return division_label == FESTIVAL or (division_label.startswith("Cadete") and rng.random() < CADETE_WITHOUT_CI_RATE)
+
+
+def new_unique_ci(rng: random.Random, used_cis: set[str]) -> str:
+    ci = None
+    while ci is None or ci in used_cis:
+        ci = str(rng.randint(4_000_000, 9_000_000))
+        if rng.random() < CI_WITH_COMPLEMENT_RATE:
+            ci += "-1A"
+    used_cis.add(ci)
+    return ci
+
+
+def build_category(spec: CategorySpec, rng: random.Random, used_cis: set[str], tournament_year: int) -> CategoryEntry:
+    first_names = MALE_NAMES if spec.gender == "male" else FEMALE_NAMES
+    youngest, oldest = spec.ages_in_tournament_year
+    birth_years = (tournament_year - oldest, tournament_year - youngest)
     athletes = []
-    for i in range(count):
-        ci = None
-        if not (label == "Festival" or (label.startswith("Cadete") and rng.random() < 0.3)):
-            while ci is None or ci in used_cis:
-                ci = str(rng.randint(4_000_000, 9_000_000))
-                if rng.random() < 0.1:
-                    ci += "-1A"
-            used_cis.add(ci)
-        athletes.append(
-            {
-                "name": f"{rng.choice(first_names)} {rng.choice(SURNAMES)} {rng.choice(SURNAMES)}",
-                "ci": ci,
-                "birth_date": date(rng.randint(*birth_years), rng.randint(1, 12), rng.randint(1, 28)).isoformat(),
-                "gender": gender,
-                "grade": rng.choice(grades),
-                "weight_kg": round(rng.uniform(*weights), 1),
-                "club": rng.choice(CLUB_NAMES),
-                "register": i < registered,
-            }
-        )
-    return {
-        "label": f"{label} ({gender})",
-        "athletes": athletes,
-        "plan": plan,
-    }
+    for i in range(spec.athletes):
+        ci = None if athlete_goes_without_ci(spec.expected_division_label, rng) else new_unique_ci(rng, used_cis)
+        payload = {
+            "name": f"{rng.choice(first_names)} {rng.choice(SURNAMES)} {rng.choice(SURNAMES)}",
+            "ci": ci,
+            "birth_date": date(rng.randint(*birth_years), rng.randint(1, 12), rng.randint(1, 28)).isoformat(),
+            "gender": spec.gender,
+            "grade": rng.choice(spec.grades),
+            "weight_kg": round(rng.uniform(*spec.weights_kg), 1),
+        }
+        athletes.append(DemoAthlete(payload=payload, club_name=rng.choice(CLUB_NAMES), register=i < spec.registered))
+    return CategoryEntry(label=f"{spec.expected_division_label} ({spec.gender})", athletes=athletes, plan=spec.plan)
 
 
 def call(base_url: str, method: str, path: str, token: str | None = None, body=None, form=None):
@@ -185,7 +235,7 @@ def call(base_url: str, method: str, path: str, token: str | None = None, body=N
         data = urllib.parse.urlencode(form).encode()
     request = urllib.request.Request(base_url + path, data=data, headers=headers, method=method)
     try:
-        with urllib.request.urlopen(request, timeout=TIMEOUT_SECONDS) as response:
+        with urllib.request.urlopen(request, timeout=RENDER_FREE_PLAN_COLD_START_TIMEOUT_SECONDS) as response:
             return json.load(response)
     except urllib.error.HTTPError as error:
         detail = error.read().decode(errors="replace")
@@ -194,42 +244,45 @@ def call(base_url: str, method: str, path: str, token: str | None = None, body=N
         sys.exit(f"\nNo se pudo conectar con {base_url}: {error.reason}")
 
 
-def load_category(api, tournament_id: int, club_ids: dict, entry: dict) -> int:
-    print(f"  {entry['label']}: ", end="", flush=True)
+def structure_category_the_athlete_fits(api, tournament_id: int, athlete_id: int) -> int:
+    [category] = api("GET", f"/api/v1/athletes/{athlete_id}/eligible-categories?tournament_id={tournament_id}")
+    return category["id"]
+
+
+def load_category(api, tournament_id: int, club_ids: dict, entry: CategoryEntry) -> int:
+    print(f"  {entry.label}: ", end="", flush=True)
     category_id = None
-    for data in entry["athletes"]:
-        payload = {k: v for k, v in data.items() if k not in ("club", "register")}
-        athlete = api("POST", "/api/v1/athletes", {**payload, "club_id": club_ids[data["club"]]})
+    for demo_athlete in entry.athletes:
+        athlete = api("POST", "/api/v1/athletes", {**demo_athlete.payload, "club_id": club_ids[demo_athlete.club_name]})
         if category_id is None:
-            [category] = api("GET", f"/api/v1/athletes/{athlete['id']}/eligible-categories?tournament_id={tournament_id}")
-            category_id = category["id"]
-        if data["register"]:
+            category_id = structure_category_the_athlete_fits(api, tournament_id, athlete["id"])
+        if demo_athlete.register:
             api("POST", "/api/v1/registrations", {"athlete_id": athlete["id"], "category_id": category_id})
         print(".", end="", flush=True)
     print()
     return category_id
 
 
-def weigh_in_registrations(api, tournament_id: int, cases: list[str] = ()) -> None:
-    """Pesa a los inscritos no Festival con su peso declarado; a los primeros, según `cases` (ver WEIGH_IN_CASES)."""
+def weigh_in_registrations(api, tournament_id: int, first_outcomes: list[str] = ()) -> None:
     registrations = api("GET", f"/api/v1/registrations?tournament_id={tournament_id}")
-    weighed = [r for r in registrations if r["weigh_in_status"] != "not_required"]
-    for registration, case in zip(weighed, [*cases, *["cleared"] * len(weighed)]):
+    requiring_weigh_in = [r for r in registrations if r["weigh_in_status"] != "not_required"]
+    outcomes = [*first_outcomes, *[WEIGHED_BY_DEFAULT] * len(requiring_weigh_in)]
+    for registration, outcome in zip(requiring_weigh_in, outcomes):
         path = f"/api/v1/registrations/{registration['id']}"
         declared = {"weight_kg": registration["athlete"]["weight_kg"]}
-        if case == "pending":
+        if outcome == "pending":
             continue
-        if case == "cleared":
+        if outcome == WEIGHED_BY_DEFAULT:
             api("POST", f"{path}/weigh-in", declared)
             continue
         max_weight = registration["category"]["max_weight"]
         assert max_weight is not None, "Para forzar un pesaje fallido hace falta una categoría con peso máximo"
-        api("POST", f"{path}/weigh-in", {"weight_kg": round(max_weight + OVERWEIGHT_KG, 1)})
-        if case == "disqualified":
+        api("POST", f"{path}/weigh-in", {"weight_kg": round(max_weight + FAILED_WEIGHT_OVER_CATEGORY_MAX_KG, 1)})
+        if outcome == "disqualified":
             api("POST", f"{path}/disqualify")
-        elif case in ("second_allowed", "second_cleared"):
+        elif outcome in ("second_allowed", "cleared_in_second_weigh_in"):
             api("POST", f"{path}/second-weigh-in")
-            if case == "second_cleared":
+            if outcome == "cleared_in_second_weigh_in":
                 api("POST", f"{path}/weigh-in", declared)
 
 
@@ -275,33 +328,34 @@ def leave_half_played(api, rng: random.Random, match: dict, rounds: int) -> None
     record_rounds(api, rng, match, [True, False][:rounds])
 
 
-def play(api, rng: random.Random, category_id: int, plan: list[tuple]) -> None:
-    """Juega la llave que sorteó `start`. Solo toca combates `pending` con los dos lados definidos: un `bye`, un
-    `walkover` o un `no_contest` ya vienen resueltos y no admiten rounds."""
+def finish_ready_matches_of_rounds(api, rng: random.Random, category_id: int, last_round: int) -> None:
+    for round_number in range(1, last_round + 1):
+        for match in ready_matches(api, category_id, round_number):
+            finish_match(api, rng, match)
+
+
+def play_drawn_bracket(api, rng: random.Random, category_id: int, plan: list[BracketStep]) -> None:
     for step in plan:
-        if step[0] == "all":
-            for round_number in range(1, total_rounds(api, category_id) + 1):
-                for match in ready_matches(api, category_id, round_number):
+        match step:
+            case PlayWholeBracket():
+                finish_ready_matches_of_rounds(api, rng, category_id, total_rounds(api, category_id))
+            case FinishRoundsUpTo(last_round=last_round):
+                finish_ready_matches_of_rounds(api, rng, category_id, last_round)
+            case FinishSomeReadyMatches(round_number=round_number, matches=count):
+                for match in ready_matches(api, category_id, round_number)[:count]:
                     finish_match(api, rng, match)
-        elif step[0] == "rounds":
-            for round_number in range(1, step[1] + 1):
-                for match in ready_matches(api, category_id, round_number):
-                    finish_match(api, rng, match)
-        elif step[0] == "some":
-            for match in ready_matches(api, category_id, step[1])[: step[2]]:
-                finish_match(api, rng, match)
-        elif step[0] == "half":
-            for match in ready_matches(api, category_id, step[1])[: step[2]]:
-                leave_half_played(api, rng, match, step[3])
+            case LeaveSomeReadyMatchesHalfPlayed(round_number=round_number, matches=count, rounds_recorded=rounds):
+                for match in ready_matches(api, category_id, round_number)[:count]:
+                    leave_half_played(api, rng, match, rounds)
 
 
 def retouch_structure(api, tournament_id: int) -> None:
-    """Renombra el primer grupo de grado y agrega a Junior masculino la división 63.1–68 kg."""
     path = f"/api/v1/tournaments/{tournament_id}/category-structure"
     structure = api("GET", path)
     groups = [{k: g[k] for k in ("id", "name", "from_grade")} for g in structure["grade_groups"]]
     groups[0]["name"] = "Iniciación"
-    divisions = [{k: d[k] for k in ("id", "name", "from_age", "weight_limits")} for d in structure["age_divisions"][1:]]
+    divisions_after_festival = structure["age_divisions"][1:]
+    divisions = [{k: d[k] for k in ("id", "name", "from_age", "weight_limits")} for d in divisions_after_festival]
     junior = next(d for d in divisions if d["name"] == "Junior")
     junior["weight_limits"]["male"] = [48, 55, 63, 68, 73]
     result = api("PUT", path, {"grade_groups": groups, "age_divisions": divisions})
@@ -309,13 +363,15 @@ def retouch_structure(api, tournament_id: int) -> None:
 
 
 def env_setting(env: str, name: str) -> str:
-    """Valor de `.env` para el ambiente: `DEV_ADMIN_PASSWORD`, `PROD_DATABASE_URL`… (local usa los nombres de la app,
-    sin prefijo)."""
     key = name if env == "local" else f"{env.upper()}_{name}"
     value = dotenv_values(ENV_FILE).get(key)
     if not value:
         sys.exit(f"Falta {key} en {ENV_FILE} (ver .env.example).")
     return value
+
+
+def date_registration_accepts(tournament_date: date, deadline: datetime) -> date:
+    return max(tournament_date, deadline.date() + timedelta(days=1))
 
 
 def seed(env: str) -> None:
@@ -332,8 +388,8 @@ def seed(env: str) -> None:
 
     existing = {t["name"] for t in api("GET", "/api/v1/tournaments")}
     for tournament in TOURNAMENTS:
-        if tournament["name"] in existing:
-            sys.exit(f"Ya existe «{tournament['name']}»: no se hizo nada.")
+        if tournament.name in existing:
+            sys.exit(f"Ya existe «{tournament.name}»: no se hizo nada.")
 
     club_ids = {c["name"]: c["id"] for c in api("GET", "/api/v1/clubs")}
     for name in CLUB_NAMES:
@@ -343,27 +399,25 @@ def seed(env: str) -> None:
     used_cis = {a["ci"] for a in api("GET", "/api/v1/athletes") if a["ci"]}
     now = datetime.now(timezone.utc)
     for tournament in TOURNAMENTS:
-        stage = STAGES.index(tournament["stage"])
-        tournament_date = now.date() + timedelta(days=tournament["days_to_date"])
-        deadline = now + timedelta(days=tournament["deadline_days"])
-        # La fecha límite cae antes del día del torneo: uno ya jugado se crea con una fecha provisoria posterior y
-        # recibe la real en el Pesaje, cuando la fecha límite ya no cuenta. Las edades salen del año provisorio, que es
-        # el que valida la inscripción: si la fecha real cae en otro año, quedan corridas un año (solo es la demo).
-        provisional_date = max(tournament_date, deadline.date() + timedelta(days=1))
-        print(f"\n«{tournament['name']}»")
+        stage = STAGES.index(tournament.stage)
+        tournament_date = now.date() + timedelta(days=tournament.days_until_tournament)
+        deadline = now + timedelta(days=tournament.days_until_registration_deadline)
+        provisional_date = date_registration_accepts(tournament_date, deadline)
+        print(f"\n«{tournament.name}»")
         tournament_id = api(
             "POST",
             "/api/v1/tournaments",
-            {"name": tournament["name"], "date": provisional_date.isoformat(), "location": tournament["location"]},
+            {"name": tournament.name, "date": provisional_date.isoformat(), "location": tournament.location},
         )["id"]
         api("PATCH", f"/api/v1/tournaments/{tournament_id}", {"registration_deadline": deadline.isoformat()})
-        if tournament["stage"] == "draft":
+        if tournament.stage == "draft":
             retouch_structure(api, tournament_id)
             continue
 
         api("POST", f"/api/v1/tournaments/{tournament_id}/open-registration")
-        data_rng = random.Random(tournament["seed"])
-        entries = [build_category(spec, data_rng, used_cis, provisional_date.year) for spec in tournament["specs"]]
+        data_rng = random.Random(tournament.rng_seed)
+        age_reference_year = provisional_date.year
+        entries = [build_category(spec, data_rng, used_cis, age_reference_year) for spec in tournament.specs]
         category_ids = [load_category(api, tournament_id, club_ids, entry) for entry in entries]
         if stage == STAGES.index("registration_open"):
             continue
@@ -372,15 +426,15 @@ def seed(env: str) -> None:
         if provisional_date != tournament_date:
             api("PATCH", f"/api/v1/tournaments/{tournament_id}", {"date": tournament_date.isoformat()})
         if stage == STAGES.index("weigh_in"):
-            weigh_in_registrations(api, tournament_id, WEIGH_IN_CASES)
+            weigh_in_registrations(api, tournament_id, WEIGH_IN_STAGE_FIRST_OUTCOMES)
             continue
 
         print("  Pesando a los inscritos, iniciando el torneo (sortea las llaves) y cargando resultados...")
-        weigh_in_registrations(api, tournament_id, PLAYED_WEIGH_IN_CASES)
+        weigh_in_registrations(api, tournament_id, PLAYED_TOURNAMENT_FIRST_OUTCOMES)
         api("POST", f"/api/v1/tournaments/{tournament_id}/start")
         match_rng = random.Random(7)
         for category_id, entry in zip(category_ids, entries):
-            play(api, match_rng, category_id, entry["plan"])  # sin plan (sin llave) no hace nada
+            play_drawn_bracket(api, match_rng, category_id, entry.plan)
         if stage == STAGES.index("in_progress"):
             champions = api("GET", f"/api/v1/tournaments/{tournament_id}/exhibition-candidates")
             if len(champions) >= 2:
@@ -390,7 +444,7 @@ def seed(env: str) -> None:
 
     print("\nListo:")
     for tournament in TOURNAMENTS:
-        print(f"  {tournament['name']}: {tournament['summary']}.")
+        print(f"  {tournament.name}: {tournament.summary}.")
 
 
 if __name__ == "__main__":

@@ -1,12 +1,3 @@
-"""Borra todos los datos de una base (torneos, clubes, atletas y todo lo que cuelga de ellos) y, con --seed, carga
-los datos de prueba de seed_demo_api.py.
-
-Uso, desde la raíz del repo:
-    .venv/bin/python scripts/reset_data.py {local,dev,prod} [--seed] [--yes]
-En dev y prod, la URL de la base y el admin salen de `.env` (ver `.env.example`); en local, la base es la misma que
-usa la app (`DATABASE_URL` o `dev.db`). Muestra la base y pide escribir el nombre del ambiente para confirmar, salvo
-con --yes. No toca `alembic_version`: las migraciones quedan como están.
-"""
 import argparse
 import os
 import sys
@@ -17,8 +8,14 @@ from sqlalchemy.engine import URL, make_url
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from app.database import Base, normalize_database_url  # noqa: E402
-import app.models  # noqa: E402,F401  (registra las tablas en Base.metadata)
+import app.models  # noqa: E402,F401
 from seed_demo_api import API_URLS, env_setting, seed  # noqa: E402
+
+
+def refuse_dev_url_that_would_empty_prod(dev_url: URL) -> None:
+    prod_url = make_url(normalize_database_url(env_setting("prod", "DATABASE_URL")))
+    if dev_url.host == prod_url.host:
+        sys.exit("DEV_DATABASE_URL apunta al mismo servidor que PROD_DATABASE_URL: no se borró nada.")
 
 
 def database_url(env: str) -> URL:
@@ -27,9 +24,8 @@ def database_url(env: str) -> URL:
     else:
         raw = env_setting(env, "DATABASE_URL")
     url = make_url(normalize_database_url(raw))
-    # Un DEV_DATABASE_URL copiado de la fila equivocada vaciaría producción.
-    if env == "dev" and url.host == make_url(normalize_database_url(env_setting("prod", "DATABASE_URL"))).host:
-        sys.exit("DEV_DATABASE_URL apunta al mismo servidor que PROD_DATABASE_URL: no se borró nada.")
+    if env == "dev":
+        refuse_dev_url_that_would_empty_prod(url)
     return url
 
 
@@ -37,14 +33,14 @@ def describe(url: URL) -> str:
     return url.database if url.drivername.startswith("sqlite") else f"{url.host} / {url.database}"
 
 
-def delete_everything(url: URL) -> None:
-    tables = [table.name for table in reversed(Base.metadata.sorted_tables)]
+def delete_app_data_keeping_alembic_version(url: URL) -> None:
+    app_tables_children_first = [table.name for table in reversed(Base.metadata.sorted_tables)]
     with create_engine(url).begin() as connection:
         if url.drivername.startswith("sqlite"):
-            for table in tables:
+            for table in app_tables_children_first:
                 connection.execute(text(f"DELETE FROM {table}"))
         else:
-            connection.execute(text(f"TRUNCATE {', '.join(tables)} RESTART IDENTITY"))
+            connection.execute(text(f"TRUNCATE {', '.join(app_tables_children_first)} RESTART IDENTITY"))
     print(f"Borrado todo en {describe(url)}.")
 
 
@@ -59,7 +55,7 @@ def main() -> None:
     prompt = f"Se borran TODOS los datos de {args.env} ({describe(url)}). Escribí {args.env} para confirmar: "
     if not args.yes and input(prompt) != args.env:
         sys.exit("Cancelado. No se borró nada.")
-    delete_everything(url)
+    delete_app_data_keeping_alembic_version(url)
     if args.seed:
         seed(args.env)
 
