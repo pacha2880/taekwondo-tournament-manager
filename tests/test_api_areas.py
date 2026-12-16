@@ -290,7 +290,7 @@ def test_casos_6_y_7_sin_selector_con_los_dos_o_con_ids_ajenos_es_422_y_no_cambi
     assert set(category_areas(client, draft_tournament["id"]).values()) == {None}
 
 
-def queue_scene(client, tournament, find_category, set_tournament_status, x_count=3):
+def area_scene(client, tournament, find_category, set_tournament_status, x_count=3):
     """X en A1 con la cola de A1 (x1, z1, x2) y la de A2 (w1); con `x_count=4`, X tiene dos combates en la ronda 1."""
     a1, a2 = areas_of(client, tournament["id"])
     categories = enroll_field(client, find_category, tournament["id"], {"A": x_count, "B": 2, "C": 2})
@@ -306,7 +306,7 @@ def queue_scene(client, tournament, find_category, set_tournament_status, x_coun
 def test_casos_10_y_13_en_curso_los_pendientes_pasan_al_final_de_la_nueva_area_y_la_misma_area_no_cambia_nada(
     client, tournament, find_category, set_tournament_status
 ):
-    a1, a2, x, z, w = queue_scene(client, tournament, find_category, set_tournament_status)
+    a1, a2, x, z, w = area_scene(client, tournament, find_category, set_tournament_status)
     assert [(m["category_id"], m["round_number"]) for m in queue_of(client, a1["id"])] == [(x["id"], 1), (z["id"], 1), (x["id"], 2)]
     before = keys(queue_of(client, a1["id"]))
 
@@ -326,7 +326,7 @@ def test_casos_10_y_13_en_curso_los_pendientes_pasan_al_final_de_la_nueva_area_y
 def test_casos_11_y_12_un_combate_en_combate_o_terminado_se_queda_en_su_area(
     client, tournament, find_category, set_tournament_status, score_rounds
 ):
-    a1, a2, x, z, w = queue_scene(client, tournament, find_category, set_tournament_status, x_count=4)
+    a1, a2, x, z, w = area_scene(client, tournament, find_category, set_tournament_status, x_count=4)
     queue = queue_of(client, a1["id"])
     finished, fighting = find_match(queue, x, 1, 0), find_match(queue, x, 1, 1)
     score_rounds(client, finished["id"], (5, 0), (5, 0))

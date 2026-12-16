@@ -58,7 +58,7 @@ def test_casos_1_2_3_y_6_abandono_con_rounds_o_retiro_sin_rounds_y_deshacerlo(
     assert client.delete(f"/api/v1/matches/{first['id']}/forfeit").status_code == 409
 
 
-def test_casos_3_4_7_y_8_descalificacion_de_la_mesa_y_motivo_por_puntos(client, started_bracket, score_rounds):
+def test_casos_3_4_7_y_8_descalificacion_de_la_mesa_y_motivo_por_puntos(client, category, started_bracket, score_rounds):
     [[first, second], [final]] = started_bracket(4)
     assert _get(client, first)["win_method"] is None
 
@@ -76,12 +76,12 @@ def test_casos_3_4_7_y_8_descalificacion_de_la_mesa_y_motivo_por_puntos(client, 
     assert _forfeit(client, second, first["athlete_red_id"]).status_code == 422
 
     # Caso 3 sin rounds; caso 7: no toca la inscripción.
-    before = client.get("/api/v1/registrations", params={"tournament_id": 1}).json()
+    before = client.get("/api/v1/registrations", params={"tournament_id": category["tournament_id"]}).json()
     result = _forfeit(client, second, second["athlete_red_id"], "disqualification").json()
     assert (result["status"], result["win_method"], result["winner_id"]) == (
         "walkover", "disqualification", second["athlete_blue_id"]
     )
-    assert client.get("/api/v1/registrations", params={"tournament_id": 1}).json() == before
+    assert client.get("/api/v1/registrations", params={"tournament_id": category["tournament_id"]}).json() == before
     assert _get(client, second)["athlete_red_disqualified"] is False
 
     # Caso 3 con rounds.
