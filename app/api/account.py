@@ -163,14 +163,14 @@ def list_my_registrations(
     status_code=201,
     summary="Inscribir a un atleta de mi cuenta en una categoría",
     description="Las mismas reglas que `POST /registrations`: el torneo debe estar en `registration_open` (409), el "
-    "atleta debe encajar en la categoría (422) y no puede estar inscrito dos veces en ella ni en otra categoría del mismo "
-    "torneo (409). Queda inscrito al enviar, sin aprobación; las categorías donde encaja salen de "
+    "atleta debe encajar en la categoría (422) y no puede estar inscrito dos veces en ella ni en otra categoría de la misma "
+    "modalidad del torneo (409). Queda inscrito al enviar, sin aprobación; las categorías donde encaja salen de "
     "`GET /account/athletes/{id}/eligible-categories`. Un atleta que no es de la cuenta responde 404.",
     responses=errors(
         {
             **SESSION_ERRORS,
             404: "El atleta no existe o no es de la cuenta, o la categoría no existe.",
-            409: "Las inscripciones no están abiertas, o el atleta ya está inscrito en esa categoría o en otra del mismo torneo.",
+            409: "Las inscripciones no están abiertas, o el atleta ya está inscrito en esa categoría o en otra de la misma modalidad del torneo.",
         },
         auth=True,
     ),

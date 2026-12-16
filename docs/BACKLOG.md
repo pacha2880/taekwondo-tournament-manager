@@ -655,10 +655,8 @@ propuesta para los carriles. Las reglas que el backlog no decía se confirmaron 
 
 #### Categorías de poomsae
 
-El esqueleto **no** las genera: un torneo sigue naciendo con 212 categorías. Las genera el carril A (categorías e
-inscripción), que también suma el filtro `discipline` de `GET /categories`, la entrada del CHANGELOG para el frontend
-(242 categorías en un torneo nuevo, el campo `discipline` y el filtro) y actualiza los números de `docs/API.md`
-(«212 categorías») y de los tests.
+Un torneo nuevo nace con 242 categorías (212 de combate y 30 de poomsae). `GET /categories` tiene el filtro
+`discipline`; el CHANGELOG y `docs/API.md` ya lo cuentan.
 
 | # | Situación | Resultado esperado |
 |---|---|---|

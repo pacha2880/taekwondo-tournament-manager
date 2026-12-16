@@ -496,7 +496,7 @@ cuentas». En las lecturas públicas con token opcional, un token de cuenta se t
 | `GET` y `PATCH /account/athletes/{id}` | Ver y editar uno suyo, con la misma regla que `PATCH /athletes/{id}` (incluido `confirm_withdrawal`). |
 | `GET /account/athletes/{id}/eligible-categories?tournament_id=` | Las categorías donde encaja (una por modalidad: combate y poomsae). |
 | `GET /account/registrations` (`tournament_id` opcional) | Las inscripciones de sus atletas, con pesos. |
-| `POST /account/registrations` | `{"athlete_id", "category_id"}`: inscribe al instante, sin aprobación, solo con el torneo en `registration_open` (`409` si no), si encaja (`422`) y no está ya inscrito en el torneo (`409`). |
+| `POST /account/registrations` | `{"athlete_id", "category_id"}`: inscribe al instante, sin aprobación, solo con el torneo en `registration_open` (`409` si no), si encaja (`422`) y no está ya inscrito en esa categoría ni en otra de la misma modalidad del torneo (`409`). |
 | `DELETE /account/registrations/{id}` | Retira la inscripción, aunque la haya hecho el organizador, mientras sigan abiertas (`409` después: desde el pesaje retira solo el admin). |
 
 - Un atleta o una inscripción que no es de la cuenta responde `404`, igual que si no existiera.
