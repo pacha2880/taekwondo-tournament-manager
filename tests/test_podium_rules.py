@@ -1,8 +1,3 @@
-"""Reglas de medallas y «sin pelea» sobre llaves armadas a mano, con el estado de cada combate fijo.
-
-Cada escenario va en su propia categoría del torneo (con llave, `category_medals` solo mira los combates; sin llave, solo
-las inscripciones), así que una sola prueba compara la tabla entera y muestra todos los desvíos juntos."""
-
 from sqlalchemy import select
 
 from app.models import Bracket, Category, Match, MatchStatus, Registration, WeighInStatus
@@ -17,18 +12,15 @@ FINISHED, WALKOVER, NO_CONTEST, BYE, PENDING = (
 )
 
 
-# Cada combate es (rojo, azul, ganador, estado, atleta que se retiró).
 def fought(red, blue, winner):
     return red, blue, winner, FINISHED, None
 
 
 def forfeit(red, blue, forfeited):
-    """Retiro: `forfeited` no se presentó y gana el otro."""
     return red, blue, blue if forfeited == red else red, WALKOVER, forfeited
 
 
 def automatic_walkover(red, blue, winner):
-    """Gana sin pelear porque el rival está descalificado o no llegó."""
     return red, blue, winner, WALKOVER, None
 
 
@@ -40,12 +32,12 @@ NOBODY = (None, None, None, NO_CONTEST, None)
 
 
 def build_bracket(db_session, category, size, specs):
-    """Arma la llave de `category` con `specs` ({(ronda, slot): combate})."""
     bracket = Bracket(category_id=category.id, tournament_id=category.tournament_id, size=size)
     db_session.add(bracket)
     db_session.flush()
     created = {}
-    for round_number, slot in sorted(specs, reverse=True):  # de la final hacia atrás, para enlazar `next_match_id`
+    final_first_to_link_next_match = sorted(specs, reverse=True)
+    for round_number, slot in final_first_to_link_next_match:
         red, blue, winner, status, forfeited = specs[(round_number, slot)]
         following = created.get((round_number + 1, slot // 2))
         match = Match(
@@ -57,10 +49,10 @@ def build_bracket(db_session, category, size, specs):
         created[(round_number, slot)] = match
 
 
-def test_medals_and_without_fight_of_each_scenario(db_session, client, club, category, register_n_athletes):
+def test_medals_and_without_fight_of_every_scenario_at_once_each_in_its_own_category(db_session, client, club, category, register_n_athletes):
     a = [r["athlete_id"] for r in register_n_athletes(client, club, category, 8)]
     semifinals = {(1, 0): fought(a[0], a[1], a[0]), (1, 1): fought(a[2], a[3], a[2])}
-    brackets = {  # nombre → (tamaño, combates, (medallas, sin pelea) esperados)
+    brackets = {
         "llave peleada: el bronce es quien perdió peleando con el campeón en la semifinal": (
             4, {**semifinals, (2, 0): fought(a[0], a[2], a[0])}, ((a[0], a[2], a[1]), False)),
         "la final sin terminar no da medallas": (4, {**semifinals, (2, 0): (a[0], a[2], None, PENDING, None)}, ((None, None, None), False)),
@@ -89,14 +81,13 @@ def test_medals_and_without_fight_of_each_scenario(db_session, client, club, cat
         "un campeón que solo ganó por byes y walkovers automáticos es sin pelea": (
             4, {(1, 0): automatic_walkover(a[0], a[1], a[0]), (1, 1): NOBODY, (2, 0): automatic_walkover(a[0], None, a[0])},
             ((a[0], None, None), True)),
-        # Sin rival en la final: el que se retiró en la semi del campeón es plata, y el campeón no es sin pelea.
-        "un campeón que solo ganó por un retiro no es sin pelea": (
+        "un campeón que solo ganó por un retiro no es sin pelea y quien se retiró en su semifinal es plata": (
             4, {(1, 0): forfeit(a[0], a[1], a[1]), (1, 1): NOBODY, (2, 0): automatic_walkover(a[0], None, a[0])},
             ((a[0], a[1], None), False)),
         "caso 9: una llave donde todos están descalificados no tiene medallas": (
             4, {(1, 0): NOBODY, (1, 1): NOBODY, (2, 0): NOBODY}, ((None, None, None), False)),
     }
-    without_bracket = {  # nombre → (estado del pesaje del único inscrito, esperado)
+    without_bracket = {
         "caso 7: el único inscrito habilitado sin llave es campeón sin pelea": (WeighInStatus.PENDING, ((a[0], None, None), True)),
         "caso 7: el único inscrito descalificado no tiene medallas": (WeighInStatus.DISQUALIFIED, ((None, None, None), False)),
         "caso 7: el único inscrito que no se presentó no tiene medallas": (WeighInStatus.NO_SHOW, ((None, None, None), False)),
@@ -106,12 +97,12 @@ def test_medals_and_without_fight_of_each_scenario(db_session, client, club, cat
     ).all())
     free = (c for c in free if not c.is_festival)
     scenario_of = {}
-    for name, (size, specs, _) in brackets.items():
+    for name, (size, specs, _expected) in brackets.items():
         scenario_of[(target := next(free)).id] = name
         build_bracket(db_session, target, size, specs)
-    for name, (status, _) in without_bracket.items():
+    for name, (only_registrant_weigh_in, _expected) in without_bracket.items():
         scenario_of[(target := next(free)).id] = name
-        db_session.add(Registration(athlete_id=a[0], category_id=target.id, weigh_in_status=status))
+        db_session.add(Registration(athlete_id=a[0], category_id=target.id, weigh_in_status=only_registrant_weigh_in))
     db_session.commit()
 
     found = {

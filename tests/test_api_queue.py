@@ -1,6 +1,3 @@
-"""Tablas «Reparto al iniciar», «Exhibición en la cola» y «Mover y reordenar» de la 0.11.0 (docs/BACKLOG.md). El número
-de cada test es la fila de su tabla; la fila 11 de «Mover y reordenar» está en tests/chaos/test_concurrent_queue.py."""
-
 import pytest
 from sqlalchemy import select
 
@@ -26,10 +23,7 @@ def assign(client, tournament_id, area_id, *categories):
     assert resp.status_code == 200, resp.json()
 
 
-# Tabla «Reparto al iniciar y orden por fase de la llave»
-
-
-def test_casos_1_3_y_8_la_categoria_con_area_pelea_entera_en_ella_desde_el_sorteo_y_la_otra_area_queda_vacia(
+def test_reparto_casos_1_3_y_8_la_categoria_con_area_pelea_entera_en_ella_desde_el_sorteo_y_la_otra_area_queda_vacia(
     client, tournament, find_category, set_tournament_status
 ):
     a1, a2 = areas_of(client, tournament["id"])
@@ -40,12 +34,12 @@ def test_casos_1_3_y_8_la_categoria_con_area_pelea_entera_en_ella_desde_el_sorte
     in_a2 = queue_of(client, a2["id"])
 
     assert [m["category_id"] for m in in_a2] == [categories["A"]["id"]] * 3
-    final = find_match(in_a2, categories["A"], 2)  # caso 3: la final entra sin atletas
-    assert final["athlete_red_id"] is None and final["athlete_blue_id"] is None
+    final_without_athletes_yet = find_match(in_a2, categories["A"], 2)
+    assert final_without_athletes_yet["athlete_red_id"] is None and final_without_athletes_yet["athlete_blue_id"] is None
     assert queue_of(client, a1["id"]) == []
 
 
-def test_caso_2_pases_directos_y_combates_que_nacen_terminados_no_entran_ni_se_mueven(
+def test_reparto_caso_2_y_mover_caso_4_pases_directos_y_combates_que_nacen_terminados_no_entran_ni_se_mueven(
     client, tournament, find_category, set_tournament_status, db_session
 ):
     a1, a2 = areas_of(client, tournament["id"])
@@ -64,12 +58,11 @@ def test_caso_2_pases_directos_y_combates_que_nacen_terminados_no_entran_ni_se_m
     for match in matches:
         in_queue = match.status.value == "pending"
         assert (match.area_id is not None) == in_queue and (match.queue_position is not None) == in_queue
-    # «Mover y reordenar», caso 4: un pase directo no se mueve.
     bye = next(m for m in matches if m.status.value == "bye")
     assert client.post(f"/api/v1/matches/{bye.id}/move", json={"area_id": a2["id"]}).status_code == 409
 
 
-def test_casos_4_y_5_las_categorias_sin_area_se_reparten_equilibrando_la_carga_y_las_sin_llave_no_suman(
+def test_reparto_casos_4_y_5_las_categorias_sin_area_se_reparten_equilibrando_la_carga_y_las_sin_llave_no_suman(
     client, tournament, find_category, set_tournament_status
 ):
     a1, a2 = areas_of(client, tournament["id"])
@@ -89,7 +82,7 @@ def test_casos_4_y_5_las_categorias_sin_area_se_reparten_equilibrando_la_carga_y
     assert assigned[lone["id"]] is None and assigned[festival["id"]] is None
 
 
-def test_casos_6_y_7_la_cola_va_por_fase_de_la_llave_numerada_de_1_a_n_y_sin_fase_avanzada(
+def test_reparto_casos_6_y_7_la_cola_va_por_fase_de_la_llave_numerada_de_1_a_n_y_sin_fase_avanzada(
     client, tournament, find_category, set_tournament_status
 ):
     a1, a2 = areas_of(client, tournament["id"])
@@ -104,19 +97,15 @@ def test_casos_6_y_7_la_cola_va_por_fase_de_la_llave_numerada_de_1_a_n_y_sin_fas
     assert by_phase == [(x["id"], 1), (x["id"], 1), (y["id"], 1), (x["id"], 2), (y["id"], 2), (y["id"], 2), (y["id"], 3)]
     assert [m["slot"] for m in queue if m["category_id"] == x["id"] and m["round_number"] == 1] == [0, 1]
     assert [m["slot"] for m in queue if m["category_id"] == y["id"] and m["round_number"] == 2] == [0, 1]
-    in_a2 = queue_of(client, a2["id"])
-    assert [m["category_id"] for m in in_a2] == [categories["C"]["id"]] * 7  # C, sin área, va a la de menor carga
-    for area_queue in (queue, in_a2):
+    unassigned_c_in_least_loaded_area = queue_of(client, a2["id"])
+    assert [m["category_id"] for m in unassigned_c_in_least_loaded_area] == [categories["C"]["id"]] * 7
+    for area_queue in (queue, unassigned_c_in_least_loaded_area):
         assert_contiguous(area_queue)
         assert {(m["phase"], m["red_inspected"], m["blue_inspected"]) for m in area_queue} <= {("pending", False, False)}
 
 
-# Tabla «Exhibición en la cola»
-
-
 @pytest.fixture()
 def in_progress(client, tournament, find_category, set_tournament_status):
-    """Torneo en curso con 3 campeones sin pelea (A, B, C) y una categoría con 4 peleadores (D) en el área 1."""
     a1, a2 = areas_of(client, tournament["id"])
     categories = enroll_field(client, find_category, tournament["id"], {"A": 1, "B": 1, "C": 1, "D": 4})
     assign(client, tournament["id"], a1["id"], categories["D"])
@@ -142,24 +131,24 @@ def test_exhibicion_casos_2_3_5_y_6_area_inexistente_menor_carga_se_mueve_y_al_b
     client, tournament, in_progress
 ):
     a1, a2 = in_progress["a1"], in_progress["a2"]
-    nowhere = client.post(
+    unknown_area = client.post(
         f"/api/v1/tournaments/{tournament['id']}/exhibition-brackets",
         json={"athlete_ids": in_progress["champions"][:2], "area_id": 99999},
     )
-    assert nowhere.status_code == 422  # caso 3
+    assert unknown_area.status_code == 422
     assert client.get(f"/api/v1/tournaments/{tournament['id']}/exhibition-brackets").json() == []
 
     bracket = create_exhibition(client, tournament["id"], in_progress["champions"][:2])
-    assert [m["bracket_id"] for m in queue_of(client, a2["id"])] == [bracket["id"]]  # caso 2: el área de menor carga
+    assert [m["bracket_id"] for m in queue_of(client, a2["id"])] == [bracket["id"]]
 
     exhibition = queue_of(client, a2["id"])[0]
-    moved = client.post(f"/api/v1/matches/{exhibition['id']}/move", json={"area_id": a1["id"]})  # caso 6
+    moved = client.post(f"/api/v1/matches/{exhibition['id']}/move", json={"area_id": a1["id"]})
     assert moved.status_code == 200 and moved.json()["area_id"] == a1["id"]
 
     others = [m["id"] for m in queue_of(client, a1["id"]) if m["id"] != exhibition["id"]]
     assert client.put(f"/api/v1/areas/{a1['id']}/queue", json={"match_ids": [exhibition["id"], *others]}).status_code == 200
 
-    assert client.delete(f"/api/v1/exhibition-brackets/{bracket['id']}").status_code == 204  # caso 5
+    assert client.delete(f"/api/v1/exhibition-brackets/{bracket['id']}").status_code == 204
 
     after = queue_of(client, a1["id"])
     assert [m["id"] for m in after] == others
@@ -177,12 +166,8 @@ def test_exhibicion_caso_2_con_empate_de_carga_va_al_area_de_menor_id(client, to
     assert queue_of(client, a2["id"]) == []
 
 
-# Tabla «Mover y reordenar»
-
-
 @pytest.fixture()
 def board(client, tournament, find_category, set_tournament_status):
-    """En curso. A1: categoría X de 4 (r1 s0, r1 s1, final) y A2: categoría Y de 2 (un combate)."""
     a1, a2 = areas_of(client, tournament["id"])
     categories = enroll_field(client, find_category, tournament["id"], {"A": 4, "B": 2})
     assign(client, tournament["id"], a1["id"], categories["A"])
@@ -201,13 +186,13 @@ def move(client, match, area):
     return client.post(f"/api/v1/matches/{match['id']}/move", json={"area_id": area["id"]})
 
 
-def test_casos_1_2_3_y_7_un_pendiente_movido_va_al_final_del_destino_en_orden_de_llegada(client, board):
+def test_mover_casos_1_2_3_y_7_un_pendiente_movido_va_al_final_del_destino_en_orden_de_llegada(client, board):
     a1, a2, a, m, b, c = (board[key] for key in ("a1", "a2", "a", "m", "b", "c"))
     queue = queue_of(client, a1["id"])
-    assert ids(queue) == [a["id"], m["id"], b["id"]]  # caso 1: todos los combates del área, por número
+    assert ids(queue) == [a["id"], m["id"], b["id"]]
     assert_contiguous(queue)
 
-    resp = move(client, m, a2)  # caso 2
+    resp = move(client, m, a2)
 
     assert resp.status_code == 200 and resp.json()["area_id"] == a2["id"]
     assert ids(queue_of(client, a1["id"])) == [a["id"], b["id"]]
@@ -215,29 +200,27 @@ def test_casos_1_2_3_y_7_un_pendiente_movido_va_al_final_del_destino_en_orden_de
     assert ids(in_a2) == [c["id"], m["id"]] and in_a2[1]["queue_position"] == 2
     assert_contiguous(queue_of(client, a1["id"]))
 
-    assert move(client, a, a1).status_code == 200  # caso 3: a la misma área lo pasa al final
+    assert move(client, a, a1).status_code == 200
     queue = queue_of(client, a1["id"])
     assert ids(queue) == [b["id"], a["id"]]
     assert_contiguous(queue)
 
-    move(client, b, a2)  # caso 7
+    move(client, b, a2)
     move(client, a, a2)
     assert ids(queue_of(client, a2["id"])) == [c["id"], m["id"], b["id"], a["id"]]
 
 
-def test_casos_1_4_5_y_6_no_se_mueve_un_combate_en_combate_ni_terminado_ni_a_otro_torneo_y_se_conserva_la_fase(
+def test_mover_casos_1_4_5_y_6_no_se_mueve_un_combate_en_combate_ni_terminado_ni_a_otro_torneo_y_se_conserva_la_fase(
     client, board, score_rounds, db_session
 ):
     a1, a2, a, m, b, c = (board[key] for key in ("a1", "a2", "a", "m", "b", "c"))
     other = client.post("/api/v1/tournaments", json={"name": "Otra", "date": "2026-11-20", "location": "X"}).json()
     foreign = areas_of(client, other["id"])[0]
 
-    # Caso 5: área inexistente o de otro torneo es 422; un combate inexistente, 404.
     assert client.post(f"/api/v1/matches/{a['id']}/move", json={"area_id": 99999}).status_code == 422
     assert move(client, a, foreign).status_code == 422
     assert client.post("/api/v1/matches/99999/move", json={"area_id": a1["id"]}).status_code == 404
 
-    # Caso 6: un combate llamado o listo conserva fase e inspección.
     match = db_session.get(Match, m["id"])
     match.stored_phase, match.red_inspected, match.blue_inspected = MatchPhase.READY, True, True
     db_session.commit()
@@ -245,7 +228,6 @@ def test_casos_1_4_5_y_6_no_se_mueve_un_combate_en_combate_ni_terminado_ni_a_otr
     assert resp.status_code == 200
     assert (resp.json()["phase"], resp.json()["red_inspected"], resp.json()["blue_inspected"]) == ("ready", True, True)
 
-    # Caso 4: en combate o terminado no se mueve; caso 1: la cola incluye los terminados.
     score_rounds(client, a["id"], (5, 0))
     score_rounds(client, c["id"], (5, 0), (5, 0))
     assert move(client, a, a2).status_code == 409
@@ -254,7 +236,9 @@ def test_casos_1_4_5_y_6_no_se_mueve_un_combate_en_combate_ni_terminado_ni_a_otr
     assert [(m["id"], m["status"]) for m in queue_of(client, a2["id"])] == [(c["id"], "finished"), (m["id"], "pending")]
 
 
-def test_caso_1_la_cola_es_publica_salvo_en_draft_y_reordenar_sin_iniciar_es_409(anon_client, client, draft_tournament):
+def test_mover_caso_1_la_cola_es_publica_salvo_en_draft_y_reordenar_sin_iniciar_es_409(
+    anon_client, client, draft_tournament
+):
     area = areas_of(client, draft_tournament["id"])[0]
 
     assert anon_client.get(f"/api/v1/areas/{area['id']}/queue").status_code == 404
@@ -263,7 +247,9 @@ def test_caso_1_la_cola_es_publica_salvo_en_draft_y_reordenar_sin_iniciar_es_409
     assert client.put(f"/api/v1/areas/{area['id']}/queue", json={"match_ids": []}).status_code == 409
 
 
-def test_caso_8_reordenar_deja_fijos_a_los_no_pendientes(client, tournament, find_category, set_tournament_status, score_rounds):
+def test_mover_caso_8_reordenar_deja_fijos_a_los_no_pendientes(
+    client, tournament, find_category, set_tournament_status, score_rounds
+):
     a1, _ = areas_of(client, tournament["id"])
     categories = enroll_field(client, find_category, tournament["id"], {"A": 2, "B": 4})
     short, long = categories["A"], categories["B"]
@@ -281,7 +267,7 @@ def test_caso_8_reordenar_deja_fijos_a_los_no_pendientes(client, tournament, fin
     assert_contiguous(queue_of(client, a1["id"]))
 
 
-def test_casos_9_y_10_match_ids_distinto_de_los_pendientes_es_422_y_con_el_torneo_terminado_409(
+def test_mover_casos_9_y_10_match_ids_distinto_de_los_pendientes_es_422_y_con_el_torneo_terminado_409(
     client, board, tournament, score_rounds
 ):
     a1, a2, a, m, b, c = (board[key] for key in ("a1", "a2", "a", "m", "b", "c"))
@@ -293,15 +279,19 @@ def test_casos_9_y_10_match_ids_distinto_de_los_pendientes_es_422_y_con_el_torne
         assert resp.status_code == 422, match_ids
         assert keys(queue_of(client, a1["id"])) == before
 
-    rejected([a["id"], m["id"]])  # falta uno
-    rejected([a["id"], m["id"], b["id"], c["id"]])  # uno de otra área
-    rejected([a["id"], a["id"], m["id"], b["id"]])  # caso 10: un id repetido
+    missing_one = [a["id"], m["id"]]
+    rejected(missing_one)
+    with_one_from_other_area = [a["id"], m["id"], b["id"], c["id"]]
+    rejected(with_one_from_other_area)
+    with_repeated_id = [a["id"], a["id"], m["id"], b["id"]]
+    rejected(with_repeated_id)
     score_rounds(client, a["id"], (5, 0), (5, 0))
-    rejected([a["id"], m["id"], b["id"]])  # uno terminado
+    with_finished_one = [a["id"], m["id"], b["id"]]
+    rejected(with_finished_one)
     score_rounds(client, m["id"], (5, 0))
-    rejected([m["id"], b["id"]])  # uno en combate
+    with_one_in_combat = [m["id"], b["id"]]
+    rejected(with_one_in_combat)
 
-    # Mover y reordenar solo con el torneo en curso.
     client.post(f"/api/v1/matches/{m['id']}/rounds", json={"round_number": 2, "red_points": 5, "blue_points": 0})
     for match in (b, c):
         score_rounds(client, match["id"], (5, 0), (5, 0))

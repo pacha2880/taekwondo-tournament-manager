@@ -1,5 +1,3 @@
-"""Al empezar el torneo se cierra el pesaje: los que no se presentaron o no decidieron quedan fuera."""
-
 import pytest
 
 
@@ -37,7 +35,7 @@ def _start(client, tournament):
     return resp.json()
 
 
-def test_start_resolves_every_undecided_registration_and_lists_who_did_not_show_up_only_in_this_tournament(
+def test_start_resolves_every_undecided_registration_and_lists_who_did_not_show_up_by_category_and_name_in_this_tournament(
     client, tournament, category, register, find_category, set_tournament_status
 ):
     other = client.post(
@@ -63,7 +61,7 @@ def test_start_resolves_every_undecided_registration_and_lists_who_did_not_show_
     assert [_status_of(client, r) for r in (cleared, failed_first, second_allowed, second_failed, zoe, ana)] == [
         "cleared", "disqualified", "disqualified", "disqualified", "no_show", "no_show",
     ]
-    assert not_weighed_in == [  # por categoría y nombre
+    assert not_weighed_in == [
         {
             "registration_id": r["id"], "athlete_id": r["athlete_id"], "name": name, "club": "Dojang Central",
             "category_id": category["id"], "category_name": category["name"],
