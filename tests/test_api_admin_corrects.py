@@ -1,5 +1,3 @@
-"""Tabla «El admin corrige hasta iniciar» de la 0.13.0 (docs/BACKLOG.md). El número de cada caso es la fila de la tabla."""
-
 import pytest
 
 from app.models import Athlete, Tournament, TournamentStatus
@@ -23,14 +21,18 @@ def listed(client, tournament):
 
 @pytest.fixture()
 def other_category(find_category, tournament):
-    """La de 41.1–45 kg: el atleta del fixture (40.5 kg) no encaja hasta que se le sube el peso."""
     return find_category(tournament["id"], "male", "Cadete", "41.1–45 kg")
 
 
-def set_weight_in_db(db_session, athlete, weight_kg):
-    """Cambia el peso sin pasar por el PATCH (que no deja dejar a un inscrito fuera de su categoría)."""
-    db_session.get(Athlete, athlete["id"]).weight_kg = weight_kg
+def _update_in_db_since_patch_refuses_leaving_a_registration_out_of_its_category(db_session, athlete, **fields):
+    row = db_session.get(Athlete, athlete["id"])
+    for field, value in fields.items():
+        setattr(row, field, value)
     db_session.commit()
+
+
+def set_weight_in_db(db_session, athlete, weight_kg):
+    _update_in_db_since_patch_refuses_leaving_a_registration_out_of_its_category(db_session, athlete, weight_kg=weight_kg)
 
 
 def new_athlete(client, club, name, ci, **overrides):
@@ -75,7 +77,6 @@ def test_caso_3_cambiar_de_categoria_reinicia_el_pesaje_y_borra_los_pesos_y_solo
     client, db_session, athlete, category, other_category, tournament, set_tournament_status
 ):
     registration = register(client, athlete, category).json()
-    # Con inscripciones abiertas.
     set_weight_in_db(db_session, athlete, 43)
     resp = change_category(client, registration, other_category)
     assert (resp.status_code, resp.json()["category"]["id"], resp.json()["weigh_in_status"]) == (200, other_category["id"], "pending")
@@ -84,10 +85,12 @@ def test_caso_3_cambiar_de_categoria_reinicia_el_pesaje_y_borra_los_pesos_y_solo
 
     set_tournament_status(client, tournament["id"], "weigh_in")
     weigh(client, registration, 40.5)
-    # A la misma categoría no cambia nada.
-    same = change_category(client, registration, category)
-    assert (same.status_code, same.json()["weigh_in_status"], same.json()["first_weight_kg"]) == (200, "cleared", 40.5)
-    # Donde no encaja, o en otro torneo, es 422; lo que no existe, 404. Nada cambia.
+    same_category_changes_nothing = change_category(client, registration, category)
+    assert (
+        same_category_changes_nothing.status_code,
+        same_category_changes_nothing.json()["weigh_in_status"],
+        same_category_changes_nothing.json()["first_weight_kg"],
+    ) == (200, "cleared", 40.5)
     other = client.post("/api/v1/tournaments", json={"name": "Otra Copa", "date": "2027-03-01", "location": "La Paz"}).json()
     foreign = client.get("/api/v1/categories", params={"tournament_id": other["id"]}).json()[0]
     assert change_category(client, registration, other_category).status_code == 422
@@ -104,11 +107,11 @@ def test_caso_3_cambiar_de_categoria_reinicia_el_pesaje_y_borra_los_pesos_y_solo
     assert (body["weigh_in_status"], body["first_weight_kg"], body["second_weight_kg"]) == ("pending", None, None)
     assert [r["category"]["id"] for r in listed(client, tournament)] == [other_category["id"]]
 
-    # A Festival queda `not_required`, sin pesos.
     weigh(client, registration, 43)
-    row = db_session.get(Athlete, athlete["id"])
-    row.birth_date = row.birth_date.replace(year=2018)  # el PATCH no deja dejar a un inscrito fuera de su categoría
-    db_session.commit()
+    birth_date = db_session.get(Athlete, athlete["id"]).birth_date
+    _update_in_db_since_patch_refuses_leaving_a_registration_out_of_its_category(
+        db_session, athlete, birth_date=birth_date.replace(year=2018)
+    )
     resp = change_category(client, registration, festival_category(db_session, tournament))
     assert (resp.status_code, resp.json()["weigh_in_status"]) == (200, "not_required")
     assert (resp.json()["first_weight_kg"], resp.json()["second_weight_kg"]) == (None, None)
@@ -121,7 +124,8 @@ def test_casos_4_4b_5_en_pesaje_un_cambio_que_no_lo_saca_es_200_y_uno_que_lo_sac
     set_tournament_status(client, tournament["id"], "weigh_in")
     url = f"/api/v1/athletes/{athlete['id']}"
 
-    for change in ({"weight_kg": 41}, {"grade": "kup_7"}, {"name": "Juan P."}):  # caso 5: no lo saca de su categoría
+    changes_that_keep_the_category = ({"weight_kg": 41}, {"grade": "kup_7"}, {"name": "Juan P."})
+    for change in changes_that_keep_the_category:
         assert client.patch(url, json=change).status_code == 200, change
     assert len(listed(client, tournament)) == 1
 
@@ -181,7 +185,6 @@ def test_casos_6_10_start_sortea_con_las_inscripciones_de_ese_momento_y_despues_
         assert client.delete(f"{REGISTRATIONS}/{first['id']}").status_code == 409, stage
         assert change_category(client, first, other_category).status_code == 409, stage
         assert len(listed(client, tournament)) == 2
-        # El PATCH del atleta sigue como antes: en curso, 409 si lo saca de su categoría; finalizado, 200.
         assert client.patch(f"/api/v1/athletes/{athlete['id']}", json={"weight_kg": 50}).status_code == (409 if stage == "in_progress" else 200)
 
 
