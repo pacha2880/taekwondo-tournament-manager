@@ -1,5 +1,3 @@
-"""Premiación y datos del acta de la 0.12.0 (tablas «Premiación» y «Datos para el acta»): el número de cada caso es la fila."""
-
 import pytest
 
 from app.models import Registration, WeighInStatus
@@ -22,17 +20,14 @@ AWARD_KEYS = {
 
 @pytest.fixture()
 def start_with(client, club, category, tournament, register_n_athletes, set_tournament_status, generate_bracket, db_session):
-    """Inscribe `n` atletas, descalifica a los de los índices dados e inicia el torneo (sortea la llave).
-    Devuelve las inscripciones, en el orden en que se inscribieron."""
-
-    def _start(n, disqualified=()):
-        registrations = register_n_athletes(client, club, category, n)
+    def _start(n, disqualified_indexes=()):
+        registrations_in_order = register_n_athletes(client, club, category, n)
         set_tournament_status(client, tournament["id"], "weigh_in")
-        for index in disqualified:
-            db_session.get(Registration, registrations[index]["id"]).weigh_in_status = WeighInStatus.DISQUALIFIED
+        for index in disqualified_indexes:
+            db_session.get(Registration, registrations_in_order[index]["id"]).weigh_in_status = WeighInStatus.DISQUALIFIED
         db_session.commit()
         generate_bracket(client, category)
-        return registrations
+        return registrations_in_order
 
     return _start
 
@@ -44,15 +39,13 @@ def matches(client, category):
 
 @pytest.fixture()
 def play_round(matches, client, score_rounds):
-    """Juega los combates listos de una ronda; en cada uno gana el lado rojo."""
-
-    def _play_round(round_number):
+    def _play_ready_matches_of_round_red_wins(round_number):
         for match in matches():
             ready = match["athlete_red_id"] and match["athlete_blue_id"] and match["status"] == "pending"
             if match["round_number"] == round_number and ready:
                 assert score_rounds(client, match["id"], (10, 0), (10, 0))[-1].status_code == 201
 
-    return _play_round
+    return _play_ready_matches_of_round_red_wins
 
 
 @pytest.fixture()
@@ -67,7 +60,6 @@ def awards(client, tournament):
 
 @pytest.fixture()
 def places(awards, category):
-    """{athlete_id: (place_min, place_max)} de la categoría."""
     return lambda: {a["athlete_id"]: (a["place_min"], a["place_max"]) for a in awards() if a["category_id"] == category["id"]}
 
 
@@ -76,8 +68,7 @@ def podium_of(client, tournament, category):
     return next(p for p in podiums if p["category_id"] == category["id"])
 
 
-def lost_in_round(matches, round_number):
-    """Los atletas que perdieron peleando un combate de esa ronda."""
+def lost_fighting_in_round(matches, round_number):
     return [
         next(a for a in (m["athlete_red_id"], m["athlete_blue_id"]) if a != m["winner_id"])
         for m in matches
@@ -103,31 +94,27 @@ def test_casos_1_2_4_5_12_the_places_of_a_bracket_of_four_as_it_is_played(
     client, tournament, category, start_with, awards, places, play_round, matches
 ):
     registrations = start_with(4)
-    # Caso 2: quien sigue compitiendo no tiene lugar, y marcar su entrega es 409 (caso 12).
     assert places() == {r["athlete_id"]: (None, None) for r in registrations}
     assert client.put(f"/api/v1/registrations/{registrations[0]['id']}/award").status_code == 409
     assert client.put("/api/v1/registrations/99999/award").status_code == 404
     assert client.delete("/api/v1/registrations/99999/award").status_code == 404
 
     play_round(1)
-    # Caso 1: una fila por inscripción, sin datos privados, por lugar (los que siguen compitiendo, al final).
     rows = awards()
     assert {r["registration_id"] for r in rows} == {r["id"] for r in registrations} and len(rows) == 4
     assert all(r.keys() == AWARD_KEYS for r in rows)
     assert all(r["club_name"] == "Dojang Central" for r in rows)
     assert all((r["category_id"], r["category_name"]) == (category["id"], category["name"]) for r in rows)
     mins = [r["place_min"] for r in rows]
-    assert mins == sorted(mins, key=lambda p: (p is None, p or 0))
-    # Caso 4: quien pierde una semifinal es 3 a 4 hasta que se decide la final.
-    semifinal_losers = lost_in_round(matches(), 1)
+    still_competing_last = lambda place: (place is None, place or 0)
+    assert mins == sorted(mins, key=still_competing_last)
+    semifinal_losers = lost_fighting_in_round(matches(), 1)
     assert [places()[a] for a in semifinal_losers] == [(3, 4)] * 2
 
     play_round(2)
-    # Caso 4: decidida la final, el bronce del podio es 3 y el otro 4.
     bronze = podium_of(client, tournament, category)["bronze"]["id"]
     other = next(a for a in semifinal_losers if a != bronze)
     assert (places()[bronze], places()[other]) == ((3, 3), (4, 4))
-    # Caso 5: leer la premiación no cambia el podio ni el ranking.
     podium_and_ranking = lambda: [client.get(f"/api/v1/tournaments/{tournament['id']}/{p}").json() for p in ("podiums", "ranking")]
     before = podium_and_ranking()
     assert client.get(f"/api/v1/tournaments/{tournament['id']}/awards").status_code == 200
@@ -137,7 +124,6 @@ def test_casos_1_2_4_5_12_the_places_of_a_bracket_of_four_as_it_is_played(
 def test_caso_11_y_acta_1_3_delivery_and_scoresheet_of_a_bracket_of_four(client, tournament, category, start_with, play_round, awards, clock):
     start_with(4)
     play_round(1)
-    # Caso 11: marcar una entrega guarda cuándo y quién, y repetirla no cambia nada.
     [loser, _] = [r for r in awards() if r["place_min"] == 3]
     url = f"/api/v1/registrations/{loser['registration_id']}/award"
     first = client.put(url)
@@ -148,14 +134,12 @@ def test_caso_11_y_acta_1_3_delivery_and_scoresheet_of_a_bracket_of_four(client,
     assert first.json().keys() == AWARD_KEYS
     assert (first.json()["award_delivered"], first.json()["award_delivered_by"]) == (True, "admin")
     assert first.json()["award_delivered_at"] == "2025-11-01T12:00:00Z"
-    # Acta 3: nunca muestra CI, fecha de nacimiento ni peso.
     response = client.get(f"/api/v1/categories/{category['id']}/scoresheet")
     assert response.status_code == 200
     assert not {"ci", "birth_date", "weight_kg", "first_weight_kg", "second_weight_kg"} & all_keys(response.json())
     assert "70000" not in response.text and "2012-01-01" not in response.text
 
     play_round(2)
-    # Acta 1: una categoría con llave trae el torneo, los combates y los lugares.
     sheet = scoresheet_of(client, category)
     assert sheet["tournament_name"] == tournament["name"]
     assert (sheet["tournament_date"], sheet["tournament_location"]) == (tournament["date"], tournament["location"])
@@ -173,12 +157,12 @@ def test_caso_11_y_acta_1_3_delivery_and_scoresheet_of_a_bracket_of_four(client,
 def test_casos_6_13_14_y_acta_2_the_only_registrant_is_first_and_the_delivery_can_be_unmarked(client, category, start_with, places, awards):
     [registration] = start_with(1)
 
-    assert places() == {registration["athlete_id"]: (1, 1)}  # caso 6: sin llave, primero desde el inicio
-    assert not {k for k in awards()[0] if "medal" in k or "certificate" in k}  # caso 14: lo que se entrega no se guarda
-    sheet = scoresheet_of(client, category)  # acta 2: sin llave, lista a los inscritos con su lugar
+    assert places() == {registration["athlete_id"]: (1, 1)}
+    stored_medal_or_certificate_fields = {k for k in awards()[0] if "medal" in k or "certificate" in k}
+    assert not stored_medal_or_certificate_fields
+    sheet = scoresheet_of(client, category)
     assert sheet["matches"] == []
     assert [(p["athlete_id"], p["place_min"]) for p in sheet["places"]] == [(registration["athlete_id"], 1)]
-    # Caso 13: desmarcar una entrega la limpia.
     url = f"/api/v1/registrations/{registration['id']}/award"
     assert client.put(url).status_code == 200
     resp = client.delete(url)
@@ -191,20 +175,17 @@ def test_casos_3_5_7_the_places_of_a_bracket_of_eight_with_an_absent_athlete(cli
     start_with(8)
     first_round = next(m for m in matches() if m["round_number"] == 1)
     absent = first_round["athlete_blue_id"]
-    # Caso 7: quien no se presentó tiene el lugar de la ronda donde quedó eliminado.
     assert client.post(f"/api/v1/matches/{first_round['id']}/forfeit", json={"athlete_id": absent}).status_code == 200
     assert places()[absent] == (5, 8)
     assert places()[first_round["athlete_red_id"]] == (None, None)
 
     play_round(1)
-    # Caso 3: quien perdió antes de las semifinales tiene un rango según la ronda.
-    losers = lost_in_round(matches(), 1)
+    losers = lost_fighting_in_round(matches(), 1)
     assert len(losers) == 3
     assert [places()[a] for a in losers] == [(5, 8)] * 3
 
     play_round(2)
     play_round(3)
-    # Caso 5: oro y plata son 1 y 2, del podio.
     podium = podium_of(client, tournament, category)
     found = places()
     assert (found[podium["gold"]["id"]], found[podium["silver"]["id"]], found[podium["bronze"]["id"]]) == ((1, 1), (2, 2), (3, 3))
@@ -214,12 +195,12 @@ def test_casos_3_5_7_the_places_of_a_bracket_of_eight_with_an_absent_athlete(cli
 def test_caso_3_in_a_bracket_of_16_who_lost_in_round_1_is_9_to_16_and_in_round_2_is_5_to_8(start_with, places, play_round, matches):
     start_with(16)
     play_round(1)
-    losers = lost_in_round(matches(), 1)
+    losers = lost_fighting_in_round(matches(), 1)
     assert len(losers) == 8
     assert [places()[a] for a in losers] == [(9, 16)] * 8
 
     play_round(2)
-    assert [places()[a] for a in lost_in_round(matches(), 2)] == [(5, 8)] * 4
+    assert [places()[a] for a in lost_fighting_in_round(matches(), 2)] == [(5, 8)] * 4
 
 
 def test_caso_5_with_a_withdrawal_in_a_semifinal_places_1_to_3_are_the_podium(
@@ -240,7 +221,7 @@ def test_caso_5_with_a_withdrawal_in_a_semifinal_places_1_to_3_are_the_podium(
 
 
 def test_caso_8_a_weigh_in_disqualified_has_no_place_and_no_delivery(client, start_with, places, play_round):
-    registrations = start_with(4, disqualified=[0])
+    registrations = start_with(4, disqualified_indexes=[0])
     play_round(1)
     disqualified = registrations[0]
 
@@ -264,14 +245,11 @@ def test_casos_1_9_10_y_acta_5_rows_by_category_festival_without_place_and_no_ex
     create_exhibition(client, tournament["id"], champions)
     with_rows = {festival["id"], *(c["id"] for c in categories.values())}
 
-    # Casos 1 y 10: por categoría, en el orden de las categorías, y las llaves de exhibición no aparecen.
     assert [r["category_id"] for r in awards()] == [c["id"] for c in listed if c["id"] in with_rows]
-    # Caso 9: Festival no tiene lugar, pero cada niño puede recibir su premio.
     [row] = [r for r in awards() if r["category_id"] == festival["id"]]
     assert (row["place_min"], row["place_max"], row["award_delivered"]) == (None, None, False)
     assert client.put(f"/api/v1/registrations/{registration['id']}/award").status_code == 200
     assert [r["award_delivered"] for r in awards() if r["category_id"] == festival["id"]] == [True]
-    # Acta 5: los combates de exhibición no están en ningún acta.
     assert all(scoresheet_of(client, c)["matches"] == [] for c in categories.values())
 
 

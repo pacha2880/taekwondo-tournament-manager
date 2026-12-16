@@ -17,7 +17,6 @@ def test_list_categories_by_tournament_grade_group_gender_and_registrants_with_t
     assert {c["is_festival"] for c in listed if c["age_label"] == "Festival"} == {True}
     assert {c["is_festival"] for c in listed if c["age_label"] != "Festival"} == {False}
     assert category["is_festival"] is False
-    # Las que solo difieren en el grupo de grado tienen nombres distintos; Festival no tiene grupo.
     novices = find_category(tournament["id"], "male", "Cadete", "37.1–41 kg", grade_group="Novatos")
     assert category["name"] == "Principiantes · Cadete · Masculino · 37.1–41 kg"
     assert novices["name"] == "Novatos · Cadete · Masculino · 37.1–41 kg"
@@ -86,7 +85,8 @@ def _athlete_payload(club, name, **changes):
 def test_eligible_athletes_are_those_that_fit_registered_or_not_sorted_by_name(anon_client, client, club, athlete, category):
     url = f"/api/v1/categories/{category['id']}/eligible-athletes"
     client.post("/api/v1/registrations", json={"athlete_id": athlete["id"], "category_id": category["id"]})
-    assert [a["id"] for a in client.get(url).json()] == [athlete["id"]]  # ya inscrito, igual aparece
+    already_registered_still_listed = [a["id"] for a in client.get(url).json()]
+    assert already_registered_still_listed == [athlete["id"]]
     client.post("/api/v1/athletes", json=_athlete_payload(club, "Ana Zeta"))
     client.post("/api/v1/athletes", json=_athlete_payload(club, "Abel Alto"))
     for name, change in [

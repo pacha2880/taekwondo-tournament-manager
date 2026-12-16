@@ -31,8 +31,7 @@ def _register(client, athlete, category):
     return resp.json()
 
 
-def _as_read(created):
-    """Lo que devuelve un `GET`: lo mismo que el `POST` o el `PATCH`, sin el aviso de parecidos."""
+def _as_get_without_write_only_warnings(created):
     return {key: value for key, value in created.items() if key not in ("similar_athlete_ids", "moved_registrations", "withdrawn_category_ids")}
 
 
@@ -63,7 +62,7 @@ def test_ci_is_optional_normalized_and_blank_means_no_ci(client, club, athlete):
     without_field = _athlete_payload(club)
     del without_field["ci"]
     for n, body in enumerate([without_field, _athlete_payload(club, ci=None), _athlete_payload(club, ci=""), _athlete_payload(club, ci="   ")]):
-        resp = client.post("/api/v1/athletes", json={**body, "name": f"Sin CI {n}"})  # varios sin CI conviven
+        resp = client.post("/api/v1/athletes", json={**body, "name": f"Sin CI {n}"})
         assert (resp.status_code, resp.json()["ci"]) == (201, None)
 
     resp = client.post("/api/v1/athletes", json=_athlete_payload(club, ci="  1234567-1a "))
@@ -92,12 +91,11 @@ def test_ci_is_unique_ignoring_case_and_spaces_but_the_complement_makes_another_
 def test_weight_is_finite_with_one_decimal_at_most(client, club, athlete):
     created = client.post("/api/v1/athletes", json=_athlete_payload(club, weight_kg=48.05))
     updated = client.patch(f"/api/v1/athletes/{athlete['id']}", json={"weight_kg": 48.05})
-    # json.dumps writes the non-standard `Infinity` token, which the API's JSON parser accepts.
-    infinite = json.dumps(_athlete_payload(club, weight_kg=float("inf")))
+    infinite_as_nonstandard_json_token = json.dumps(_athlete_payload(club, weight_kg=float("inf")))
 
     assert created.status_code == updated.status_code == 422
     assert "un decimal como máximo" in created.json()["detail"][0]["msg"]
-    assert client.post("/api/v1/athletes", content=infinite, headers={"Content-Type": "application/json"}).status_code == 422
+    assert client.post("/api/v1/athletes", content=infinite_as_nonstandard_json_token, headers={"Content-Type": "application/json"}).status_code == 422
     assert client.post("/api/v1/athletes", json=_athlete_payload(club, weight_kg=48.1)).status_code == 201
 
 
@@ -158,14 +156,14 @@ def test_update_that_no_longer_fits_needs_confirmation_and_then_moves_the_regist
 
     assert unconfirmed.status_code == 409
     assert "Este cambio retira al atleta de: Principiantes · Cadete · Masculino · 37.1–41 kg (Copa Nacional)" in unconfirmed.json()["detail"]
-    assert client.get(url).json() == _as_read(athlete)
+    assert client.get(url).json() == _as_get_without_write_only_warnings(athlete)
     assert len(_registrations(client, category)) == 1
 
     resp = client.patch(url, params={"confirm_withdrawal": True}, json=change)
 
     assert resp.status_code == 200
     body = resp.json()
-    assert {k: body[k] for k in _as_read(athlete)} == {**_as_read(athlete), **change}
+    assert {k: body[k] for k in _as_get_without_write_only_warnings(athlete)} == {**_as_get_without_write_only_warnings(athlete), **change}
     assert _registrations(client, category) == []
     moved = client.get("/api/v1/registrations").json()
     assert [(r["id"], r["weigh_in_status"]) for r in moved] == [(registration["id"], "pending")]
@@ -186,7 +184,6 @@ def test_confirmed_update_withdraws_the_athlete_when_it_fits_no_category_of_the_
 
 
 def test_in_progress_only_changes_that_still_fit_are_allowed(client, athlete, category, tournament, set_tournament_status):
-    # en weigh_in el admin confirma el retiro (test_api_admin_corrects.py)
     _register(client, athlete, category)
     set_tournament_status(client, tournament["id"], "in_progress")
     url = f"/api/v1/athletes/{athlete['id']}"
@@ -195,7 +192,7 @@ def test_in_progress_only_changes_that_still_fit_are_allowed(client, athlete, ca
         resp = client.patch(url, params=params, json=change)
         assert resp.status_code == 409, change
         assert "torneo «Copa Nacional»" in resp.json()["detail"]
-        assert client.get(url).json() == _as_read(athlete)
+        assert client.get(url).json() == _as_get_without_write_only_warnings(athlete)
 
     still_fits = client.patch(url, json={"weight_kg": 41})
     other_fields = client.patch(url, json={"name": "Juan P.", "grade": "kup_7", "weight_kg": 41, "gender": "male"})
@@ -212,9 +209,9 @@ def test_only_tournaments_with_open_registration_withdraw_the_athlete(
     set_tournament_status(client, tournament["id"], "finished")
     url = f"/api/v1/athletes/{athlete['id']}"
 
-    after_finished = client.patch(url, json={"weight_kg": 50})  # un torneo terminado no pide confirmar nada
+    finished_tournament_needs_no_confirmation = client.patch(url, json={"weight_kg": 50})
 
-    assert after_finished.status_code == 200
+    assert finished_tournament_needs_no_confirmation.status_code == 200
     assert len(_registrations(client, category)) == 1
 
     client.patch(url, json={"weight_kg": athlete["weight_kg"]})
@@ -241,15 +238,16 @@ def test_search_by_name_or_ci_ignores_case_accents_and_spaces(client, club):
         assert resp.status_code == 200
         return [athlete["name"] for athlete in resp.json()]
 
-    everyone = ["Ana Pérez", "Luis Núñez", "María Quispe"]
-    assert [a["name"] for a in client.get("/api/v1/athletes").json()] == everyone  # ordenados por nombre
-    assert search("") == search("   ") == everyone
+    everyone_by_name = ["Ana Pérez", "Luis Núñez", "María Quispe"]
+    assert [a["name"] for a in client.get("/api/v1/athletes").json()] == everyone_by_name
+    assert search("") == search("   ") == everyone_by_name
     for q in ["perez", "PÉREZ", "pérez", "  ana  ", "a pe", "1234567", "2345"]:
         assert search(q) == ["Ana Pérez"], q
     for q in ["nunez", "núñez", "7654321-1a", "-1A"]:
         assert search(q) == ["Luis Núñez"], q
     assert search("quispe") == ["María Quispe"]
-    assert search("none") == []  # el que no tiene CI no se encuentra por «None»
+    athlete_without_ci_is_not_found_by_none = search("none")
+    assert athlete_without_ci_is_not_found_by_none == []
     assert search("zzz") == []
 
 

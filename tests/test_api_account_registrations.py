@@ -1,9 +1,7 @@
-"""Tabla «Inscripción pública» de la 0.13.0 (docs/BACKLOG.md). El número de cada caso es la fila de la tabla."""
-
 import pytest
 
 from app.models import Athlete, Grade
-from tests.account_scene import ACCOUNT, ana, beto, create_my_athlete, festival_category, my_account_id  # noqa: F401 (fixtures)
+from tests.account_scene import ACCOUNT, ana, beto, create_my_athlete, festival_category, my_account_id  # noqa: F401
 
 NOT_OPEN = "Las inscripciones no están abiertas"
 
@@ -21,6 +19,11 @@ def admin_register(client, athlete, category):
     return client.post("/api/v1/registrations", json={"athlete_id": athlete["id"], "category_id": category["id"]})
 
 
+def _regrade_in_db_since_patch_refuses_a_grade_that_breaks_a_registration(db_session, athlete_id, grade):
+    db_session.get(Athlete, athlete_id).grade = grade
+    db_session.commit()
+
+
 def test_casos_1_4_9_la_cuenta_inscribe_a_su_atleta_una_vez_y_el_admin_sigue_inscribiendo_a_cualquiera(
     anon_client, client, ana, club, mine, category, athlete
 ):
@@ -30,11 +33,8 @@ def test_casos_1_4_9_la_cuenta_inscribe_a_su_atleta_una_vez_y_el_admin_sigue_ins
     body = resp.json()
     assert (body["athlete"]["id"], body["category"]["id"], body["weigh_in_status"]) == (mine["id"], category["id"], "pending")
     assert body["registered_by_account_id"] == my_account_id(anon_client, ana)
-    # Caso 4: el segundo POST del mismo atleta no deja otra inscripción (la simultaneidad real con el bloqueo del torneo
-    # la prueba `tests/chaos/test_concurrent_accounts.py` en Postgres).
     assert enroll(anon_client, ana, mine, category).status_code == 409
     assert [r["id"] for r in client.get("/api/v1/registrations").json()] == [body["id"]]
-    # Caso 9: el admin inscribe a un atleta con cuenta y a uno sin cuenta; `registered_by_account_id` queda nulo.
     with_account = admin_register(client, create_my_athlete(anon_client, ana, club, name="Otro", ci="5000009"), category)
     without_account = admin_register(client, athlete, category)
     assert (with_account.status_code, without_account.status_code) == (201, 201)
@@ -45,19 +45,17 @@ def test_casos_1_4_9_la_cuenta_inscribe_a_su_atleta_una_vez_y_el_admin_sigue_ins
 def test_caso_2_las_reglas_de_post_registrations_valen_igual_para_la_cuenta_y_para_el_admin(
     anon_client, client, db_session, ana, club, tournament, category, find_category, set_tournament_status
 ):
-    """Una sola regla para las dos rutas: mismo código y mismo mensaje con la cuenta que con el admin."""
     expected = {
         "mismatch": (422, "El peso del atleta es mayor al máximo de la categoría"),
         "same_category": (409, "El atleta ya está inscrito en esta categoría"),
         "other_category": (409, "El atleta ya está inscrito en otra categoría de este torneo"),
-        "not_open": (409, NOT_OPEN),  # al final: deja el torneo en curso
+        "not_open": (409, NOT_OPEN),
     }
     novatos = find_category(tournament["id"], "male", "Cadete", "37.1–41 kg", grade_group="Novatos")
     routes = {"account": lambda a, c: enroll(anon_client, ana, a, c), "admin": lambda a, c: admin_register(client, a, c)}
     ci = iter(range(5000001, 5000100))
     outcomes = {}
 
-    # En Festival la inscripción de la cuenta nace `not_required`.
     child = create_my_athlete(anon_client, ana, club, name="Pequeño", ci=None, birth_date="2018-03-01", grade="kup_1", weight_kg=30)
     resp = enroll(anon_client, ana, child, festival_category(db_session, tournament))
     assert (resp.status_code, resp.json()["weigh_in_status"]) == (201, "not_required")
@@ -74,8 +72,7 @@ def test_caso_2_las_reglas_de_post_registrations_valen_igual_para_la_cuenta_y_pa
                 assert register(who, category).status_code == 201
             elif scenario == "other_category":
                 assert register(who, category).status_code == 201
-                db_session.get(Athlete, who["id"]).grade = Grade.KUP_5  # el PATCH no deja cambiar el grado con una inscripción que ya no encaja
-                db_session.commit()
+                _regrade_in_db_since_patch_refuses_a_grade_that_breaks_a_registration(db_session, who["id"], Grade.KUP_5)
                 target = novatos
             resp = register(who, target)
             outcomes.setdefault(scenario, []).append((resp.status_code, resp.json()["detail"]))

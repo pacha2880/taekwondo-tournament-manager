@@ -2,7 +2,8 @@ def test_the_bracket_is_not_created_by_hand_nor_drawn_with_fewer_than_two_athlet
     client, club, category, register_n_athletes, generate_bracket
 ):
     assert client.post(f"/api/v1/categories/{category['id']}/bracket").status_code == 405
-    assert client.get(f"/api/v1/categories/{category['id']}/bracket").status_code == 404  # antes del sorteo
+    before_the_draw = client.get(f"/api/v1/categories/{category['id']}/bracket")
+    assert before_the_draw.status_code == 404
     register_n_athletes(client, club, category, 1)
 
     assert generate_bracket(client, category).status_code == 404
@@ -19,7 +20,7 @@ def test_a_bracket_of_five_athletes_has_three_byes_whose_winners_are_already_in_
 
     assert bracket["size"] == 8
     matches = bracket["matches"]
-    assert len(matches) == 7  # 4 + 2 + 1
+    assert len(matches) == 4 + 2 + 1
     round1 = [m for m in matches if m["round_number"] == 1]
     assert len(round1) == 4
     byes = [m for m in round1 if m["status"] == "bye"]
@@ -32,7 +33,6 @@ def test_a_bracket_of_five_athletes_has_three_byes_whose_winners_are_already_in_
     [pending] = [m for m in round1 if m["status"] == "pending"]
     assert pending["athlete_red_id"] is not None
     assert pending["athlete_blue_id"] is not None
-    # Los nombres de los atletas van sin el club.
-    names = {pending["athlete_red_name"], pending["athlete_blue_name"]}
-    assert len(names) == 2 and names <= {f"Atleta {i}" for i in range(5)}
+    names_without_club = {pending["athlete_red_name"], pending["athlete_blue_name"]}
+    assert len(names_without_club) == 2 and names_without_club <= {f"Atleta {i}" for i in range(5)}
     assert client.get(f"/api/v1/categories/{category['id']}/bracket").json()["id"] == bracket["id"]
