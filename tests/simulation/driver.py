@@ -280,8 +280,13 @@ class Simulation:
         podiums = {p["category_id"]: p for p in self.anon.get(f"{url}/podiums")}
         festival_ids = {c["id"] for c in self.categories if c["age_label"] == "Festival"}
         poomsae_ids = {c["id"] for c in self.categories if c["discipline"] == "poomsae"}
-        assert set(podiums) == {c["id"] for c in self.categories} - festival_ids - poomsae_ids, "T3: el podio no trae una entrada por categoría de combate no Festival"
+        assert set(podiums) == {c["id"] for c in self.categories} - festival_ids, "T3: el podio no trae una entrada por categoría no Festival"
+        for category_id in poomsae_ids:
+            empty = {"gold": None, "silver": None, "bronze": None, "without_fight": False}
+            assert {k: podiums[category_id][k] for k in empty} == empty, f"T3: podio de poomsae sin puntajes: {podiums[category_id]}"
         for category_id, podium in podiums.items():
+            if category_id in poomsae_ids:
+                continue
             registrations = [r for r in self.registrations.values() if r["category"]["id"] == category_id]
             medals, without_fight = inv.expected_medals(self.brackets.get(category_id), registrations)
             inv.check_medals(medals, self.disqualified)

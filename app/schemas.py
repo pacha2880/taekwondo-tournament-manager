@@ -407,7 +407,7 @@ class CategoryPodiumRead(BaseModel):
     without_fight: bool = Field(
         description="`true` si el oro es el único inscrito habilitado de una categoría sin llave, o el campeón de una "
         "llave cuyas victorias fueron todas pases directos o walkovers automáticos (ni peleó ni ganó por retiro). "
-        "Define quién es candidato a exhibición."
+        "Define quién es candidato a exhibición. Siempre `false` en poomsae."
     )
 
 
@@ -415,7 +415,9 @@ class ClubRankingRead(BaseModel):
     club_id: int = Field(description="Id del club.")
     club_name: str = Field(description="Nombre del club.", examples=["Dojang Central"])
     points: int = Field(description="Puntos del club, con la tabla de puntos del torneo (`points_*`).")
-    gold: int = Field(description="Oros del club: campeones de una llave, aunque hayan ganado por descalificados.")
+    gold: int = Field(
+        description="Oros del club: campeones de una llave, aunque hayan ganado por descalificados, y los de poomsae."
+    )
     silver: int = Field(description="Platas del club.")
     bronze: int = Field(description="Bronces del club.")
     without_fight: int = Field(description="Únicos inscritos del club en una categoría sin llave (no cuentan como oro).")
