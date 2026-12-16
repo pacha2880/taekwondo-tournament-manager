@@ -626,7 +626,7 @@ Parecido = mismo nombre normalizado (sin tildes, sin mayúsculas y sin espacios 
 
 ## 0.14.0 — Poomsae y las dos modalidades
 
-- [ ] **Poomsae**:
+- [x] **Poomsae**:
   - Lo que ve Abel está en [`para-abel/poomsae.md`](para-abel/poomsae.md).
   - Categorías por grado, edad y género, sin peso.
   - Categorías sin llave: una lista con el puntaje de cada competidor (hasta 4 decimales), ordenada por puntaje.
@@ -642,7 +642,7 @@ Parecido = mismo nombre normalizado (sin tildes, sin mayúsculas y sin espacios 
   - No entra a la cola de combates: la categoría entera se hace de una vez, en el área que le asigne el admin.
   - [x] Puntaje, corrección y clasificación (tablas «Puntaje», «Corregir» y «Clasificación»), con la guarda de `finish`.
   - [x] Medallas, podio, ranking de clubes y premiación (tablas «Medallas y podio», «Ranking de clubes» y «Premiación»), con los mínimos de medalla por grupo de grado.
-  - [ ] Ausente en poomsae (tabla «Ausente en poomsae»): «no se presentó» o «se retiró», que `finish` acepta en lugar del puntaje.
+  - [x] Ausente en poomsae (tabla «Ausente en poomsae»): «no se presentó» o «se retiró», que `finish` acepta en lugar del puntaje.
   - [Notion](https://app.notion.com/p/415fae3be03b81a9b769d4ac7a91532d)
 - [x] **Inscribirse en kyorugi y en poomsae** del mismo torneo: la regla «un atleta, una categoría por torneo» pasa
       a ser por modalidad.

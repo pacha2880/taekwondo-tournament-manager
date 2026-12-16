@@ -273,7 +273,7 @@ def test_caso_clasificacion_1_ordena_por_puntaje_y_los_sin_puntaje_al_final(clie
 def test_caso_clasificacion_2_campos_publicos(client, scene):
     [row] = ranking(client, scene["category"]).json()[:1]
 
-    assert set(row) == {"registration_id", "athlete_id", "name", "club_name", "score", "place"}
+    assert set(row) == {"registration_id", "athlete_id", "name", "club_name", "score", "place", "absence"}
 
 
 def test_caso_clasificacion_3_visibilidad_sin_token(client, anon_client, scene, db_session):
