@@ -271,7 +271,7 @@ def open_registration(tournament_id: Int4, db: Session = Depends(get_db)):
 def close_registration(tournament_id: Int4, db: Session = Depends(get_db)):
     tournament = lock_tournament_or_404(db, tournament_id)
     require_tournament_status(tournament, TournamentStatus.REGISTRATION_OPEN, "Las inscripciones no están abiertas")
-    tournament.registration_deadline = clock.utc_now().replace(tzinfo=None)
+    tournament.registration_deadline = clock.utc_now_naive()
     return commit_and_refresh(db, tournament)
 
 

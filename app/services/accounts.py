@@ -14,7 +14,8 @@ from sqlalchemy.orm import Session
 from app.auth import token_claims, oauth2_scheme
 from app.config import firebase_project_id
 from app.database import get_db
-from app.models import Account, Athlete, Registration, utc_now_naive
+from app.models import Account, Athlete, Registration
+from app.clock import utc_now_naive
 from app.services.athlete_search import fold, matching
 from app.services.firebase_auth import FirebaseIdentity, SigningKey, get_signing_key, is_firebase_token, unauthorized, verify_id_token
 

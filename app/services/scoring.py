@@ -1,7 +1,8 @@
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.models import Match, MatchPhase, MatchStatus, RoundScore, WinMethod, utc_now_naive
+from app.models import Match, MatchPhase, MatchStatus, RoundScore, WinMethod
+from app.clock import utc_now_naive
 from app.services.brackets import advance_winner, next_match_of, place_in_next_match, resolve_pending_walkovers
 from app.services.queue import is_pending
 

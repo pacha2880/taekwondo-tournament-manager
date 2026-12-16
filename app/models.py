@@ -145,11 +145,6 @@ class WeighInStatus(str, enum.Enum):
     NOT_REQUIRED = "not_required"
 
 
-def utc_now_naive() -> datetime:
-    """Hora del servidor en UTC sin zona, como se guardan todas las columnas `DateTime`."""
-    return clock.utc_now().replace(tzinfo=None)
-
-
 def current_status(
     stored_status: TournamentStatus, registration_deadline: datetime | None, now: datetime
 ) -> TournamentStatus:

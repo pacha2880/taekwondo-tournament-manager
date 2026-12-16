@@ -9,7 +9,8 @@ from datetime import timedelta
 
 from sqlalchemy.orm import Session
 
-from app.models import Match, MatchCorrection, MatchPhase, MatchStatus, RoundScore, WinMethod, utc_now_naive
+from app.models import Match, MatchCorrection, MatchPhase, MatchStatus, RoundScore, WinMethod
+from app.clock import utc_now_naive
 from app.schemas import MatchCorrectionCreate
 from app.services.brackets import next_match_of, place_in_next_match
 from app.services.queue import is_pending

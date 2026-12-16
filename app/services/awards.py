@@ -9,7 +9,8 @@ from fastapi import HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.models import Category, Match, MatchStatus, Registration, Tournament, utc_now_naive
+from app.models import Category, Match, MatchStatus, Registration, Tournament
+from app.clock import utc_now_naive
 from app.schemas import AwardPlaceRead, ScoresheetRead
 from app.services.brackets import DISQUALIFIED_STATUSES
 from app.services.live_board import load_matches, scheduled_match_reads

@@ -23,7 +23,7 @@ def registrants_are_public(tournament: Tournament) -> bool:
 
 def require_registration_deadline_in_the_future(tournament: Tournament) -> None:
     deadline = tournament.registration_deadline
-    if deadline is None or deadline <= clock.utc_now().replace(tzinfo=None):
+    if deadline is None or deadline <= clock.utc_now_naive():
         raise HTTPException(status_code=409, detail="Primero hay que fijar una fecha límite de inscripción futura")
 
 

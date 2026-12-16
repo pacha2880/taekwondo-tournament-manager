@@ -8,7 +8,7 @@ from app.config import firebase_project_id, secret_key
 from app.database import get_session_factory
 from app.models import TeamRole
 from app.services import team
-from app.services.firebase_auth import SigningKey, get_signing_key, is_firebase_token, verify_id_token
+from app.services.firebase_auth import SigningKey, get_signing_key, is_firebase_token, unauthorized, verify_id_token
 
 ALGORITHM = "HS256"
 TOKEN_TTL = timedelta(hours=8)
@@ -30,19 +30,15 @@ def create_access_token(username: str, roles: list[TeamRole] | None = None, team
     return jwt.encode(payload, secret_key(), algorithm=ALGORITHM)
 
 
-def _unauthorized(detail: str) -> HTTPException:
-    return HTTPException(status_code=401, detail=detail, headers={"WWW-Authenticate": "Bearer"})
-
-
 def token_claims(token: str) -> dict:
     try:
         return jwt.decode(
             token, secret_key(), algorithms=[ALGORITHM], options={"require": ["exp", "sub"]}, leeway=CLOCK_SKEW_LEEWAY
         )
     except jwt.ExpiredSignatureError:
-        raise _unauthorized("El token venció; inicia sesión de nuevo") from None
+        raise unauthorized("El token venció; inicia sesión de nuevo") from None
     except jwt.InvalidTokenError:
-        raise _unauthorized("Token inválido") from None
+        raise unauthorized("Token inválido") from None
 
 
 def _reject_firebase_token(token: str, signing_key: SigningKey) -> None:
@@ -59,7 +55,7 @@ def _user_of(token: str, session_factory, signing_key: SigningKey) -> team.Curre
     with session_factory() as db:
         user = team.current_user(db, claims["sub"], team_token=bool(claims.get("team")))
     if user is None:
-        raise _unauthorized("Token inválido")
+        raise unauthorized("Token inválido")
     return user
 
 
@@ -70,7 +66,7 @@ def require_user(
 ) -> team.CurrentUser:
     """Cualquier usuario con token válido: el admin del `.env` o un usuario del equipo activo."""
     if token is None:
-        raise _unauthorized("No autenticado: falta el token de acceso")
+        raise unauthorized("No autenticado: falta el token de acceso")
     return _user_of(token, session_factory, signing_key)
 
 
