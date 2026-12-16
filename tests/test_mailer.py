@@ -1,5 +1,3 @@
-"""Envío con Brevo y la bandeja (tabla «Correo al vencer la fecha límite» de la 0.13.0 en docs/BACKLOG.md)."""
-
 import datetime
 import json
 import logging
@@ -19,7 +17,7 @@ def brevo_client(handler):
     return httpx.Client(transport=httpx.MockTransport(handler))
 
 
-def test_caso_6_brevo_recibe_el_correo_con_la_clave_el_remitente_y_el_contenido():
+def test_correo_caso_6_brevo_recibe_el_correo_con_la_clave_el_remitente_y_el_contenido():
     seen = []
 
     def handler(request):
@@ -46,7 +44,7 @@ def _send_error(response, api_key="clave"):
     return error.value
 
 
-def test_caso_7_un_error_http_o_de_red_levanta_mailer_error_y_401_o_403_son_de_autenticacion():
+def test_correo_caso_7_un_error_http_o_de_red_levanta_mailer_error_y_401_o_403_son_de_autenticacion():
     for status in [400, 401, 403, 429, 500, 503]:
         error = _send_error(httpx.Response(status, json={"message": "no"}))
 
@@ -60,11 +58,11 @@ def test_caso_7_un_error_http_o_de_red_levanta_mailer_error_y_401_o_403_son_de_a
         BrevoMailer("clave", "torneos@club.test", brevo_client(handler)).send("ana@correo.test", "Asunto", "Cuerpo")
 
 
-def test_la_clave_no_aparece_en_el_mensaje_de_error():
+def test_correo_caso_7_la_clave_no_aparece_en_el_mensaje_de_error():
     assert "clave-secreta-777" not in str(_send_error(httpx.Response(401, text="clave-secreta-777"), "clave-secreta-777"))
 
 
-def test_caso_6_mailer_from_env_sin_clave_es_none_y_con_clave_sin_remitente_falla_rapido(monkeypatch):
+def test_correo_caso_6_mailer_from_env_sin_clave_es_none_y_con_clave_sin_remitente_falla_rapido(monkeypatch):
     monkeypatch.delenv("BREVO_API_KEY", raising=False)
     monkeypatch.delenv("MAIL_FROM", raising=False)
     assert mailer_from_env() is None
@@ -77,7 +75,7 @@ def test_caso_6_mailer_from_env_sin_clave_es_none_y_con_clave_sin_remitente_fall
     assert isinstance(mailer_from_env(), BrevoMailer)
 
 
-def test_caso_6_y_8_enqueue_deja_pending_con_brevo_y_held_sin_el(db_session, tournament):
+def test_correo_caso_6_y_8_enqueue_deja_pending_con_brevo_y_held_sin_el(db_session, tournament):
     pending = enqueue(db_session, tournament["id"], "a@correo.test", "A", "cuerpo", None, NOW, mailer_configured=True)
     held = enqueue(db_session, tournament["id"], "b@correo.test", "B", "cuerpo", None, NOW, mailer_configured=False)
 
@@ -111,7 +109,7 @@ def _queue(db, tournament_id, count):
     db.commit()
 
 
-def test_la_clave_rechazada_por_brevo_deja_held_sin_gastar_intentos_y_corta_la_vuelta(db_session, tournament, caplog):
+def test_correo_caso_7_la_clave_rechazada_por_brevo_deja_held_sin_gastar_intentos_y_corta_la_vuelta(db_session, tournament, caplog):
     _queue(db_session, tournament["id"], 3)
     calls = []
 
@@ -129,7 +127,7 @@ def test_la_clave_rechazada_por_brevo_deja_held_sin_gastar_intentos_y_corta_la_v
     assert "Brevo rechazó la clave" in caplog.text
 
 
-def test_cualquier_excepcion_al_enviar_cuenta_como_intento_y_se_registra_sin_la_clave(db_session, tournament, caplog):
+def test_correo_caso_7_cualquier_excepcion_al_enviar_cuenta_como_intento_y_se_registra_sin_la_clave(db_session, tournament, caplog):
     _queue(db_session, tournament["id"], 2)
 
     class Broken:
@@ -145,14 +143,14 @@ def test_cualquier_excepcion_al_enviar_cuenta_como_intento_y_se_registra_sin_la_
     assert "No se pudo enviar el correo" in caplog.text
 
 
-def test_un_correo_ya_tomado_por_otra_vuelta_se_salta(db_session, tournament, _test_db):
+def test_correo_caso_5_un_correo_ya_tomado_por_otra_vuelta_se_salta(db_session, tournament, _test_db):
     _queue(db_session, tournament["id"], 2)
     sent = []
 
     class OtherLapTakesTheSecond:
         def send(self, to, subject, body):
             sent.append(to)
-            with _test_db() as other:  # otra vuelta manda el segundo mientras esta manda el primero
+            with _test_db() as other:
                 other.get(OutboxEmail, 2).status = OutboxStatus.SENT
                 other.commit()
 
