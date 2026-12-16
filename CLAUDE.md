@@ -3,7 +3,8 @@
 Sistema de torneos de taekwondo: solo una API JSON en FastAPI (`/api/v1`); la interfaz es un frontend externo. El porqué de
 cada decisión no obvia está en `docs/DECISIONS.md`, el roadmap en `docs/BACKLOG.md`, la guía para quien
 consume la API en `docs/API.md`, y la instalación y el versionado en `README.md`. Las reglas de cada área
-están en `.claude/rules/` y se cargan solas al tocar esos archivos.
+están en `.claude/rules/` y se cargan solas al tocar esos archivos. Críticas a reglas y riesgos pendientes de
+decidir (revisión del 2026-12-16): `docs/REVISION.md`; leerlo antes de la 0.14.0.
 
 ## Verificación de cada cambio
 
@@ -37,8 +38,11 @@ Cada pedido de cambio del usuario se dimensiona primero (S, M o L) con la skill 
   `.../close-registration`, `.../start` y `.../finish`, nunca con `PATCH`. `weigh_in` no se guarda: lo calcula
   `current_status` (`app/models.py`) al vencer la fecha límite; leer `tournament.status` ya lo aplica, escribir va a
   `stored_status`. En los tests, la hora se controla con el fixture `clock`.
-- Escritura que revisa el estado del torneo antes de cambiar algo: `lock_tournament_or_404` (`app/api/tournaments.py`), que bloquea la fila hasta el commit; sin eso, dos requests a la vez pasan los dos la revisión.
+- Escritura que revisa el estado del torneo antes de cambiar algo: `lock_tournament_or_404` (`app/services/tournament_access.py`), que bloquea la fila hasta el commit; sin eso, dos requests a la vez pasan los dos la revisión.
 - Formato de CI: solo `CI_REGEX` de `app/schemas.py`.
+- En los routers, `app/api/_common.py`: `get_or_404`, `lock_and_reread_or_404` (bloquea el torneo y relee la fila),
+  `commit_and_refresh`, `reject_emptied` (422 de `PATCH` a `null`) y `errors_as_http` (excepción del servicio → código).
+- Hora UTC sin zona, como se guardan las columnas `DateTime`: `clock.utc_now_naive()`.
 
 ## Idioma
 
