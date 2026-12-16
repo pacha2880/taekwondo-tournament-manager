@@ -7,7 +7,7 @@ from fastapi.responses import RedirectResponse
 
 from app.api import (
     account, accounts, areas, athletes, auth, awards, brackets, categories, category_structure, clubs, exhibition, live,
-    matches, outbox, registrations, team_users, tournaments,
+    matches, outbox, poomsae, registrations, team_users, tournaments,
 )
 from app.api_docs import API_DESCRIPTION, TAG_SYSTEM, TAGS_METADATA
 from app.config import check_production_settings, closing_emails_watcher_enabled, cors_origins
@@ -47,7 +47,7 @@ add_error_handlers(app)
 
 ROUTERS_IN_DOCS_ORDER = (
     auth, clubs, athletes, tournaments, categories, category_structure, registrations, brackets, exhibition, matches,
-    areas, live, team_users, awards, account, accounts, outbox,
+    areas, live, team_users, awards, account, accounts, outbox, poomsae,
 )
 for module in ROUTERS_IN_DOCS_ORDER:
     app.include_router(module.router)
