@@ -245,6 +245,12 @@ evento todos llevan medalla de oro); cada niño suma `points_festival` al rankin
   plata; si tampoco hubo, `null`. No hay combate por el bronce. Quien se retira en una semifinal lleva el bronce solo si nadie perdió peleando una semifinal (por ejemplo, llave de 3 con bye del campeón).
 - **Nunca llevan medalla** los descalificados ni quien se retiró antes de la final.
 - **Sin llave** (un solo inscrito): si está habilitado, es oro; si está descalificado, todo `null`.
+- **Poomsae** (0.14.0): una entrada por categoría de poomsae, sin llave. Con los puntajes cargados en ese momento: oro, plata
+  y un solo bronce para los puntajes 1.º, 2.º y 3.º de `GET /categories/{id}/poomsae-ranking`. Con un solo inscrito, la
+  medalla que alcanza su puntaje según los mínimos de su grupo de grado: oro desde `poomsae_min_gold`, plata desde
+  `poomsae_min_silver`, bronce desde `poomsae_min_bronze`, ninguna por debajo; un mínimo nulo no exige nada (con los tres
+  nulos, oro). Sin puntaje, sin medalla. Con dos o más inscritos no hay mínimos: aunque solo uno tenga puntaje, es oro.
+  `without_fight` es siempre `false`. Son provisionales mientras la mesa carga puntajes.
 - `without_fight` es `true` si el oro es (a) el único inscrito habilitado de una categoría sin llave, o (b) el campeón
   de una llave que no peleó ningún combate `finished` y no ganó ninguno por retiro: todas sus victorias fueron pases
   directos o walkovers automáticos. Si su rival se retiró en la pelea, **no** es «sin pelea». Es lo que define quién es
@@ -264,7 +270,9 @@ finalizar queda el definitivo. Devuelve una entrada por club con algún punto, m
   `without_fight`, no como oro. Cada niño inscrito en una categoría Festival suma `points_festival` a su club. Las
   medallas que todavía no se definen no suman; sin campeón, nadie suma.
 - **Puntos del torneo**: `points_gold` (7), `points_silver` (3), `points_bronze` (1), `points_without_fight` (1) y
-  `points_festival` (7) vienen en todo `Tournament`. Se cambian con `PATCH /tournaments/{id}` (enteros de 0 a 1000, nunca
+  `points_festival` (7) vienen en todo `Tournament`. Las medallas de poomsae (0.14.0) suman con los mismos puntos y cuentan
+  en `gold`, `silver` y `bronze`, también la del único inscrito (el mínimo ya exige mérito); nunca en `without_fight`.
+  Un atleta con medalla en combate y en poomsae suma las dos. `points_gold`, `points_silver` y `points_bronze` se leen del torneo. Se cambian con `PATCH /tournaments/{id}` (enteros de 0 a 1000, nunca
   `null`) y solo con el torneo en `draft`: en otro estado responde `409`. No se piden al crear el torneo.
 
 ## Exhibición
@@ -441,7 +449,13 @@ Todo con token (premiación y admin; el acta también la mesa de control) y con 
   `category_id`, `category_name`, `area_name`, `matches` (los combates de la llave por ronda y `slot`, con los dos lados
   —nombre y club—, los rounds con sus puntos, `winner_id`/`winner_name`, `win_method`, `forfeited_athlete_id` y
   `finished_at`) y `places` (como en la premiación). Una categoría sin llave (un inscrito o Festival) trae `matches`
-  vacío. Nunca CI, fecha de nacimiento ni peso. El frontend imprime: la API no genera el documento.
+  vacío. Nunca CI, fecha de nacimiento ni peso. El frontend imprime: la API no genera el documento. De una categoría de
+  poomsae (0.14.0) responde `422`: el acta es de combates.
+- **Poomsae** (0.14.0): `awards` trae una fila por competidor de las categorías de poomsae, con las de combate y por
+  categoría. `place_min` y `place_max` son iguales: el lugar de su medalla si la lleva (así 1 a 3 son siempre los de
+  `GET /podiums`) y, si no, el de `GET /categories/{id}/poomsae-ranking`. El único inscrito sin medalla (puntaje bajo
+  los mínimos) es 1 y se le puede marcar la entrega: qué recibe lo decide la persona. Sin puntaje, `place_min` y
+  `place_max` nulos y marcar la entrega da `409`.
 
 ## Poomsae: puntajes y clasificación (0.14.0, en construcción)
 

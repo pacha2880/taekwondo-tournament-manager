@@ -641,6 +641,7 @@ Parecido = mismo nombre normalizado (sin tildes, sin mayúsculas y sin espacios 
   - Modelo de resultado propio; no se reusan `Match` ni `RoundScore`.
   - No entra a la cola de combates: la categoría entera se hace de una vez, en el área que le asigne el admin.
   - [x] Puntaje, corrección y clasificación (tablas «Puntaje», «Corregir» y «Clasificación»), con la guarda de `finish`.
+  - [x] Medallas, podio, ranking de clubes y premiación (tablas «Medallas y podio», «Ranking de clubes» y «Premiación»), con los mínimos de medalla por grupo de grado.
   - [Notion](https://app.notion.com/p/415fae3be03b81a9b769d4ac7a91532d)
 - [x] **Inscribirse en kyorugi y en poomsae** del mismo torneo: la regla «un atleta, una categoría por torneo» pasa
       a ser por modalidad.
