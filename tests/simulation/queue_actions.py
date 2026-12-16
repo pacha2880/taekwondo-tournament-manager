@@ -1,9 +1,3 @@
-"""Acciones del administrador sobre áreas y cola (0.11.0) que el simulador juega entre los combates.
-
-Usa su propio `rng`: así no cambia lo que ya sortean el generador y el driver para cada semilla. Los invariantes
-(`queue_invariants.py`) son los códigos `Q1`..`Q5` del README.
-"""
-
 import random
 
 from tests.simulation import invariants as inv
@@ -18,7 +12,7 @@ class QueueActions:
         self.sim = simulation
         self.api = simulation.api
         self.rng = random.Random(f"queue-{simulation.spec.seed}")
-        self.assigned: dict[int, int | None] = {}  # categoría → área que el admin le dio antes de iniciar
+        self.area_given_before_start: dict[int, int | None] = {}
 
     @property
     def url(self) -> str:
@@ -36,28 +30,26 @@ class QueueActions:
         categories = self.api.get("/categories", params={"tournament_id": self.sim.tournament_id})
         return {c["id"]: c["area_id"] for c in categories}
 
-    # --- Antes de iniciar ------------------------------------------------------------------------------------------
-
     def check_new_tournament(self) -> None:
         areas = self.areas()
         assert [(a["name"], a["color"]) for a in areas] == [("Área 1", "#1E88E5"), ("Área 2", "#43A047")], "Q5: un torneo nuevo no nace con sus 2 áreas"
         assert all(area_id is None for area_id in self.category_areas().values()), "Q5: una categoría nueva nace con área"
 
     def prepare(self) -> None:
-        """Crea áreas, asigna categorías (por selector) y a veces borra un área, todo antes de iniciar."""
         for _ in range(self.rng.choice([0, 0, 1, 2])):
             number = len(self.areas()) + 1
             self.api.post(f"{self.url}/areas", {"name": f"Área {number}", "color": self.rng.choice(COLORS)}, expected=201)
         areas = self.areas()
         self.api.post(f"{self.url}/areas", {"name": areas[0]["name"], "color": "#000000"}, expected=409)
-        self.api.call("PUT", f"{self.url}/category-areas", expected=422, json={"area_id": areas[0]["id"]})  # sin selector
+        without_selector = {"area_id": areas[0]["id"]}
+        self.api.call("PUT", f"{self.url}/category-areas", expected=422, json=without_selector)
         for _ in range(self.rng.choice([0, 1, 2, 3])):
             self.assign_by_selector()
         if len(areas) > 1 and self.rng.random() < 0.3:
             gone = self.rng.choice(areas)
             self.api.call("DELETE", f"/areas/{gone['id']}", expected=204)
-            self.assigned = {c: (None if a == gone["id"] else a) for c, a in self.assigned.items()}
-        assert {c: a for c, a in self.category_areas().items() if c in self.assigned} == self.assigned, "Q5: las áreas asignadas no quedaron"
+            self.area_given_before_start = {c: (None if a == gone["id"] else a) for c, a in self.area_given_before_start.items()}
+        assert {c: a for c, a in self.category_areas().items() if c in self.area_given_before_start} == self.area_given_before_start, "Q5: las áreas asignadas no quedaron"
 
     def assign_by_selector(self) -> None:
         areas = self.areas()
@@ -78,9 +70,7 @@ class QueueActions:
         changed = self.api.call("PUT", f"{self.url}/category-areas", json={"area_id": area_id, **selector})
         assert {c["id"] for c in changed} <= {c["id"] for c in chosen}, "Q5: el selector cambió categorías que no eran"
         for category in chosen:
-            self.assigned[category["id"]] = area_id
-
-    # --- Al iniciar ------------------------------------------------------------------------------------------------
+            self.area_given_before_start[category["id"]] = area_id
 
     def after_start(self) -> None:
         queues = self.queues()
@@ -92,21 +82,18 @@ class QueueActions:
             qinv.check_phase_order(area_id, queue, order)
         category_areas = self.category_areas()
         qinv.check_categories_whole(queues, category_areas)
-        for category_id, area_id in self.assigned.items():
+        for category_id, area_id in self.area_given_before_start.items():
             if area_id is not None:
                 assert category_areas[category_id] == area_id, f"Q4: la categoría {category_id} perdió el área que le dio el admin"
         queued_categories = {m["category_id"] for queue in queues.values() for m in queue}
         assert all(category_areas[c] is not None for c in queued_categories), "Q4: una categoría con cola quedó sin área"
         counts = {c: sum(m["status"] == "pending" for m in b["matches"]) for c, b in self.sim.brackets.items()}
         counts = {c: n for c, n in counts.items() if n}
-        expected = qinv.expected_distribution(counts, order, self.assigned, sorted(queues))
+        expected = qinv.expected_distribution(counts, order, self.area_given_before_start, sorted(queues))
         got = {c: category_areas[c] for c in expected}
         assert got == expected, f"Q4: el reparto de las categorías sin área es {got}, debería ser {expected}"
 
-    # --- Entre combates ---------------------------------------------------------------------------------------------
-
     def tick(self) -> None:
-        """Después de cada combate jugado, a veces una acción del admin sobre la cola."""
         if self.rng.random() >= ACTION_RATE:
             return
         action = self.rng.choice([self.move, self.reorder, self.assign, self.delete_area, self.create_area, self.in_combat])
@@ -118,7 +105,7 @@ class QueueActions:
         qinv.check_queues(queues)
         queued = {m["id"] for queue in queues.values() for m in queue}
         stale_pending = [m for b in self.sim.brackets.values() for m in b["matches"] if m["status"] == "pending" and m["id"] not in queued]
-        for match in stale_pending:  # puede haber terminado desde que se leyó la llave, y haber salido con su área
+        for match in stale_pending:
             current = self.api.get(f"/matches/{match['id']}")
             assert current["status"] != "pending", f"Q1: el combate pendiente {match['id']} no está en ninguna cola"
 
@@ -144,7 +131,8 @@ class QueueActions:
         area_id = self.rng.choice(candidates)
         pending = [m["id"] for m in queues[area_id] if qinv.is_pending(m)]
         if self.rng.random() < 0.2:
-            self.api.call("PUT", f"/areas/{area_id}/queue", expected=422, json={"match_ids": pending[1:]})  # falta uno
+            missing_one = pending[1:]
+            self.api.call("PUT", f"/areas/{area_id}/queue", expected=422, json={"match_ids": missing_one})
             assert qinv.ids(self.api.get(f"/areas/{area_id}/queue")) == qinv.ids(queues[area_id]), "Q5: un 422 cambió la cola"
             return
         new_order = self.rng.sample(pending, len(pending))
@@ -168,7 +156,8 @@ class QueueActions:
     def delete_area(self) -> None:
         queues = self.queues()
         if len(queues) < 2:
-            self.api.call("DELETE", f"/areas/{next(iter(queues))}", expected=409)  # la única
+            only_area = next(iter(queues))
+            self.api.call("DELETE", f"/areas/{only_area}", expected=409)
             return
         area_id = self.rng.choice(list(queues))
         expected = qinv.expected_delete(queues, area_id)
@@ -186,8 +175,6 @@ class QueueActions:
         assert self.api.get(f"/areas/{area['id']}/queue") == [], "Q5: un área nueva no empieza vacía"
 
     def in_combat(self) -> None:
-        """Deja un combate con un round cargado: no se borra su área ni se mueve ni entra a un reordenamiento; después
-        lo termina para que el driver siga."""
         queues = self.queues()
         ready = [(a, m) for a, q in queues.items() for m in q if qinv.is_pending(m) and m["athlete_red_id"] and m["athlete_blue_id"]]
         if not ready:
@@ -203,10 +190,7 @@ class QueueActions:
         self.api.post(f"/matches/{match['id']}/rounds", {"round_number": 2, "red_points": 9, "blue_points": 1}, expected=201)
         self.sim.refresh(match["category_id"])
 
-    # --- Exhibición -------------------------------------------------------------------------------------------------
-
     def exhibition(self) -> None:
-        """Al terminar los combates: a veces una llave de exhibición, que va a la cola y se juega o se borra."""
         candidates = self.api.get(f"{self.url}/exhibition-candidates")
         athlete_ids = sorted({c["id"] for c in candidates})
         if len(athlete_ids) < 2 or self.rng.random() < 0.3:

@@ -1,5 +1,3 @@
-"""Ranking de clubes: puntos por medalla, sin pelea y Festival, con la tabla de puntos de cada torneo."""
-
 import itertools
 
 import pytest
@@ -14,8 +12,6 @@ def new_club(client):
 
 @pytest.fixture()
 def enroll(client):
-    """Crea un atleta del club y lo inscribe en la categoría; devuelve su id."""
-
     def _enroll(club_id, category_id, birth_date="2012-01-01", weight_kg=40):
         ci = next(_ci)
         athlete = client.post(
@@ -47,9 +43,7 @@ def festival_category(client):
 
 
 @pytest.fixture()
-def play_final(client, score_rounds):
-    """Juega la única pelea de una llave de 2: gana el lado rojo. Devuelve (ganador, perdedor)."""
-
+def play_final_red_wins(client, score_rounds):
     def _play(category):
         [match] = client.get(f"/api/v1/categories/{category['id']}/bracket").json()["matches"]
         score_rounds(client, match["id"], (10, 0), (10, 0))
@@ -68,7 +62,7 @@ def _ranking(client, tournament_id):
 
 
 def test_the_ranking_adds_the_default_points_of_each_medal_of_a_champion_without_a_fight_and_of_each_festival_child(
-    client, tournament, category, find_category, festival_category, new_club, enroll, generate_bracket, play_final
+    client, tournament, category, find_category, festival_category, new_club, enroll, generate_bracket, play_final_red_wins
 ):
     names = {}
     for name in ("Club Rojo", "Club Azul"):
@@ -80,19 +74,19 @@ def test_the_ranking_adds_the_default_points_of_each_medal_of_a_champion_without
         enroll(children, festival_category(tournament["id"])["id"], birth_date="2018-01-01")
     generate_bracket(client, category)
 
-    winner, loser = play_final(category)
+    winner, loser = play_final_red_wins(category)
 
     assert _ranking(client, tournament["id"]) == [
-        ("Club Chicos", 21, 0, 0, 0, 0, 3),  # 7 por cada inscripción de Festival
+        ("Club Chicos", 21, 0, 0, 0, 0, 3),
         (names[winner], 7, 1, 0, 0, 0, 0),
         (names[loser], 3, 0, 1, 0, 0, 0),
-        ("Club Solo", 1, 0, 0, 0, 1, 0),  # campeón sin pelea: suma los puntos de sin pelea y no es un oro
+        ("Club Solo", 1, 0, 0, 0, 1, 0),
     ]
     assert client.get(f"/api/v1/tournaments/{tournament['id']}").json()["points_gold"] == 7
 
 
 def test_points_edited_in_draft_change_the_ranking(
-    client, draft_tournament, set_tournament_status, find_category, new_club, enroll, generate_bracket, play_final
+    client, draft_tournament, set_tournament_status, find_category, new_club, enroll, generate_bracket, play_final_red_wins
 ):
     points = {"points_gold": 10, "points_silver": 2, "points_bronze": 0, "points_without_fight": 4, "points_festival": 5}
     resp = client.patch(f"/api/v1/tournaments/{draft_tournament['id']}", json=points)
@@ -105,7 +99,7 @@ def test_points_edited_in_draft_change_the_ranking(
         names[enroll(new_club(name), category["id"])] = name
     generate_bracket(client, category)
 
-    winner, loser = play_final(category)
+    winner, loser = play_final_red_wins(category)
 
     assert _ranking(client, draft_tournament["id"]) == [
         (names[winner], 10, 1, 0, 0, 0, 0),
@@ -113,10 +107,9 @@ def test_points_edited_in_draft_change_the_ranking(
     ]
 
 
-def test_clubs_are_ordered_by_points_then_medals_then_name(
-    client, draft_tournament, set_tournament_status, find_category, festival_category, new_club, enroll, play_final
+def test_clubs_are_ordered_by_points_then_medals_then_name_with_gold_and_silver_tying_festival_children(
+    client, draft_tournament, set_tournament_status, find_category, festival_category, new_club, enroll, play_final_red_wins
 ):
-    # Sin plata, el club que gana el oro y la plata suma 7: empata con los de un niño de Festival (7 cada uno).
     tournament_id = draft_tournament["id"]
     assert client.patch(f"/api/v1/tournaments/{tournament_id}", json={"points_silver": 0}).status_code == 200
     set_tournament_status(client, tournament_id, "registration_open")
@@ -126,12 +119,12 @@ def test_clubs_are_ordered_by_points_then_medals_then_name(
         club = new_club(name)
         for _ in range(children):
             enroll(club, festival_id, birth_date="2018-01-01")
-    medalist = new_club("Zorro")
-    enroll(medalist, category["id"])
-    enroll(medalist, category["id"])
+    gold_and_silver_without_silver_points = new_club("Zorro")
+    enroll(gold_and_silver_without_silver_points, category["id"])
+    enroll(gold_and_silver_without_silver_points, category["id"])
     set_tournament_status(client, tournament_id, "in_progress")
 
-    play_final(category)
+    play_final_red_wins(category)
 
     assert _ranking(client, tournament_id) == [
         ("Beta", 14, 0, 0, 0, 0, 2),
@@ -145,7 +138,7 @@ def test_points_are_validated_and_only_editable_in_draft_and_the_ranking_is_publ
     anon_client, client, draft_tournament, set_tournament_status
 ):
     url = f"/api/v1/tournaments/{draft_tournament['id']}"
-    assert anon_client.get(f"{url}/ranking").status_code == 404  # en preparación, sin token
+    assert anon_client.get(f"{url}/ranking").status_code == 404
     for invalid in (None, -1, 1001):
         assert client.patch(url, json={"points_gold": invalid}).status_code == 422, invalid
 

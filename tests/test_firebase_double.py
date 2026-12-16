@@ -16,5 +16,6 @@ def test_the_double_signs_tokens_with_firebase_claims_and_without_it_the_key_is_
 
     assert header["alg"] == "RS256"
     assert (claims["sub"], claims["email"], claims["email_verified"], claims["name"]) == ("uid-7", "ana@example.com", True, "Ana")
-    assert "sub" not in jwt.decode(firebase.id_token(sub=None), options={"verify_signature": False})  # None quita el claim
-    assert get_signing_key() is google_signing_key  # sin el override del fixture `firebase`
+    none_drops_the_claim = firebase.id_token(sub=None)
+    assert "sub" not in jwt.decode(none_drops_the_claim, options={"verify_signature": False})
+    assert get_signing_key() is google_signing_key

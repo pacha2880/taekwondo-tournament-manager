@@ -1,17 +1,3 @@
-"""Cuentas al azar (0.13.0): varias cuentas de Firebase (el doble de `tests/firebase_double.py`) cargan atletas, los
-editan, los inscriben, los retiran y husmean en lo de las otras, contra un torneo con inscripciones abiertas.
-
-No importa `app`: el oráculo es `tests/simulation/invariants.py` (la categoría donde encaja un atleta, calculada desde la
-estructura del torneo) y lo escrito en el backlog. Invariantes (códigos `N1`..`N6` del README):
-N1 una cuenta nunca ve ni toca un atleta o una inscripción de otra ni de nadie (siempre `404`, y sus listas traen
-exactamente lo suyo); N2 ninguna respuesta a una cuenta trae el nombre ni el CI de un atleta ajeno (la fecha de nacimiento y
-el peso van en el mismo objeto que el nombre, así que quedan cubiertos); N3 inscribir da `201` solo en la categoría donde
-encaja (`422` en otra, `409` si ya está inscrito) y las categorías elegibles son esa sola; N4 nunca un 5xx y todo error
-trae un `detail` de texto; N5 un CI repetido es `409` y no crea nada, `similar_athlete_ids` es exactamente lo parecido
-(mismo nombre normalizado y fecha, y no si los dos tienen CI); N6 una edición que saca al atleta de su categoría pide
-confirmar el retiro, y al final el admin ve las mismas inscripciones que el modelo, hechas por la cuenta dueña.
-"""
-
 import random
 import unicodedata
 
@@ -27,16 +13,15 @@ FIRST_NAMES = ["José", "Ángela", "María", "Íñigo", "Lucía", "Mateo", "Ñus
 LAST_NAMES = ["Pérez", "Quispe", "Mamani", "Gómez", "Ríos", "Fernández"]
 
 
-def json_strings(value):
-    """Todos los textos de un JSON, para comparar valores exactos (un nombre ajeno puede ser prefijo de uno propio)."""
+def exact_json_strings(value):
     if isinstance(value, str):
         yield value
     elif isinstance(value, dict):
         for item in value.values():
-            yield from json_strings(item)
+            yield from exact_json_strings(item)
     elif isinstance(value, list):
         for item in value:
-            yield from json_strings(item)
+            yield from exact_json_strings(item)
 
 
 def fold(name: str) -> str:
@@ -48,12 +33,10 @@ class AccountSimulation:
     def __init__(self, seed: int, client, anon_client, firebase):
         self.rng = random.Random(f"accounts-{seed}")
         self.admin, self.anon, self.firebase = client, anon_client, firebase
-        self.accounts: list[dict] = []  # uid, headers, id, registrations {id: athlete_id}, active
-        self.athletes: dict[int, dict] = {}  # id → datos del atleta + `owner` (índice de cuenta o None)
+        self.accounts: list[dict] = []
+        self.athletes: dict[int, dict] = {}
         self.next_athlete = 0
         self.checked = 0
-
-    # --- Pedidos
 
     def request(self, client, method: str, path: str, expected: int, headers=None, who: int | None = None, **kwargs):
         resp = client.request(method, f"/api/v1{path}", headers=headers, **kwargs)
@@ -63,7 +46,7 @@ class AccountSimulation:
         if resp.status_code >= 400:
             assert isinstance(resp.json().get("detail"), str), f"N4: {what} sin `detail` de texto"
         if who is not None and resp.content:
-            strings = set(json_strings(resp.json()))
+            strings = set(exact_json_strings(resp.json()))
             for athlete in self.athletes.values():
                 if athlete["owner"] != who:
                     assert athlete["name"] not in strings, f"N2: {what} trae el nombre de un atleta ajeno ({athlete['name']!r})"
@@ -74,8 +57,6 @@ class AccountSimulation:
     def act(self, who: int, method: str, path: str, expected: int, **kwargs):
         account = self.accounts[who]
         return self.request(self.anon, method, f"/account{path}", expected, headers=account["headers"], who=who, **kwargs)
-
-    # --- Escena
 
     def setup(self) -> None:
         clubs = [self.request(self.admin, "POST", "/clubs", 201, json={"name": f"Dojang {i}"}) for i in range(3)]
@@ -94,14 +75,13 @@ class AccountSimulation:
             body = self.request(self.anon, "GET", "/account", 200, headers=headers)
             self.accounts[index]["id"] = body["id"]
             assert body["is_active"] is True and body["email"] == f"cuenta{index}@example.com", f"N1: {body}"
-        for _ in range(2):  # atletas del organizador, sin cuenta, ya inscritos: ninguna cuenta debe verlos
+        organizer_athletes_without_account_already_registered = 2
+        for _ in range(organizer_athletes_without_account_already_registered):
             athlete = self.new_athlete_body()
             created = self.request(self.admin, "POST", "/athletes", 201, json=athlete)
             self.athletes[created["id"]] = {**athlete, "id": created["id"], "owner": None}
             category = self.expected_category(self.athletes[created["id"]])
             self.request(self.admin, "POST", "/registrations", 201, json={"athlete_id": created["id"], "category_id": category["id"]})
-
-    # --- Modelo
 
     def new_athlete_body(self, **overrides) -> dict:
         self.next_athlete += 1
@@ -121,7 +101,6 @@ class AccountSimulation:
         return inv.expected_category(athlete, self.structure, self.categories, TOURNAMENT_YEAR)
 
     def similar_to(self, athlete: dict, own_id: int | None = None) -> list[int]:
-        """N5: mismo nombre normalizado y misma fecha de nacimiento; si los dos tienen CI, no."""
         return sorted(
             other["id"]
             for other in self.athletes.values()
@@ -140,25 +119,25 @@ class AccountSimulation:
                 return category_id
         return None
 
-    # --- Acciones
-
     def create_athlete(self, who: int) -> None:
         roll = self.rng.random()
         if roll < 0.12 and any(a["ci"] for a in self.athletes.values()):
             taken = self.rng.choice([a for a in self.athletes.values() if a["ci"]])
             before = len(self.act(who, "GET", "/athletes", 200))
-            self.act(who, "POST", "/athletes", 409, json=self.new_athlete_body(ci=taken["ci"]))  # N5
+            self.act(who, "POST", "/athletes", 409, json=self.new_athlete_body(ci=taken["ci"]))
             assert len(self.act(who, "GET", "/athletes", 200)) == before, "N5: un CI repetido creó un atleta"
             return
         body = self.new_athlete_body()
-        if roll > 0.8:  # un gemelo: el mismo nombre con otras mayúsculas y espacios, y la misma fecha
+        same_name_other_case_and_spaces_same_birth_date = roll > 0.8
+        if same_name_other_case_and_spaces_same_birth_date:
             twin = self.rng.choice(list(self.athletes.values()))
-            body["name"] = "  " + twin.get("base", twin["name"]).upper().replace(" ", "   ") + " " * self.next_athlete  # único por el relleno
+            padding_that_keeps_it_unique = " " * self.next_athlete
+            body["name"] = "  " + twin.get("base", twin["name"]).upper().replace(" ", "   ") + padding_that_keeps_it_unique
             body["birth_date"] = twin["birth_date"]
         created = self.act(who, "POST", "/athletes", 201, json=body)
         assert created["account_id"] == self.accounts[who]["id"], f"N1: el atleta nuevo quedó en la cuenta {created['account_id']}"
         athlete = {**body, "id": created["id"], "owner": who, "name": created["name"]}
-        if roll > 0.8:
+        if same_name_other_case_and_spaces_same_birth_date:
             athlete["base"] = twin.get("base", twin["name"])
         assert created["similar_athlete_ids"] == self.similar_to(athlete, created["id"]), f"N5: parecidos de {body['name']}: {created['similar_athlete_ids']}"
         self.athletes[created["id"]] = athlete
@@ -171,10 +150,11 @@ class AccountSimulation:
         right = self.expected_category(athlete)
         category = right if self.rng.random() < 0.7 else self.rng.choice(self.categories)
         payload = {"athlete_id": athlete["id"], "category_id": category["id"]}
-        if category["id"] != right["id"]:
-            self.act(who, "POST", "/registrations", 422, json=payload)  # N3: encajar se revisa antes que el duplicado
+        fit_is_checked_before_the_duplicate = category["id"] != right["id"]
+        if fit_is_checked_before_the_duplicate:
+            self.act(who, "POST", "/registrations", 422, json=payload)
         elif self.registered_category(who, athlete["id"]) is not None:
-            self.act(who, "POST", "/registrations", 409, json=payload)  # N3
+            self.act(who, "POST", "/registrations", 409, json=payload)
         else:
             created = self.act(who, "POST", "/registrations", 201, json=payload)
             assert created["registered_by_account_id"] == self.accounts[who]["id"], f"N6: {created}"
@@ -188,7 +168,7 @@ class AccountSimulation:
         registration_id = self.rng.choice(sorted(registrations))
         self.act(who, "DELETE", f"/registrations/{registration_id}", 204)
         del registrations[registration_id]
-        self.act(who, "DELETE", f"/registrations/{registration_id}", 404)  # ya no existe
+        self.act(who, "DELETE", f"/registrations/{registration_id}", 404)
 
     def edit_athlete(self, who: int) -> None:
         mine = self.mine(who)
@@ -206,7 +186,7 @@ class AccountSimulation:
         }[field]()
         taken_ci = [a["ci"] for a in self.athletes.values() if a["ci"] and a["id"] != athlete["id"]]
         if field == "ci" and taken_ci and self.rng.random() < 0.4:
-            self.act(who, "PATCH", f"/athletes/{athlete['id']}", 409, json={"ci": self.rng.choice(taken_ci)})  # N5
+            self.act(who, "PATCH", f"/athletes/{athlete['id']}", 409, json={"ci": self.rng.choice(taken_ci)})
             return
         if field == "ci" and change["ci"] and any(change["ci"] == a["ci"] for a in self.athletes.values()):
             return
@@ -214,16 +194,17 @@ class AccountSimulation:
         registered = self.registered_category(who, athlete["id"])
         url = f"/athletes/{athlete['id']}"
         if registered is not None and self.expected_category(proposed)["id"] != registered:
-            self.act(who, "PATCH", url, 409, json=change)  # N6: sin confirmar, no cambia nada
+            self.act(who, "PATCH", url, 409, json=change)
             assert self.act(who, "GET", url, 200)["weight_kg"] == athlete["weight_kg"], "N6: el 409 cambió el atleta"
             if self.rng.random() < 0.5:
                 return
             saved = self.act(who, "PATCH", url, 200, json=change, params={"confirm_withdrawal": True})
             registrations = self.accounts[who]["registrations"]
-            new = self.expected_category(proposed)
+            moves_alone_to_the_category_it_now_fits = self.expected_category(proposed)
             for registration_id in [r for r, (a, _) in registrations.items() if a == athlete["id"]]:
-                registrations[registration_id] = (athlete["id"], new["id"])  # N6: pasa sola a la categoría donde ahora encaja
-            assert [m["category_id"] for m in saved["moved_registrations"]] == [new["id"]], f"N6: {saved['moved_registrations']}"
+                registrations[registration_id] = (athlete["id"], moves_alone_to_the_category_it_now_fits["id"])
+            moved_to = [m["category_id"] for m in saved["moved_registrations"]]
+            assert moved_to == [moves_alone_to_the_category_it_now_fits["id"]], f"N6: {saved['moved_registrations']}"
         else:
             saved = self.act(who, "PATCH", url, 200, json=change)
         if field == "name":
@@ -263,11 +244,10 @@ class AccountSimulation:
     def toggle_active(self, who: int) -> None:
         account = self.accounts[who]
         self.request(self.admin, "PATCH", f"/accounts/{account['id']}", 200, json={"is_active": False})
-        self.request(self.anon, "GET", "/account/athletes", 401, headers=account["headers"])  # una cuenta desactivada no entra
+        self.request(self.anon, "GET", "/account/athletes", 401, headers=account["headers"])
         self.request(self.admin, "PATCH", f"/accounts/{account['id']}", 200, json={"is_active": True})
 
     def final_check(self) -> None:
-        """N6: lo que ve el admin es lo del modelo, con la cuenta dueña de cada atleta."""
         athletes = {a["id"]: a for a in self.request(self.admin, "GET", "/athletes", 200)}
         for athlete_id, athlete in self.athletes.items():
             expected_owner = None if athlete["owner"] is None else self.accounts[athlete["owner"]]["id"]
@@ -283,7 +263,7 @@ class AccountSimulation:
     def run(self) -> None:
         self.setup()
         actions = [(self.create_athlete, 5), (self.register, 5), (self.withdraw, 2), (self.edit_athlete, 4), (self.probe_foreign, 2), (self.read_everything, 2), (self.toggle_active, 1)]
-        for who in range(ACCOUNTS):  # todas arrancan con algo
+        for who in range(ACCOUNTS):
             self.create_athlete(who)
         for _ in range(STEPS):
             action = self.rng.choices([a for a, _ in actions], weights=[w for _, w in actions])[0]

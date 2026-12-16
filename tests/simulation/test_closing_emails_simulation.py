@@ -1,5 +1,3 @@
-"""Correos de cierre al azar por semilla (las mismas SIM_SEEDS / SIM_SEED del simulador de torneos)."""
-
 import datetime
 import random
 
@@ -13,8 +11,6 @@ from tests.simulation.test_simulation import seeds_to_run
 
 
 class FlakyMailer:
-    """Doble de Brevo: cada envío falla con probabilidad `fail_probability`."""
-
     def __init__(self, seed: int):
         self.rng = random.Random(f"flaky-{seed}")
         self.fail_probability = 0.0

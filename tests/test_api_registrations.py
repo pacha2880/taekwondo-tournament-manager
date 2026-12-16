@@ -16,16 +16,22 @@ def _create_athlete(client, club, **fields):
     return client.post("/api/v1/athletes", json=data).json()
 
 
+def _force_grade_that_the_patch_rejects_with_a_registration_that_no_longer_fits(db_session, athlete_id, grade):
+    db_session.get(Athlete, athlete_id).grade = grade
+    db_session.commit()
+
+
 def _register(client, athlete, category):
     return client.post("/api/v1/registrations", json={"athlete_id": athlete["id"], "category_id": category["id"]})
 
 
-def test_register_list_and_delete_a_registration(client, db_session, athlete, category, tournament, find_category):
+def test_register_list_and_delete_frees_the_athlete_who_cannot_enter_two_categories_of_a_tournament(client, db_session, athlete, category, tournament, find_category):
     resp = _register(client, athlete, category)
     assert resp.status_code == 201
     assert resp.json()["athlete"]["id"] == athlete["id"]
     assert resp.json()["category"]["id"] == category["id"]
-    assert _register(client, athlete, category).status_code == 409  # repetida
+    same_registration_again = _register(client, athlete, category)
+    assert same_registration_again.status_code == 409
     assert _register(client, {"id": 999}, category).status_code == 404
 
     other_tournament = client.post(
@@ -38,20 +44,17 @@ def test_register_list_and_delete_a_registration(client, db_session, athlete, ca
     assert [r["athlete"]["id"] for r in mine] == [athlete["id"]]
     assert client.get("/api/v1/registrations", params={"tournament_id": other_tournament["id"]}).json() == []
 
-    # Borrarla libera al atleta.
     assert client.delete(f"/api/v1/registrations/{resp.json()['id']}").status_code == 204
     assert client.get(f"/api/v1/registrations?category_id={category['id']}").json() == []
     assert client.delete("/api/v1/registrations/999").status_code == 404
     assert _register(client, athlete, category).status_code == 201
 
-    # Un atleta no entra en una segunda categoría del mismo torneo.
-    db_session.get(Athlete, athlete["id"]).grade = Grade.KUP_5  # el PATCH no lo deja con una inscripción que ya no encaja
-    db_session.commit()
+    _force_grade_that_the_patch_rejects_with_a_registration_that_no_longer_fits(db_session, athlete["id"], Grade.KUP_5)
     other_category = find_category(tournament["id"], "male", "Cadete", "37.1–41 kg", grade_group="Novatos")
     assert _register(client, athlete, other_category).status_code == 409
 
 
-def test_the_athlete_must_fit_the_category_gender_weight_age_by_birth_year_and_grade(
+def test_the_athlete_must_fit_the_category_gender_weight_age_by_birth_year_and_grade_and_festival_checks_gender_and_age(
     client, db_session, club, category, tournament
 ):
     def rejected(**fields):
@@ -64,14 +67,13 @@ def test_the_athlete_must_fit_the_category_gender_weight_age_by_birth_year_and_g
     assert rejected(birth_date="2010-01-01") == "La edad del atleta (16) no corresponde a la categoría (Cadete: 12 a 14 años)"
     assert "La edad del atleta (11)" in rejected(birth_date="2015-06-01")
     assert rejected(grade="kup_4") == "El grado del atleta no corresponde al grupo «Principiantes» de la categoría"
-    # La edad cuenta el año de nacimiento, no la fecha exacta; y los bordes del grupo de grado entran.
-    for name, fields in [
+    birth_year_and_grade_group_edges_that_fit = [
         ("Enero", {"birth_date": "2014-01-01"}), ("Diciembre", {"birth_date": "2014-12-31"}),
         ("Kup 10", {"grade": "kup_10"}), ("Kup 6", {"grade": "kup_6"}),
-    ]:
+    ]
+    for name, fields in birth_year_and_grade_group_edges_that_fit:
         assert _register(client, _create_athlete(client, club, name=name, **fields), category).status_code == 201, name
 
-    # Festival solo revisa género y edad.
     festival = db_session.scalars(
         select(Category).where(
             Category.tournament_id == tournament["id"], Category.age_label == "Festival", Category.gender == Gender.MALE
@@ -83,14 +85,13 @@ def test_the_athlete_must_fit_the_category_gender_weight_age_by_birth_year_and_g
     assert _register(client, older, {"id": festival.id}).status_code == 422
 
 
-def test_registrations_are_only_open_and_deletable_in_registration_open(
+def test_registrations_are_closed_in_draft_in_progress_and_finished(
     client, club, athlete, find_category, draft_tournament, set_tournament_status
 ):
-    # En weigh_in el admin sí inscribe y retira (test_api_admin_corrects.py).
     category = find_category(draft_tournament["id"], "male", "Cadete", "37.1–41 kg")
     latecomer = _create_athlete(client, club, name="Tarde")
     closed = []
-    closed.append(_register(client, athlete, category))  # draft
+    closed.append(_register(client, athlete, category))
     set_tournament_status(client, draft_tournament["id"], "registration_open")
     registration = _register(client, athlete, category).json()
     for status in ("in_progress", "finished"):

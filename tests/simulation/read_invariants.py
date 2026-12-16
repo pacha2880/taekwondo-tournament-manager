@@ -1,8 +1,3 @@
-"""Invariantes de lectura de lo público del día del evento (hora estimada, `/live`, «Mis combates»).
-
-Como el resto del oráculo, no importan `app`: son funciones puras sobre el JSON de la API. Los códigos van en el mensaje.
-"""
-
 from datetime import datetime, timedelta
 
 PRIVATE_KEYS = {"ci", "birth_date", "weight_kg", "first_weight_kg", "second_weight_kg", "height_cm"}
@@ -29,15 +24,14 @@ def _parse(moment: str) -> datetime:
 
 
 def check_queue_estimates(rows: list[dict], duration_minutes: int, where: str) -> None:
-    """R2: la hora estimada no baja dentro de un área (cada combate no terminado empieza una duración después del
-    anterior) y R3: un combate terminado no tiene hora estimada."""
     previous = None
     for row in rows:
         if row["status"] in NOT_PENDING:
             assert row["estimated_start_at"] is None, f"R3: {where}: el combate {row['id']} ({row['status']}) tiene hora estimada"
             continue
-        if row["estimated_start_at"] is None:
-            previous = None  # el torneo no tiene hora de inicio de los combates
+        tournament_without_matches_start_time = row["estimated_start_at"] is None
+        if tournament_without_matches_start_time:
+            previous = None
             continue
         start = _parse(row["estimated_start_at"])
         if previous is not None:
@@ -50,7 +44,6 @@ def check_queue_estimates(rows: list[dict], duration_minutes: int, where: str) -
 
 
 def check_my_matches(rows: list[dict], where: str, *, athlete_id: int | None = None, club_name: str | None = None) -> None:
-    """R4: «Mis combates» nunca trae pases directos, repite un combate ni uno que no es del atleta o del club."""
     ids = [row["id"] for row in rows]
     assert len(ids) == len(set(ids)), f"R4: {where}: un combate repetido"
     for row in rows:
@@ -62,7 +55,6 @@ def check_my_matches(rows: list[dict], where: str, *, athlete_id: int | None = N
 
 
 def check_live_board(board: dict, where: str) -> None:
-    """R5: el combate en curso tiene rounds; la cola de `next_matches` solo tiene pendientes."""
     for area in board["areas"]:
         current = area["current_match"]
         if current is not None:

@@ -1,8 +1,3 @@
-"""Los invariantes del modo caos detectan datos rotos (si no, el caos pasaría en verde sin revisar nada).
-
-Corren en la suite diaria: son rápidos y no usan Hypothesis.
-"""
-
 from sqlalchemy import select
 
 from app.models import Bracket, Match, MatchStatus, Registration, Tournament, TournamentStatus, WeighInStatus
@@ -62,15 +57,14 @@ def test_detects_a_registration_that_no_longer_fits(client, db_session, club, ca
 def test_detects_a_winner_who_did_not_fight(client, db_session, club, category, register_n_athletes, generate_bracket):
     bracket = started_category(client, club, category, register_n_athletes, generate_bracket)
     final = max(bracket["matches"], key=lambda m: m["round_number"])
-    # Un inscrito real (Postgres exige que el atleta exista) que todavía no llegó a la final.
-    stranger = next(
+    real_registrant_not_yet_in_the_final = next(
         r.athlete_id
         for r in db_session.scalars(select(Registration).where(Registration.category_id == category["id"]))
         if r.athlete_id not in (final["athlete_red_id"], final["athlete_blue_id"])
     )
 
     def crown_a_stranger():
-        db_session.get(Match, final["id"]).winner_id = stranger
+        db_session.get(Match, final["id"]).winner_id = real_registrant_not_yet_in_the_final
 
     assert any("no pelea este combate" in v for v in violations_after(db_session, crown_a_stranger))
 

@@ -1,5 +1,3 @@
-"""Permisos por rol de cada endpoint: la lista está en `tests/permissions.py`."""
-
 from app.auth import create_access_token
 from app.main import app
 from tests.permissions import ADMIN, INSPECTOR, PERMISSIONS, TEAM_ROLES, WEIGH_IN, can
@@ -27,16 +25,16 @@ def test_every_endpoint_has_its_permissions_decided():
     assert set(PERMISSIONS) - operations == set(), "PERMISSIONS lista un endpoint que ya no existe"
 
 
-def test_each_role_can_use_exactly_the_endpoints_the_table_gives_it(client, anon_client):
-    """Cada rol del equipo, el rol `admin` de un usuario, el admin del .env, sin token y un usuario con dos roles (puede lo
-    que puede cada uno). Junta todos los desvíos antes de fallar, para ver la matriz entera."""
-    viewers = {  # nombre → (roles del que llama, headers)
+def test_usuarios_casos_10_11_y_12_each_role_and_role_union_can_use_exactly_the_endpoints_the_table_gives_it(
+    client, anon_client
+):
+    viewers = {
         "anonymous": (None, {}),
         "env_admin": (frozenset({ADMIN}), {"Authorization": f"Bearer {create_access_token('admin')}"}),
         **{role: (frozenset({role}), team_headers(client, f"user_{role}", [role])) for role in (*TEAM_ROLES, ADMIN)},
         "inspector+weigh_in": (frozenset({INSPECTOR, WEIGH_IN}), team_headers(client, "doble", [INSPECTOR, WEIGH_IN])),
     }
-    wrong = []
+    deviations_of_the_whole_matrix = []
     for viewer, (roles, headers) in viewers.items():
         for (method, path), permission in sorted(PERMISSIONS.items()):
             status = anon_client.request(method, path.format_map(PATH_IDS), headers=headers).status_code
@@ -45,14 +43,13 @@ def test_each_role_can_use_exactly_the_endpoints_the_table_gives_it(client, anon
             else:
                 ok = status == (401 if roles is None else 403)
             if not ok:
-                wrong.append(f"{viewer}: {method} {path} → {status}")
-    assert wrong == [], "; ".join(wrong)
+                deviations_of_the_whole_matrix.append(f"{viewer}: {method} {path} → {status}")
+    assert deviations_of_the_whole_matrix == [], "; ".join(deviations_of_the_whole_matrix)
 
 
-def test_optional_token_reads_answer_a_non_admin_role_exactly_like_an_anonymous_request(
+def test_usuarios_caso_16_optional_token_reads_answer_a_non_admin_role_exactly_like_an_anonymous_request(
     client, anon_client, club, find_category, register_n_athletes, set_tournament_status
 ):
-    """Fila 16: mismo código y mismo cuerpo que sin token, con un torneo en draft y con inscripciones sin pesar."""
     from tests.test_api_auth import OPTIONAL_TOKEN_ENDPOINTS
 
     tournament = client.post(
@@ -66,7 +63,12 @@ def test_optional_token_reads_answer_a_non_admin_role_exactly_like_an_anonymous_
     role_headers = {role: team_headers(client, f"lector_{role}", [role]) for role in TEAM_ROLES}
     area_id = client.get(f"/api/v1/tournaments/{tournament['id']}/areas").json()[0]["id"]
     values = dict(tournament_id=tournament["id"], category_id=category["id"], club_id=club["id"], athlete_id=athlete_id, area_id=area_id, bracket_id=1)
-    urls = [path.format(**values) for _, path in sorted(OPTIONAL_TOKEN_ENDPOINTS) if not path.endswith("/live/stream")]  # no termina: lo cubre el simulador
+    endless_stream_covered_by_simulation = "/live/stream"
+    urls = [
+        path.format(**values)
+        for _, path in sorted(OPTIONAL_TOKEN_ENDPOINTS)
+        if not path.endswith(endless_stream_covered_by_simulation)
+    ]
     assert len(urls) >= 14
 
     for stage in ("draft", "registration_open"):

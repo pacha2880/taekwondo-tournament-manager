@@ -1,8 +1,3 @@
-"""Valores que no caben en la columna de Postgres: SQLite los guarda igual, así que sin estos límites la suite pasaba
-y en producción la API respondía 500 en vez de 422.
-
-Las listas de casos se recorren en un solo test que junta todo lo que no dio 422: el `assert` muestra cada caso roto."""
-
 import re
 
 import pytest
@@ -31,7 +26,7 @@ DO_NOT_FIT = [
 ]
 
 
-def test_values_that_do_not_fit_the_column_are_rejected(client, club, athlete, tournament, category):
+def test_values_that_do_not_fit_the_postgres_column_are_422_and_not_500(client, club, athlete, tournament, category):
     ids = {"club": club["id"], "athlete": athlete["id"], "tournament": tournament["id"], "category": category["id"]}
 
     not_rejected = [
@@ -41,7 +36,8 @@ def test_values_that_do_not_fit_the_column_are_rejected(client, club, athlete, t
     ]
 
     assert not_rejected == []
-    assert client.post("/api/v1/clubs", json={"name": "x" * 120}).status_code == 201  # justo el largo de la columna
+    exactly_the_column_length = "x" * 120
+    assert client.post("/api/v1/clubs", json={"name": exactly_the_column_length}).status_code == 201
 
 
 def test_round_points_must_fit_the_column():
@@ -50,8 +46,7 @@ def test_round_points_must_fit_the_column():
             RoundScoreCreate(**{"round_number": 1, "red_points": 0, "blue_points": 0, **points})
 
 
-def _id_inputs():
-    """Cada parámetro de ruta o de query que termina en _id, sacado del openapi: una ruta nueva queda cubierta sola."""
+def _id_inputs_from_openapi_so_new_routes_are_covered():
     for path, operations in app.openapi()["paths"].items():
         for method, operation in operations.items():
             for param in operation.get("parameters", []):
@@ -59,9 +54,12 @@ def _id_inputs():
                     yield method, path, param["name"], param["in"]
 
 
+TOURNAMENT_ID_REQUIRED_BY_ELIGIBLE_CATEGORIES_AND_A_FILTER_ELSEWHERE = {"tournament_id": 1}
+
+
 def _call_with_id(client, method, path, name, where, value, headers=None):
     path_values = {n: 1 for n in re.findall(r"{(\w+)}", path)}
-    query = {"tournament_id": 1}  # obligatorio en eligible-categories; en el resto es un filtro más
+    query = dict(TOURNAMENT_ID_REQUIRED_BY_ELIGIBLE_CATEGORIES_AND_A_FILTER_ELSEWHERE)
     if where == "path":
         path_values[name] = value
     else:
@@ -70,10 +68,11 @@ def _call_with_id(client, method, path, name, where, value, headers=None):
 
 
 def test_ids_outside_int4_are_rejected(client, account_headers):
-    inputs = list(_id_inputs())
+    inputs = list(_id_inputs_from_openapi_so_new_routes_are_covered())
     not_rejected = []
     for method, path, name, where in inputs:
-        headers = account_headers() if path.startswith("/api/v1/account/") else None  # el token del admin da 403 ahí, antes del 422
+        admin_token_gets_403_there_before_the_422 = path.startswith("/api/v1/account/")
+        headers = account_headers() if admin_token_gets_403_there_before_the_422 else None
         for value in [INT4_MAX + 1, -INT4_MAX - 2]:
             status = _call_with_id(client, method, path, name, where, value, headers).status_code
             if status != 422:

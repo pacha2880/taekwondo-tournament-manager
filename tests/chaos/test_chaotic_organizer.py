@@ -1,19 +1,3 @@
-"""Modo caos: un organizador desordenado que usa la API en cualquier orden.
-
-Hypothesis elige una secuencia de acciones (legales e ilegales para el estado del torneo), y después de cada una se
-revisa la respuesta y la base. Si algo falla, Hypothesis achica la secuencia a la mínima que lo reproduce y la imprime.
-
-    DATABASE_URL=postgresql+psycopg://taekwondo:taekwondo@localhost:5432/taekwondo_test .venv/bin/pytest -m chaos -q
-    HYPOTHESIS_PROFILE=caos (igual, con el perfil largo)
-
-Qué cuenta como romper:
-- R1: un 5xx (o una excepción sin manejar).
-- R2: un 4xx sin `detail` en texto, o con un valor de enum crudo (los 422 de formato traen la lista de FastAPI).
-- R3: un código distinto del esperado para el estado del torneo (por ejemplo, un 2xx de una acción ilegal).
-- R4: un 4xx que cambió algo en la base.
-- Los invariantes de `invariants.py`, el estado del torneo que retrocede, y resultados que cambian ya finalizado.
-"""
-
 import random
 from datetime import date, datetime, time, timedelta, timezone
 
@@ -52,19 +36,16 @@ pytestmark = [
 ]
 
 OPEN = TournamentStatus.REGISTRATION_OPEN
-ADMIN_CORRECTS = (OPEN, TournamentStatus.WEIGH_IN)  # el admin inscribe y retira hasta iniciar (0.13.0)
+ADMIN_REGISTERS_AND_WITHDRAWS_UNTIL_START = (OPEN, TournamentStatus.WEIGH_IN)
 RAW_ENUM_VALUES = sorted(
     {s.value for enum in (TournamentStatus, WeighInStatus, MatchStatus) for s in enum if "_" in s.value}
 )
 WITHOUT_FIGHT = (MatchStatus.BYE, MatchStatus.WALKOVER, MatchStatus.NO_CONTEST)
 MISSING_ID = 2_000_000_000
-REACHED = Counter()  # estado más avanzado de cada ejemplo: muestra hasta dónde llega el caos
+FURTHEST_STATUS_OF_EACH_EXAMPLE = Counter()
 
 
-class SeededBracketRandom:
-    """Reemplaza al módulo `random` de `app.services.brackets`: el sorteo sale del `random` global, que Hypothesis
-    siembra en cada ejemplo, así una secuencia que falla se reproduce con la misma llave."""
-
+class BracketRandomSeededByHypothesisToReproduceTheDraw:
     @staticmethod
     def Random(seed=None):
         return random.Random(random.getrandbits(64) if seed is None else seed)
@@ -77,7 +58,7 @@ def database_snapshot(db) -> list:
 
 
 class ChaosMachine(RuleBasedStateMachine):
-    clock = None  # el FakeClock del test
+    clock = None
 
     def __init__(self):
         super().__init__()
@@ -97,11 +78,9 @@ class ChaosMachine(RuleBasedStateMachine):
         self.athletes_created = 0
 
     def teardown(self):
-        REACHED[self.highest_status.value] += 1
+        FURTHEST_STATUS_OF_EACH_EXAMPLE[self.highest_status.value] += 1
         self.client.__exit__(None, None, None)
         close_test_database(self.engine)
-
-    # --- Requests y oráculo ---------------------------------------------------------------------------------------
 
     def request(self, method, url, expected=None, anonymous=False, **kwargs):
         mutating = method != "GET"
@@ -134,8 +113,6 @@ class ChaosMachine(RuleBasedStateMachine):
     def snapshot(self):
         with self.Session() as db:
             return database_snapshot(db)
-
-    # --- Lecturas de la base para elegir acciones y calcular lo esperado -----------------------------------------
 
     def status(self) -> TournamentStatus:
         with self.Session() as db:
@@ -174,13 +151,10 @@ class ChaosMachine(RuleBasedStateMachine):
             self.hot_categories = hot
         return data.draw(st.sampled_from(ids) if data.draw(st.integers(0, 9)) == 0 else st.sampled_from(hot))
 
-    def pick(self, data, ids: list[int]) -> int:
-        """Un id existente, o (a veces) uno que no existe."""
+    def pick_existing_or_sometimes_missing_id(self, data, ids: list[int]) -> int:
         if not ids or data.draw(st.integers(0, 19)) == 0:
             return MISSING_ID
         return data.draw(st.sampled_from(ids))
-
-    # --- Preparación ---------------------------------------------------------------------------------------------
 
     @initialize(
         data=st.data(),
@@ -188,8 +162,6 @@ class ChaosMachine(RuleBasedStateMachine):
         athletes=st.integers(0, 10),
     )
     def create_tournament(self, data, stage, athletes):
-        """Un torneo con atletas ya inscritos, que arranca en un estado al azar: si siempre empezara en `draft`, casi
-        ninguna secuencia llegaría al pesaje ni a los combates."""
         for name in ("Dojang Central", "Club Tigres"):
             self.club_ids.append(self.request("POST", "/api/v1/clubs", {201}, json={"name": name}).json()["id"])
         tournament = self.request(
@@ -208,16 +180,14 @@ class ChaosMachine(RuleBasedStateMachine):
 
     @rule()
     def advance_lifecycle(self):
-        """El paso legal siguiente del ciclo (con lo que haga falta antes), para que el caos llegue a todos los estados."""
         status = self.status()
         if status == TournamentStatus.DRAFT:
             with self.Session() as db:
                 day = db.get(Tournament, self.tournament_id).date
-            # La fecha límite tiene que ser futura y caer antes del día del torneo (en UTC). Si el caos movió el torneo
-            # a una fecha en la que no cabe ninguna, no se puede abrir: no es un error de la API.
             day_before = datetime.combine(day - timedelta(days=1), time(12), tzinfo=timezone.utc)
             deadline = min(self.clock.now + timedelta(days=30), day_before)
-            if deadline <= self.clock.now:
+            no_deadline_fits_between_now_and_the_moved_tournament_day = deadline <= self.clock.now
+            if no_deadline_fits_between_now_and_the_moved_tournament_day:
                 return
             self.request("PATCH", self.tournament_url(), {200}, json={"registration_deadline": deadline.isoformat()})
             self.request("POST", self.tournament_url("/open-registration"), {200})
@@ -227,7 +197,7 @@ class ChaosMachine(RuleBasedStateMachine):
             self.weigh_everyone()
             self.request("POST", self.tournament_url("/start"), {200})
         elif status == TournamentStatus.IN_PROGRESS:
-            while self.finish_ready_matches():
+            while self.finish_ready_matches_with_red_winning():
                 pass
             self.request("POST", self.tournament_url("/finish"), {200})
 
@@ -237,8 +207,6 @@ class ChaosMachine(RuleBasedStateMachine):
         ).json()
         if eligible:
             self.request("POST", "/api/v1/registrations", {201}, json={"athlete_id": athlete_id, "category_id": eligible[0]["id"]})
-
-    # --- Atletas e inscripciones ---------------------------------------------------------------------------------
 
     @rule(data=st.data())
     def create_athlete(self, data, fits=None):
@@ -277,7 +245,7 @@ class ChaosMachine(RuleBasedStateMachine):
                 .where(Registration.athlete_id == athlete_id, Category.tournament_id == self.tournament_id)
             )
             status = db.get(Tournament, self.tournament_id).status
-        if status not in ADMIN_CORRECTS:
+        if status not in ADMIN_REGISTERS_AND_WITHDRAWS_UNTIL_START:
             expected = {409}
         elif fits and not already:
             expected = {201}
@@ -287,11 +255,11 @@ class ChaosMachine(RuleBasedStateMachine):
 
     @rule(data=st.data())
     def delete_registration(self, data):
-        registration_id = self.pick(data, self.registration_ids())
+        registration_id = self.pick_existing_or_sometimes_missing_id(data, self.registration_ids())
         if registration_id == MISSING_ID:
             expected = {404}
         else:
-            expected = {204} if self.status() in ADMIN_CORRECTS else {409}
+            expected = {204} if self.status() in ADMIN_REGISTERS_AND_WITHDRAWS_UNTIL_START else {409}
         self.request("DELETE", f"/api/v1/registrations/{registration_id}", expected)
 
     @precondition(lambda self: self.athlete_ids)
@@ -315,15 +283,17 @@ class ChaosMachine(RuleBasedStateMachine):
                 value = data.draw(st.sampled_from(self.club_ids))
         confirm = data.draw(st.booleans())
         status = self.status()
-        if status == TournamentStatus.FINISHED or status == TournamentStatus.DRAFT or (status in ADMIN_CORRECTS and confirm):
+        if (
+            status == TournamentStatus.FINISHED
+            or status == TournamentStatus.DRAFT
+            or (status in ADMIN_REGISTERS_AND_WITHDRAWS_UNTIL_START and confirm)
+        ):
             expected = {200}
         else:
             expected = {200, 409}
         self.request(
             "PATCH", f"/api/v1/athletes/{athlete_id}", expected, json={field: value}, params={"confirm_withdrawal": confirm}
         )
-
-    # --- Torneo: fechas, estructura y ciclo de vida --------------------------------------------------------------
 
     @rule(days=st.sampled_from([-400, -366, -365, -30, -1, 1, 30, 365, 366, 400]))
     def move_tournament_date(self, days):
@@ -355,7 +325,7 @@ class ChaosMachine(RuleBasedStateMachine):
     @rule(data=st.data())
     def edit_category_structure(self, data):
         structure = self.request("GET", self.tournament_url("/category-structure"), {200}).json()
-        payload = structure_payload(data, structure)
+        payload = current_structure_payload_with_a_random_change_sometimes_none_or_invalid(data, structure)
         validate_only = data.draw(st.booleans())
         before = self.snapshot() if validate_only else None
         expected = {200, 422} if self.status() == TournamentStatus.DRAFT else {409}
@@ -398,15 +368,14 @@ class ChaosMachine(RuleBasedStateMachine):
             target = self.clock.now + {"hour": timedelta(hours=1), "day": timedelta(days=1), "year": timedelta(days=366)}.get(
                 step, timedelta(minutes=1)
             )
-        if target > self.clock.now:  # el reloj nunca retrocede
+        clock_never_goes_back = target > self.clock.now
+        if clock_never_goes_back:
             self.clock.set(target)
             note(f"reloj -> {target.isoformat()}")
 
-    # --- Pesaje ---------------------------------------------------------------------------------------------------
-
     @rule(data=st.data(), action=st.sampled_from(["weigh_fit", "weigh_unfit", "second-weigh-in", "disqualify", "clear"]))
     def weigh_in_action(self, data, action):
-        registration_id = self.pick(data, self.registration_ids())
+        registration_id = self.pick_existing_or_sometimes_missing_id(data, self.registration_ids())
         url = f"/api/v1/registrations/{registration_id}"
         if registration_id == MISSING_ID:
             expected, weigh_in_status, category = {404}, None, None
@@ -415,7 +384,7 @@ class ChaosMachine(RuleBasedStateMachine):
                 registration = db.get(Registration, registration_id)
                 weigh_in_status, category = registration.weigh_in_status, registration.category
                 is_festival = category.is_festival
-                fit_weight, unfit_weight = weights_for(category)
+                fit_weight, unfit_weight = fitting_and_unfitting_weights_for(category)
             allowed = {
                 "weigh_fit": (WeighInStatus.PENDING, WeighInStatus.SECOND_ALLOWED),
                 "weigh_unfit": (WeighInStatus.PENDING, WeighInStatus.SECOND_ALLOWED),
@@ -441,12 +410,11 @@ class ChaosMachine(RuleBasedStateMachine):
 
     @rule()
     def weigh_everyone(self):
-        """El camino feliz del pesaje, para que las secuencias lleguen a llaves con habilitados."""
         if self.status() != TournamentStatus.WEIGH_IN:
             return
         with self.Session() as db:
             pending = [
-                (r.id, weights_for(r.category)[0])
+                (r.id, fitting_and_unfitting_weights_for(r.category)[0])
                 for r in db.scalars(
                     select(Registration).join(Category).where(
                         Category.tournament_id == self.tournament_id, Registration.weigh_in_status == WeighInStatus.PENDING
@@ -456,11 +424,9 @@ class ChaosMachine(RuleBasedStateMachine):
         for registration_id, weight in pending:
             self.request("POST", f"/api/v1/registrations/{registration_id}/weigh-in", {200}, json={"weight_kg": weight})
 
-    # --- Combates ---------------------------------------------------------------------------------------------------
-
     @rule(data=st.data())
     def score_round(self, data):
-        match_id = self.pick(data, self.match_ids())
+        match_id = self.pick_existing_or_sometimes_missing_id(data, self.match_ids())
         right_number = data.draw(st.integers(0, 4)) > 0
         tie = data.draw(st.integers(0, 9)) == 0
         red, blue = (7, 7) if tie else data.draw(st.sampled_from([(10, 3), (2, 9)]))
@@ -479,7 +445,7 @@ class ChaosMachine(RuleBasedStateMachine):
 
     @rule(data=st.data(), who=st.sampled_from(["red", "blue", "stranger"]))
     def forfeit(self, data, who):
-        match_id = self.pick(data, self.match_ids())
+        match_id = self.pick_existing_or_sometimes_missing_id(data, self.match_ids())
         if match_id == MISSING_ID:
             athlete_id, expected = 1, {404}
         else:
@@ -499,7 +465,7 @@ class ChaosMachine(RuleBasedStateMachine):
                     )
                 )
             )
-        match_id = self.pick(data, forfeited or self.match_ids())
+        match_id = self.pick_existing_or_sometimes_missing_id(data, forfeited or self.match_ids())
         if match_id == MISSING_ID:
             expected = {404}
         else:
@@ -516,11 +482,9 @@ class ChaosMachine(RuleBasedStateMachine):
 
     @rule()
     def play_ready_matches(self):
-        self.finish_ready_matches()
+        self.finish_ready_matches_with_red_winning()
 
-    def finish_ready_matches(self) -> bool:
-        """Termina los combates listos (gana el rojo los rounds que le falten), para que las secuencias lleguen a
-        `finish`. Devuelve si jugó alguno: terminar una ronda puede dejar lista la siguiente."""
+    def finish_ready_matches_with_red_winning(self) -> bool:
         if self.status() != TournamentStatus.IN_PROGRESS:
             return False
         with self.Session() as db:
@@ -543,8 +507,6 @@ class ChaosMachine(RuleBasedStateMachine):
                 )
         return bool(ready)
 
-    # --- Desorden genérico ------------------------------------------------------------------------------------------
-
     @precondition(lambda self: self.last_request is not None)
     @rule()
     def repeat_last_request(self):
@@ -565,8 +527,6 @@ class ChaosMachine(RuleBasedStateMachine):
         started = self.status() in (TournamentStatus.IN_PROGRESS, TournamentStatus.FINISHED)
         for results in ("/podiums", "/ranking"):
             self.request("GET", self.tournament_url(results), {200} if started else {404, 409}, anonymous=True)
-
-    # --- Invariantes ------------------------------------------------------------------------------------------------
 
     @invariant()
     def database_is_consistent(self):
@@ -590,7 +550,6 @@ class ChaosMachine(RuleBasedStateMachine):
 
 
 def expected_round_status(match: Match, round_number: int, next_round: int, tie: bool, status: TournamentStatus) -> int:
-    """El código que corresponde, en el mismo orden en que la API revisa (`create_round_score` y `record_round`)."""
     if status != TournamentStatus.IN_PROGRESS:
         return 409
     if match.status == MatchStatus.FINISHED or match.status in WITHOUT_FIGHT:
@@ -603,7 +562,6 @@ def expected_round_status(match: Match, round_number: int, next_round: int, tie:
 
 
 def expected_forfeit_status(match: Match, athlete_id: int, status: TournamentStatus) -> int:
-    """En el mismo orden que `forfeit_match` y `record_forfeit`."""
     if status != TournamentStatus.IN_PROGRESS:
         return 409
     if match.status != MatchStatus.PENDING or match.athlete_red_id is None or match.athlete_blue_id is None:
@@ -611,8 +569,7 @@ def expected_forfeit_status(match: Match, athlete_id: int, status: TournamentSta
     return 200 if athlete_id in (match.athlete_red_id, match.athlete_blue_id) else 422
 
 
-def weights_for(category: Category) -> tuple[float, float]:
-    """Un peso que entra en la categoría y uno que no (Festival no tiene límites: el que no entra también entra)."""
+def fitting_and_unfitting_weights_for(category: Category) -> tuple[float, float]:
     low, high = category.min_weight, category.max_weight
     fit = high if high is not None else (low if low is not None else 30.0)
     if high is not None:
@@ -620,7 +577,8 @@ def weights_for(category: Category) -> tuple[float, float]:
     elif low is not None:
         unfit = round(low - 0.1, 1)
     else:
-        unfit = fit
+        festival_without_limits_so_the_unfit_weight_also_fits = fit
+        unfit = festival_without_limits_so_the_unfit_weight_also_fits
     return fit, unfit
 
 
@@ -653,8 +611,7 @@ def athlete_payload(data, category: Category, fits: bool) -> dict:
     }
 
 
-def structure_payload(data, structure: dict) -> dict:
-    """La estructura actual como `PUT`, con un cambio al azar (a veces ninguno, a veces uno inválido)."""
+def current_structure_payload_with_a_random_change_sometimes_none_or_invalid(data, structure: dict) -> dict:
     groups = [{"id": g["id"], "name": g["name"], "from_grade": g["from_grade"]} for g in structure["grade_groups"]]
     divisions = [
         {"id": d["id"], "name": d["name"], "from_age": d["from_age"], "weight_limits": d["weight_limits"]}
@@ -687,7 +644,7 @@ def structure_payload(data, structure: dict) -> dict:
 
 
 def test_chaotic_organizer(clock, monkeypatch):
-    monkeypatch.setattr(brackets, "random", SeededBracketRandom)
-    REACHED.clear()
+    monkeypatch.setattr(brackets, "random", BracketRandomSeededByHypothesisToReproduceTheDraw)
+    FURTHEST_STATUS_OF_EACH_EXAMPLE.clear()
     run_state_machine_as_test(type("ChaoticOrganizer", (ChaosMachine,), {"clock": clock}))
-    print(f"\nEstado más avanzado por ejemplo: {dict(REACHED)}")
+    print(f"\nEstado más avanzado por ejemplo: {dict(FURTHEST_STATUS_OF_EACH_EXAMPLE)}")

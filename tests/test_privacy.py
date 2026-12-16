@@ -1,5 +1,3 @@
-"""Ningún endpoint público devuelve datos personales de los atletas (hay menores)."""
-
 import json
 import re
 
@@ -20,17 +18,17 @@ def _keys(value):
             yield from _keys(item)
 
 
-def _body(resp):
-    """El JSON de la respuesta; de un stream SSE, el `data` de cada evento."""
+def _json_or_sse_event_data(resp):
     if resp.headers["content-type"].startswith("text/event-stream"):
         return [json.loads(line[len("data: ") :]) for line in resp.text.splitlines() if line.startswith("data: ")]
     return resp.json()
 
 
-def test_public_endpoints_never_return_sensitive_athlete_fields(
+def test_public_endpoints_never_return_sensitive_fields_of_athletes_who_may_be_minors(
     client, anon_client, club, category, register_n_athletes, generate_bracket, db_session, monkeypatch
 ):
-    monkeypatch.setattr(live, "STREAM_MAX_SECONDS", 0)  # el stream manda la foto y se cierra
+    stream_sends_the_snapshot_and_closes = 0
+    monkeypatch.setattr(live, "STREAM_MAX_SECONDS", stream_sends_the_snapshot_and_closes)
     register_n_athletes(client, club, category, 2)
     bracket = generate_bracket(client, category).json()
     exhibition = Bracket(tournament_id=category["tournament_id"], name="Exhibición 1", size=2)
@@ -59,7 +57,7 @@ def test_public_endpoints_never_return_sensitive_athlete_fields(
         resp = anon_client.get(path.format(**path_values))
 
         assert resp.status_code == 200, (path, resp.status_code)
-        exposed = SENSITIVE_FIELDS & set(_keys(_body(resp)))
+        exposed = SENSITIVE_FIELDS & set(_keys(_json_or_sse_event_data(resp)))
         assert not exposed, f"{path} devuelve datos personales: {sorted(exposed)}"
 
 
@@ -68,14 +66,19 @@ def test_public_registrants_show_the_weigh_in_result_but_never_the_weights_nor_a
 ):
     registrations = register_n_athletes(client, club, category, 4)
     set_tournament_status(client, category["tournament_id"], "weigh_in")
-    # (peso en el primer pesaje, decisión después, estado público)
-    cases = [(40, None, "cleared"), (45, None, "pending"), (45, "second-weigh-in", "pending"), (45, "disqualify", "disqualified")]
-    for registration, (weight, decision, _) in zip(registrations, cases):
+    first_weight_later_decision_and_public_status = [
+        (40, None, "cleared"), (45, None, "pending"), (45, "second-weigh-in", "pending"), (45, "disqualify", "disqualified")
+    ]
+    for registration, (weight, decision, _public_status) in zip(
+        registrations, first_weight_later_decision_and_public_status
+    ):
         client.post(f"/api/v1/registrations/{registration['id']}/weigh-in", json={"weight_kg": weight})
         if decision:
             client.post(f"/api/v1/registrations/{registration['id']}/{decision}")
 
     registrants = {r["athlete_id"]: r for r in anon_client.get(f"/api/v1/categories/{category['id']}/registrants").json()}
 
-    assert [registrants[r["athlete"]["id"]]["weigh_in_status"] for r in registrations] == [status for *_, status in cases]
+    assert [registrants[r["athlete"]["id"]]["weigh_in_status"] for r in registrations] == [
+        status for *_, status in first_weight_later_decision_and_public_status
+    ]
     assert not any({"first_weight_kg", "second_weight_kg", "weight_kg"} & r.keys() for r in registrants.values())
