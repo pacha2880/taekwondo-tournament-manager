@@ -18,6 +18,7 @@ _PUBLIC_READS_SOME_RICHER_WITH_ADMIN_TOKEN = {
         "/api/v1/categories/{category_id}",
         "/api/v1/categories/{category_id}/bracket",
         "/api/v1/categories/{category_id}/registrants",
+        "/api/v1/categories/{category_id}/poomsae-ranking",
         "/api/v1/clubs",
         "/api/v1/clubs/{club_id}",
         "/api/v1/exhibition-brackets/{bracket_id}",
@@ -40,6 +41,7 @@ _CONTROL_TABLE_ROLE = {
     ("DELETE", "/api/v1/matches/{match_id}/call"): {CONTROL_TABLE},
     ("POST", "/api/v1/matches/{match_id}/rounds"): {CONTROL_TABLE},
     ("POST", "/api/v1/matches/{match_id}/forfeit"): {CONTROL_TABLE},
+    ("PUT", "/api/v1/registrations/{registration_id}/poomsae-score"): {CONTROL_TABLE},
     ("DELETE", "/api/v1/matches/{match_id}/forfeit"): {CONTROL_TABLE},
 }
 _INSPECTOR_ROLE = {
@@ -92,6 +94,8 @@ _ADMIN_ONLY_ENDPOINTS = {
         ("PATCH", "/api/v1/clubs/{club_id}"),
         ("DELETE", "/api/v1/exhibition-brackets/{bracket_id}"),
         ("POST", "/api/v1/matches/{match_id}/corrections"),
+        ("POST", "/api/v1/registrations/{registration_id}/poomsae-score/corrections"),
+        ("GET", "/api/v1/registrations/{registration_id}/poomsae-score/corrections"),
         ("GET", "/api/v1/matches/{match_id}/corrections"),
         ("POST", "/api/v1/matches/{match_id}/move"),
         ("POST", "/api/v1/registrations"),

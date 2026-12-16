@@ -380,6 +380,7 @@ combates») no cambian.
 |---|---|---|---|---|
 | `POST` y `DELETE /matches/{id}/call` | sí | | | |
 | `POST /matches/{id}/rounds`, `POST` y `DELETE /matches/{id}/forfeit` | sí | | | |
+| `PUT /registrations/{id}/poomsae-score` | sí | | | |
 | `PUT /matches/{id}/inspection` | | sí | | |
 | `GET /registrations` | | | sí | |
 | `POST` y `DELETE /registrations/{id}/weigh-in`, `POST /registrations/{id}/second-weigh-in` y `/disqualify` | | | sí | |
@@ -441,6 +442,29 @@ Todo con token (premiación y admin; el acta también la mesa de control) y con 
   —nombre y club—, los rounds con sus puntos, `winner_id`/`winner_name`, `win_method`, `forfeited_athlete_id` y
   `finished_at`) y `places` (como en la premiación). Una categoría sin llave (un inscrito o Festival) trae `matches`
   vacío. Nunca CI, fecha de nacimiento ni peso. El frontend imprime: la API no genera el documento.
+
+## Poomsae: puntajes y clasificación (0.14.0, en construcción)
+
+Una categoría de poomsae (`discipline` `poomsae`) no tiene llave: es una lista de competidores con su puntaje final (0 a
+10, hasta 4 decimales; el sistema de pulsadores del club ya promedia jueces, formas y desempate). No hay empates.
+
+- `PUT /registrations/{id}/poomsae-score` con `{"score": 7.835}` (mesa de control o admin): carga el puntaje, una sola
+  vez y solo con el torneo `in_progress`. Responde `registration_id`, `score`, `recorded_by`, `recorded_at` (UTC) y
+  `corrections`. `409` si el torneo no está en curso o el competidor ya tiene puntaje; `422` si la inscripción es de
+  combate, el puntaje tiene más de 4 decimales, sale de 0 a 10 o es igual al de otro competidor de la categoría (se carga
+  el del desempate); `404` si no existe.
+- `POST /registrations/{id}/poomsae-score/corrections` con `{"score": 7.9}` o `{"score": null}` (solo admin): reemplaza
+  el puntaje (`null` lo borra y la mesa lo puede volver a cargar; responde `204` sin cuerpo; sin `score` es `422`) y anota quién, cuándo y el valor
+  anterior. Hasta `correction_window_minutes` desde la carga original (`409` después, sin puntaje o con el torneo fuera
+  de `in_progress`); `422` con las mismas reglas que al cargar (igualar el suyo propio es válido).
+  `GET .../poomsae-score/corrections` (solo admin): la bitácora, la más vieja primero (`corrected_by`, `corrected_at`,
+  `previous_score`).
+- `GET /categories/{id}/poomsae-ranking`: `registration_id`, `athlete_id`, `name`, `club_name`, `score` y `place`, por
+  puntaje descendente; al final los sin puntaje (por nombre, con `score` y `place` nulos). Público con la visibilidad
+  de `/registrants` (sin token: `404` en `draft`, `403` antes del Pesaje; con token, siempre). `422` en una categoría de
+  combate. Nunca CI, fecha de nacimiento ni peso.
+- `POST /tournaments/{id}/finish` da `409` «Faltan puntajes de poomsae en: A, B» (los nombres de las categorías) si alguna
+  categoría de poomsae tiene competidores sin puntaje.
 
 ## Cuentas e inscripción pública (0.13.0, en construcción)
 

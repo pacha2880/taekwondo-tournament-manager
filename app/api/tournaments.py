@@ -32,6 +32,7 @@ from app.schemas import (
 )
 from app.services.brackets import generate_bracket
 from app.services.category_structure import add_default_structure, sync_categories
+from app.services.poomsae import require_all_poomsae_scores
 from app.services.queue import add_default_areas, distribute_matches
 from app.services.registrants import close_weigh_in
 from app.services.results import club_ranking, list_podiums
@@ -321,14 +322,15 @@ def start_tournament(tournament_id: Int4, db: Session = Depends(get_db)):
     dependencies=ADMIN_ONLY,
     summary="Finalizar un torneo",
     description="Pasa el torneo de `in_progress` a `finished`: sus resultados quedan como definitivos. Exige que "
-    "no queden combates por jugar: toda llave terminada, también las de exhibición. Festival no tiene llave y no lo impide. Es irreversible. Requiere token.",
+    "no queden combates por jugar: toda llave terminada, también las de exhibición. Festival no tiene llave y no lo impide. También exige el puntaje de todos los competidores de las categorías de poomsae (409 «Faltan puntajes de poomsae en: …»). Es irreversible. Requiere token.",
     responses=errors(
-        {404: "El torneo no existe.", 409: "El torneo no está en curso, o quedan combates por jugar."}, auth=True
+        {404: "El torneo no existe.", 409: "El torneo no está en curso, quedan combates por jugar o faltan puntajes de poomsae."}, auth=True
     ),
 )
 def finish_tournament(tournament_id: Int4, db: Session = Depends(get_db)):
     tournament = lock_tournament_or_404(db, tournament_id)
     require_tournament_status(tournament, TournamentStatus.IN_PROGRESS, "Solo se puede finalizar un torneo en curso")
     require_all_matches_played(tournament)
+    require_all_poomsae_scores(db, tournament.id)
     tournament.stored_status = TournamentStatus.FINISHED
     return commit_and_refresh(db, tournament)

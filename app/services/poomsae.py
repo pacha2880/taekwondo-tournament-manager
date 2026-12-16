@@ -1,23 +1,124 @@
+from datetime import timedelta
+
+from fastapi import HTTPException
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.models import Category, PoomsaeScore, Registration
+from app import clock
+from app.models import (
+    Athlete,
+    Category,
+    Discipline,
+    PoomsaeScore,
+    PoomsaeScoreCorrection,
+    Registration,
+    TournamentStatus,
+)
 from app.schemas import PoomsaeRankingEntryRead
+from app.services.tournament_access import lock_tournament_or_404, require_tournament_status
+
+TIED_SCORE = "Otro competidor de la categoría ya tiene ese puntaje: cargá el del desempate"
+
+
+def _lock_poomsae_registration(db: Session, registration_id: int) -> Registration:
+    registration = db.get(Registration, registration_id)
+    if not registration:
+        raise HTTPException(status_code=404, detail="Inscripción no encontrada")
+    lock_tournament_or_404(db, registration.category.tournament_id)
+    registration = db.get(Registration, registration_id, populate_existing=True)
+    if not registration:
+        raise HTTPException(status_code=404, detail="Inscripción no encontrada")
+    if not registration.category.is_poomsae:
+        raise HTTPException(status_code=422, detail="La inscripción no es de poomsae")
+    return registration
+
+
+def _require_in_progress(registration: Registration, detail: str) -> None:
+    require_tournament_status(registration.category.tournament, TournamentStatus.IN_PROGRESS, detail)
+
+
+def _reject_tied_score(db: Session, registration: Registration, score: float) -> None:
+    others = db.scalars(
+        select(PoomsaeScore.score)
+        .join(Registration, PoomsaeScore.registration_id == Registration.id)
+        .where(Registration.category_id == registration.category_id, Registration.id != registration.id)
+    ).all()
+    if round(score, 4) in {round(other, 4) for other in others}:
+        raise HTTPException(status_code=422, detail=TIED_SCORE)
 
 
 def record_poomsae_score(db: Session, registration_id: int, score: float, username: str) -> PoomsaeScore:
-    raise NotImplementedError("0.14.0: cargar el puntaje de poomsae")
+    registration = _lock_poomsae_registration(db, registration_id)
+    _require_in_progress(registration, "El puntaje de poomsae solo se carga con el torneo en curso")
+    if registration.poomsae_score:
+        raise HTTPException(status_code=409, detail="El competidor ya tiene puntaje: lo corrige el admin")
+    _reject_tied_score(db, registration, score)
+    registration.poomsae_score = PoomsaeScore(score=score, recorded_by=username, recorded_at=_now())
+    db.flush()
+    return registration.poomsae_score
 
 
 def correct_poomsae_score(db: Session, registration_id: int, score: float | None, username: str) -> Registration:
-    raise NotImplementedError("0.14.0: corregir el puntaje de poomsae")
+    registration = _lock_poomsae_registration(db, registration_id)
+    _require_in_progress(registration, "Solo se puede corregir un puntaje con el torneo en curso")
+    current = registration.poomsae_score
+    if current is None:
+        raise HTTPException(status_code=409, detail="El competidor no tiene puntaje que corregir")
+    window = timedelta(minutes=registration.category.tournament.correction_window_minutes)
+    if _now() - current.recorded_at > window:
+        raise HTTPException(status_code=409, detail="Pasó el plazo para corregir este puntaje")
+    if score is not None:
+        _reject_tied_score(db, registration, score)
+    registration.poomsae_score_corrections.append(
+        PoomsaeScoreCorrection(corrected_by=username, corrected_at=_now(), previous_score=current.score)
+    )
+    if score is None:
+        registration.poomsae_score = None
+    else:
+        current.score = score
+    db.flush()
+    return registration
+
+
+def _now():
+    return clock.utc_now().replace(tzinfo=None)
 
 
 def require_all_poomsae_scores(db: Session, tournament_id: int) -> None:
-    raise NotImplementedError("0.14.0: finish exige los puntajes de poomsae")
+    missing = db.scalars(
+        select(Category)
+        .join(Registration)
+        .outerjoin(PoomsaeScore)
+        .where(
+            Category.tournament_id == tournament_id,
+            Category.discipline == Discipline.POOMSAE,
+            PoomsaeScore.id.is_(None),
+        )
+        .distinct()
+        .order_by(Category.id)
+    ).all()
+    if missing:
+        names = ", ".join(category.name for category in missing)
+        raise HTTPException(status_code=409, detail=f"Faltan puntajes de poomsae en: {names}")
 
 
 def poomsae_ranking(db: Session, category: Category) -> list[PoomsaeRankingEntryRead]:
-    raise NotImplementedError("0.14.0: clasificación de poomsae")
+    registrations = db.scalars(
+        select(Registration).join(Athlete).where(Registration.category_id == category.id).order_by(Athlete.name, Athlete.id)
+    ).all()
+    scored = sorted((r for r in registrations if r.poomsae_score), key=lambda r: -r.poomsae_score.score)
+    unscored = [r for r in registrations if not r.poomsae_score]
+    return [
+        PoomsaeRankingEntryRead(
+            registration_id=r.id,
+            athlete_id=r.athlete_id,
+            name=r.athlete.name,
+            club_name=r.athlete.club.name,
+            score=r.poomsae_score.score if r.poomsae_score else None,
+            place=place if r.poomsae_score else None,
+        )
+        for place, r in enumerate(scored + unscored, start=1)
+    ]
 
 
 def poomsae_medals(category: Category) -> tuple[int | None, int | None, int | None]:
