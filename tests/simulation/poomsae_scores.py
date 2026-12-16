@@ -15,6 +15,7 @@ class PoomsaeScoreSimulation:
         self.tournament_id = tournament_id
         self.category_of = {r: c for c, regs in categories.items() for r in regs}
         self.scores: dict[int, float] = {}
+        self.absent: dict[int, str] = {}
         self.recorded_at: dict[int, int] = {}
         self.history: dict[int, list[float]] = {r: [] for r in self.category_of}
         self.now = 0
@@ -43,7 +44,7 @@ class PoomsaeScoreSimulation:
     def record(self) -> None:
         registration = self.rng.choice(list(self.category_of))
         score = self.random_score()
-        if self.finished or registration in self.scores:
+        if self.finished or registration in self.scores or registration in self.absent:
             expected = 409
         elif self.tied(registration, score):
             expected = 422
@@ -54,6 +55,22 @@ class PoomsaeScoreSimulation:
             assert body["score"] == score and [c["previous_score"] for c in body["corrections"]] == self.history[registration], f"P1: {body}"
             self.scores[registration] = score
             self.recorded_at[registration] = self.now
+
+    def mark_absent(self) -> None:
+        registration = self.rng.choice(list(self.category_of))
+        reason = self.rng.choice(["no_show", "withdrawn"])
+        expected = 409 if self.finished or registration in self.scores else 200
+        body = self.call("PUT", f"/registrations/{registration}/poomsae-absence", expected, json={"reason": reason})
+        if expected == 200:
+            assert body == {"registration_id": registration, "reason": reason}, f"A1: {body}"
+            self.absent[registration] = reason
+
+    def unmark_absent(self) -> None:
+        registration = self.rng.choice(list(self.category_of))
+        expected = 204 if registration in self.absent and not self.finished else 409
+        self.call("DELETE", f"/registrations/{registration}/poomsae-absence", expected)
+        if expected == 204:
+            del self.absent[registration]
 
     def correct(self) -> None:
         registration = self.rng.choice(list(self.category_of))
@@ -83,6 +100,10 @@ class PoomsaeScoreSimulation:
                 assert row["score"] == self.scores.get(row["registration_id"]), f"P3: puntaje de {row}"
             scored = [r for r in rows if r["score"] is not None]
             assert rows[: len(scored)] == scored, f"P3: sin puntaje antes de uno con puntaje en {category}"
+            assert all(r["absence"] == self.absent.get(r["registration_id"]) for r in rows), f"A2: motivo de ausente en {category}"
+            absent_rows = [r for r in rows if r["absence"]]
+            assert rows[len(rows) - len(absent_rows) :] == absent_rows, f"A2: ausentes no van al final en {category}"
+            assert not any(r["score"] is not None for r in absent_rows), f"A3: ausente con puntaje en {category}"
             assert [r["score"] for r in scored] == sorted((r["score"] for r in scored), reverse=True), "P3: sin ordenar"
             assert len({r["score"] for r in scored}) == len(scored), f"P3: empate en {category}"
             assert [r["place"] for r in scored] == list(range(1, len(scored) + 1)), "P3: lugares"
@@ -119,14 +140,14 @@ class PoomsaeScoreSimulation:
             assert [e["previous_score"] for e in entries] == previous, f"P4: bitácora de {registration}"
 
     def finish(self) -> None:
-        missing = [r for r in self.category_of if r not in self.scores]
+        missing = [r for r in self.category_of if r not in self.scores and r not in self.absent]
         self.call("POST", f"/tournaments/{self.tournament_id}/finish", 409 if missing or self.finished else 200)
         self.finished = self.finished or not missing
 
     def run(self) -> None:
         for _ in range(STEPS):
             action = self.rng.choices(
-                ["record", "correct", "wait", "read", "finish"], weights=[40, 25, 15, 15, 5]
+                ["record", "correct", "wait", "read", "finish", "absent", "unabsent"], weights=[40, 25, 15, 15, 5, 12, 6]
             )[0]
             if action == "wait":
                 minutes = self.rng.choice([1, 5, 10, 20, 31])
@@ -135,7 +156,8 @@ class PoomsaeScoreSimulation:
             elif action == "finish":
                 self.finish()
             else:
-                getattr(self, {"record": "record", "correct": "correct", "read": "read_ranking"}[action])()
+                method = {"record": "record", "correct": "correct", "read": "read_ranking", "absent": "mark_absent", "unabsent": "unmark_absent"}
+                getattr(self, method[action])()
                 if action == "read":
                     self.read_medals()
         self.read_ranking()
@@ -144,7 +166,7 @@ class PoomsaeScoreSimulation:
         self.finish()
         if not self.finished:
             free = iter(s for s in SCORE_POOL)
-            for registration in [r for r in self.category_of if r not in self.scores]:
+            for registration in [r for r in self.category_of if r not in self.scores and r not in self.absent]:
                 score = next(s for s in free if not self.tied(registration, s))
                 self.call("PUT", f"/registrations/{registration}/poomsae-score", 200, json={"score": score})
                 self.scores[registration] = score

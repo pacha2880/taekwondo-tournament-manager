@@ -62,7 +62,7 @@ Prioridad: **A** alta (afecta resultados o bloquea un torneo real), **M** media,
    `no_show`. Un club con 30 niños de Festival le gana a uno con 4 campeones. **Propuesta:** marcar asistencia en la
    mesa de pesaje (sin balanza) y que `start` pase a `no_show` al ausente; confirmar con Abel si el 7 por defecto es
    intencional.
-4. **(M) Un solo bronce.** WT y casi todos los torneos dan dos bronces; hoy el otro semifinalista queda 4.º según con
+4. **[DECIDIDO 2026-12-16: un solo bronce, en combate y poomsae; ver DECISIONS]** **(M) Un solo bronce.** WT y casi todos los torneos dan dos bronces; hoy el otro semifinalista queda 4.º según con
    quién se cruzó (`awards.py`, API.md «Podio»). La 0.14 copia el bronce único a poomsae. **Decidir antes de construir
    las medallas de poomsae** (p. ej. `bronze_count ∈ {1, 2}` del torneo, editable en `draft`).
 5. **(M) Separación de clubes y byes.** Los compañeros de club solo se separan en la primera ronda y los byes van primero
@@ -77,10 +77,10 @@ Prioridad: **A** alta (afecta resultados o bloquea un torneo real), **M** media,
 
 ### Poomsae (0.14.0, antes de implementar)
 
-8. **(A) Inscripciones de poomsae empiezan en `pending` y `start` las pasaría a `no_show`.**
+8. **[RESUELTO: PR #37, `not_required` desde la inscripción]** **(A) Inscripciones de poomsae empiezan en `pending` y `start` las pasaría a `no_show`.**
    `registration_rules.initial_weigh_in_status` solo marca `not_required` a Festival; BACKLOG 0.14 dice que poomsae
    no se pesa. Arreglo de una línea cuando exista `is_poomsae`.
-9. **(A) Puntos del código que asumen «sin llave = único inscrito» o «una inscripción por torneo»** y se romperían en
+9. **[RESUELTO: PR #37 y #42, `category.is_poomsae` explícito con tests y caos]** **(A) Puntos del código que asumen «sin llave = único inscrito» o «una inscripción por torneo»** y se romperían en
    silencio con poomsae: el movimiento automático de inscripciones (`athlete_updates`, elige entre **todas** las
    categorías: un cambio de peso puede mover una inscripción de combate a poomsae), `results._category_medals` y
    `club_ranking` (oro de poomsae caería como «sin pelea»), `exhibition_candidates`, `awards._places_by_registration`,
@@ -88,15 +88,15 @@ Prioridad: **A** alta (afecta resultados o bloquea un torneo real), **M** media,
    `sync_categories` (`category_structure.py`), que no incluye `discipline`. **Propuesta:** un predicado
    `category.is_poomsae` explícito en cada lugar con su test, e invariante del simulador «a lo sumo una inscripción
    por modalidad». Los carriles A y B tocan `results.py` en paralelo: coordinarlos.
-10. **(A) No hay «no se presentó» en poomsae y `finish` queda bloqueado.** `finish` da `409` si falta un puntaje y no
+10. **[RESUELTO 2026-12-16: `PUT/DELETE .../poomsae-absence`; ver DECISIONS]** **(A) No hay «no se presentó» en poomsae y `finish` queda bloqueado.** `finish` da `409` si falta un puntaje y no
     hay acción para marcar ausencia o retiro (el admin solo retira hasta `weigh_in`). El primer ausente deja el torneo
     imposible de finalizar. **Propuesta:** estado de la inscripción de poomsae (`no_show`/`withdrawn`/
     `disqualified`) que marca la mesa, y `finish` exige puntaje **o** estado.
-11. **(A) El puntaje del desempate reemplaza al original y desordena a terceros.** A = B = 7,50, C = 7,40; desempate
+11. **[DECIDIDO 2026-12-16: se deja como está; ver DECISIONS]** **(A) El puntaje del desempate reemplaza al original y desordena a terceros.** A = B = 7,50, C = 7,40; desempate
     A 7,20 / B 7,30 → A y B quedan debajo de C. Además el `422` bloquea cargar el segundo 7,50 hasta hacer el
     desempate. **Propuesta:** `tiebreak_score` aparte, ordenar por (puntaje, desempate), «desempate pendiente» que
     `finish` exige resuelto.
-12. **(A) Los mínimos de medalla solo se aplican al único inscrito y nacen nulos.** Con un fantasma inscrito el mínimo
+12. **[DECIDIDO 2026-12-16: se dejan como están; ver DECISIONS]** **(A) Los mínimos de medalla solo se aplican al único inscrito y nacen nulos.** Con un fantasma inscrito el mínimo
     desaparece; con mínimos nulos un poomsae sin rival da 7 puntos y un combate sin rival 1. **Propuesta:** aplicar el
     mínimo según los competidores con puntaje, y que el único con mínimos nulos sume `points_without_fight`.
 13. **(M) Un solo puntaje por inscripción, sin rondas de corte ni orden de salida.** Si Abel no los usa, escribirlo

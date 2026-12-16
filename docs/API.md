@@ -389,6 +389,7 @@ combates») no cambian.
 | `POST` y `DELETE /matches/{id}/call` | sí | | | |
 | `POST /matches/{id}/rounds`, `POST` y `DELETE /matches/{id}/forfeit` | sí | | | |
 | `PUT /registrations/{id}/poomsae-score` | sí | | | |
+| `PUT` y `DELETE /registrations/{id}/poomsae-absence` | sí | | | |
 | `PUT /matches/{id}/inspection` | | sí | | |
 | `GET /registrations` | | | sí | |
 | `POST` y `DELETE /registrations/{id}/weigh-in`, `POST /registrations/{id}/second-weigh-in` y `/disqualify` | | | sí | |
@@ -473,12 +474,18 @@ Una categoría de poomsae (`discipline` `poomsae`) no tiene llave: es una lista 
   de `in_progress`); `422` con las mismas reglas que al cargar (igualar el suyo propio es válido).
   `GET .../poomsae-score/corrections` (solo admin): la bitácora, la más vieja primero (`corrected_by`, `corrected_at`,
   `previous_score`).
-- `GET /categories/{id}/poomsae-ranking`: `registration_id`, `athlete_id`, `name`, `club_name`, `score` y `place`, por
-  puntaje descendente; al final los sin puntaje (por nombre, con `score` y `place` nulos). Público con la visibilidad
+- `PUT /registrations/{id}/poomsae-absence` con `{"reason": "no_show"}` o `"withdrawn"` (mesa de control o admin, torneo en
+  curso): marca que el competidor no se presentó o se retiró; `200` con `registration_id` y `reason`. `409` si ya tiene
+  puntaje (el admin lo corrige a nulo primero) o si el torneo no está en curso; `422` en una inscripción de combate. A un
+  ausente no se le carga puntaje (`409`). `DELETE` (`204`) quita la marca (`409` si no la tiene). `GET /registrations`
+  trae `poomsae_absence` (`no_show`, `withdrawn` o `null`).
+- `GET /categories/{id}/poomsae-ranking`: `registration_id`, `athlete_id`, `name`, `club_name`, `score`, `place` y
+  `absence`, por puntaje descendente; después los sin puntaje (por nombre, con `score` y `place` nulos) y al final los
+  ausentes (`absence` con el motivo, sin lugar ni medalla; marcar su entrega de premio da `409`). Público con la visibilidad
   de `/registrants` (sin token: `404` en `draft`, `403` antes del Pesaje; con token, siempre). `422` en una categoría de
   combate. Nunca CI, fecha de nacimiento ni peso.
 - `POST /tournaments/{id}/finish` da `409` «Faltan puntajes de poomsae en: A, B» (los nombres de las categorías) si alguna
-  categoría de poomsae tiene competidores sin puntaje.
+  categoría de poomsae tiene competidores sin puntaje y sin marca de ausente.
 
 ## Cuentas e inscripción pública (0.13.0, en construcción)
 

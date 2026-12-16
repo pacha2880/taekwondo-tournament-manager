@@ -62,6 +62,7 @@ actualiza el estado acá.
 | 2026-12-10 | [Esqueleto de la 0.14.0: puntaje de poomsae, mínimos en el grupo de grado y una inscripción por modalidad](#2026-12-10--esqueleto-de-la-0140-puntaje-de-poomsae-mínimos-en-el-grupo-de-grado-y-una-inscripción-por-modalidad) | Vigente |
 | 2026-12-10 | [Reglas de la 0.14.0: poomsae](#2026-12-10--reglas-de-la-0140-poomsae) | Vigente |
 | 2026-12-16 | [Medallas, ranking y premiación de poomsae](#2026-12-16--medallas-ranking-y-premiación-de-poomsae) | Vigente |
+| 2026-12-16 | [Ausente en poomsae y decisiones de la revisión](#2026-12-16--ausente-en-poomsae-y-decisiones-de-la-revisión) | Vigente |
 | 2026-12-16 | [Código sin comentarios ni docstrings](#2026-12-16--código-sin-comentarios-ni-docstrings) | Vigente |
 
 ## 2026-09-11 — Render + Neon en vez de Railway/Fly.io/Render-Postgres
@@ -1251,6 +1252,18 @@ Lo que el backlog, `para-abel/poomsae.md` y las decisiones anteriores no decían
 **Mínimos solo con un inscrito.** «Único» es una sola inscripción en la categoría, con o sin puntaje; con dos o más no hay mínimos y un único puntaje cargado es oro por orden. Un mínimo nulo no exige nada: con oro nulo, el único inscrito con puntaje es oro aunque el de plata sea mayor.
 
 **El acta de poomsae da `422`** hasta que haya un formato propio: el acta describe combates.
+
+## 2026-12-16 — Ausente en poomsae y decisiones de la revisión
+
+Decisiones del usuario sobre las críticas de `docs/REVISION.md`.
+
+**Ausente en poomsae (#10).** Sin una marca de ausencia, el primer competidor que no se presenta deja el torneo imposible de finalizar. La mesa de control (o el admin) marca a un competidor de poomsae como `no_show` (no se presentó) o `withdrawn` (se retiró) con `PUT /registrations/{id}/poomsae-absence`, y `finish` exige a cada uno puntaje **o** marca. La marca es una columna nula de la inscripción (`poomsae_absence`): aditiva, sin tabla ni estados nuevos del pesaje, que es de combate. Es excluyente con el puntaje: con puntaje cargado se rechaza (primero el admin lo corrige a nulo) y a un ausente no se le carga puntaje; quitar la marca (`DELETE`, `409` si no hay) lo devuelve a competir. El ausente queda al final de la clasificación, sin lugar ni medalla ni entrega de premio, pero sigue contando como inscrito para el «único inscrito» de los mínimos (coherente con «único» = único inscrito).
+
+**Un solo bronce (#4).** Se mantiene uno en combate y en poomsae; no hay `bronze_count`.
+
+**Desempate (#11).** Se deja como está: el puntaje del desempate reemplaza al original y repetir un puntaje de la categoría da `422`. Un campo `tiebreak_score` aparte queda fuera hasta que Abel lo pida.
+
+**Mínimos (#12).** Se dejan como están: solo se aplican al único inscrito y nulo = sin mínimo.
 
 ## 2026-12-16 — Código sin comentarios ni docstrings
 
