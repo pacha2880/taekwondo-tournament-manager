@@ -25,3 +25,6 @@ El torneo pasa a tener dos modalidades: combate, que ya existe, y formas.
    mínimos son por grupo de grado y el organizador los fija antes de abrir inscripciones; debajo del de bronce, no lleva
    medalla.
 5. **Ranking de clubes.** Las medallas de poomsae suman con los mismos puntos que las de combate.
+6. **Medallas.** Oro, plata y un solo bronce, para los 3 mejores puntajes, como en combate.
+7. **Ausentes.** Si un competidor no se presenta o se retira, la mesa lo marca así: queda al final de la lista, sin
+   lugar ni medalla, y el torneo se puede finalizar sin su puntaje.
