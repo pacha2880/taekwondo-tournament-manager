@@ -39,17 +39,20 @@ def test_caso_6_brevo_recibe_el_correo_con_la_clave_el_remitente_y_el_contenido(
     assert "&lt;Ana&gt; &amp; co" in payload["htmlContent"] and "<br>" in payload["htmlContent"]
 
 
-@pytest.mark.parametrize("status", [400, 401, 429, 500, 503])
-def test_caso_7_brevo_con_error_http_levanta_mailer_error(status):
-    mailer = BrevoMailer("clave", "torneos@club.test", brevo_client(lambda request: httpx.Response(status, json={"message": "no"})))
-
+def _send_error(response, api_key="clave"):
+    mailer = BrevoMailer(api_key, "torneos@club.test", brevo_client(lambda request: response))
     with pytest.raises(MailerError) as error:
         mailer.send("ana@correo.test", "Asunto", "Cuerpo")
+    return error.value
 
-    assert str(status) in str(error.value)
 
+def test_caso_7_un_error_http_o_de_red_levanta_mailer_error_y_401_o_403_son_de_autenticacion():
+    for status in [400, 401, 403, 429, 500, 503]:
+        error = _send_error(httpx.Response(status, json={"message": "no"}))
 
-def test_caso_7_un_error_de_red_levanta_mailer_error():
+        assert f"Brevo respondió {status}: no" == str(error)
+        assert (type(error) is MailerAuthError) == (status in (401, 403)), status
+
     def handler(request):
         raise httpx.ConnectError("sin red")
 
@@ -58,12 +61,7 @@ def test_caso_7_un_error_de_red_levanta_mailer_error():
 
 
 def test_la_clave_no_aparece_en_el_mensaje_de_error():
-    mailer = BrevoMailer("clave-secreta-777", "torneos@club.test", brevo_client(lambda request: httpx.Response(401, text="clave-secreta-777")))
-
-    with pytest.raises(MailerError) as error:
-        mailer.send("ana@correo.test", "Asunto", "Cuerpo")
-
-    assert "clave-secreta-777" not in str(error.value)
+    assert "clave-secreta-777" not in str(_send_error(httpx.Response(401, text="clave-secreta-777"), "clave-secreta-777"))
 
 
 def test_caso_6_mailer_from_env_sin_clave_es_none_y_con_clave_sin_remitente_falla_rapido(monkeypatch):
@@ -129,14 +127,6 @@ def test_la_clave_rechazada_por_brevo_deja_held_sin_gastar_intentos_y_corta_la_v
     assert [e.status for e in emails] == [OutboxStatus.HELD, OutboxStatus.PENDING, OutboxStatus.PENDING]
     assert emails[0].attempts == 0 and "401" in emails[0].last_error and calls == ["0@correo.test"]
     assert "Brevo rechazó la clave" in caplog.text
-
-
-def test_brevo_401_y_403_son_mailer_auth_error_y_los_demas_no():
-    for status, expected in [(401, MailerAuthError), (403, MailerAuthError), (400, MailerError), (500, MailerError)]:
-        mailer = BrevoMailer("clave", "torneos@club.test", brevo_client(lambda request, s=status: httpx.Response(s)))
-        with pytest.raises(MailerError) as error:
-            mailer.send("ana@correo.test", "A", "c")
-        assert type(error.value) is expected
 
 
 def test_cualquier_excepcion_al_enviar_cuenta_como_intento_y_se_registra_sin_la_clave(db_session, tournament, caplog):

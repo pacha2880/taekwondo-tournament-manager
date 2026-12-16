@@ -1,48 +1,29 @@
-def test_create_and_list_club(client):
-    resp = client.post("/api/v1/clubs", json={"name": "Tigres TKD"})
-    assert resp.status_code == 201
-    assert resp.json()["name"] == "Tigres TKD"
-
-    resp = client.get("/api/v1/clubs")
-    assert resp.status_code == 200
-    assert len(resp.json()) == 1
+NAME_TAKEN = "Ya existe un club con ese nombre"
 
 
-def test_duplicate_club_name_rejected(client, club):
-    resp = client.post("/api/v1/clubs", json={"name": club["name"]})
-    assert resp.status_code == 409
+def test_create_list_and_duplicate_name(client):
+    created = client.post("/api/v1/clubs", json={"name": "Tigres TKD"})
+    duplicate = client.post("/api/v1/clubs", json={"name": "Tigres TKD"})
+    listed = client.get("/api/v1/clubs")
+
+    assert (created.status_code, created.json()["name"]) == (201, "Tigres TKD")
+    assert (duplicate.status_code, duplicate.json()["detail"]) == (409, NAME_TAKEN)
+    assert (listed.status_code, listed.json()) == (200, [created.json()])
+    assert client.get("/api/v1/clubs/999").status_code == 404
 
 
-def test_get_missing_club_404(client):
-    resp = client.get("/api/v1/clubs/999")
-    assert resp.status_code == 404
-
-
-def test_update_club_name(client, club):
-    resp = client.patch(f"/api/v1/clubs/{club['id']}", json={"name": "Dojang Renovado"})
-
-    assert resp.status_code == 200
-    assert resp.json() == {"id": club["id"], "name": "Dojang Renovado"}
-    assert client.get(f"/api/v1/clubs/{club['id']}").json()["name"] == "Dojang Renovado"
-
-
-def test_update_club_without_name_changes_nothing(client, club):
-    resp = client.patch(f"/api/v1/clubs/{club['id']}", json={"name": None})
-
-    assert resp.status_code == 200
-    assert resp.json() == club
-
-
-def test_update_club_rejects_the_name_of_another_club_but_accepts_its_own(client, club):
+def test_update_club(client, club):
+    url = f"/api/v1/clubs/{club['id']}"
     client.post("/api/v1/clubs", json={"name": "Dojang Norte"})
 
-    own = client.patch(f"/api/v1/clubs/{club['id']}", json={"name": club["name"]})
-    taken = client.patch(f"/api/v1/clubs/{club['id']}", json={"name": "Dojang Norte"})
+    without_name = client.patch(url, json={"name": None})
+    own = client.patch(url, json={"name": club["name"]})
+    taken = client.patch(url, json={"name": "Dojang Norte"})
+    renamed = client.patch(url, json={"name": "Dojang Renovado"})
 
+    assert (without_name.status_code, without_name.json()) == (200, club)
     assert own.status_code == 200
-    assert taken.status_code == 409
-    assert taken.json()["detail"] == "Ya existe un club con ese nombre"
-
-
-def test_update_missing_club_returns_404(client):
+    assert (taken.status_code, taken.json()["detail"]) == (409, NAME_TAKEN)
+    assert (renamed.status_code, renamed.json()) == (200, {"id": club["id"], "name": "Dojang Renovado"})
+    assert client.get(url).json()["name"] == "Dojang Renovado"
     assert client.patch("/api/v1/clubs/999", json={"name": "X"}).status_code == 404
