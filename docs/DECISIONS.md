@@ -61,6 +61,7 @@ actualiza el estado acá.
 | 2026-12-10 | [Editar un atleta confirmado mueve su inscripción en vez de retirarla](#2026-12-10--editar-un-atleta-confirmado-mueve-su-inscripción-en-vez-de-retirarla) | Vigente |
 | 2026-12-10 | [Esqueleto de la 0.14.0: puntaje de poomsae, mínimos en el grupo de grado y una inscripción por modalidad](#2026-12-10--esqueleto-de-la-0140-puntaje-de-poomsae-mínimos-en-el-grupo-de-grado-y-una-inscripción-por-modalidad) | Vigente |
 | 2026-12-10 | [Reglas de la 0.14.0: poomsae](#2026-12-10--reglas-de-la-0140-poomsae) | Vigente |
+| 2026-12-16 | [Medallas, ranking y premiación de poomsae](#2026-12-16--medallas-ranking-y-premiación-de-poomsae) | Vigente |
 | 2026-12-16 | [Código sin comentarios ni docstrings](#2026-12-16--código-sin-comentarios-ni-docstrings) | Vigente |
 
 ## 2026-09-11 — Render + Neon en vez de Railway/Fly.io/Render-Postgres
@@ -1240,6 +1241,16 @@ Lo que el backlog, `para-abel/poomsae.md` y las decisiones anteriores no decían
   inscrito, como en combate.
 - El descalificado por peso en combate sigue en poomsae (no se pesa).
 - `/live`, el stream y «Mis combates» no muestran poomsae: la clasificación pública alcanza.
+
+## 2026-12-16 — Medallas, ranking y premiación de poomsae
+
+**Un solo cálculo.** `category_medals` (`results.py`) devuelve las de poomsae con la misma forma que las de combate, a partir de `poomsae_medals` (`poomsae.py`); podios, ranking y premiación parten de ahí. `without_fight` es siempre `false` en poomsae y el oro de poomsae cuenta como `gold` en el ranking (el mínimo del único inscrito ya exige mérito).
+
+**El lugar de premiación sigue a la medalla.** Si el competidor lleva medalla, su lugar es el de la medalla (1 a 3 coinciden siempre con el podio, como en combate); si no, el de `poomsae-ranking`. Con un único inscrito que solo alcanza la plata, la medalla es plata y el lugar 2, aunque la clasificación lo ponga 1.º; sin medalla es 1.
+
+**Mínimos solo con un inscrito.** «Único» es una sola inscripción en la categoría, con o sin puntaje; con dos o más no hay mínimos y un único puntaje cargado es oro por orden. Un mínimo nulo no exige nada: con oro nulo, el único inscrito con puntaje es oro aunque el de plata sea mayor.
+
+**El acta de poomsae da `422`** hasta que haya un formato propio: el acta describe combates.
 
 ## 2026-12-16 — Código sin comentarios ni docstrings
 

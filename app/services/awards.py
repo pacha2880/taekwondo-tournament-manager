@@ -6,6 +6,7 @@ from app.models import Category, Match, MatchStatus, Registration, Tournament
 from app.clock import utc_now_naive
 from app.schemas import AwardPlaceRead, ScoresheetRead
 from app.services.brackets import DISQUALIFIED_STATUSES
+from app.services.poomsae import poomsae_places
 from app.services.live_board import load_matches, scheduled_match_reads
 from app.services.results import category_medals, load_categories, podium_athletes
 
@@ -41,11 +42,14 @@ def _places_by_registration(categories: list[Category]) -> dict[int, Place]:
     places: dict[int, Place] = {}
     for category in categories:
         medals = medals_of.get(category.id)
+        ranked_places = poomsae_places(category) if category.is_poomsae else {}
         for registration in category.registrations:
             place: Place = None
             if medals is not None and registration.weigh_in_status not in DISQUALIFIED_STATUSES:
                 if registration.athlete_id in medals:
                     place = (medals.index(registration.athlete_id) + 1,) * 2
+                elif category.is_poomsae:
+                    place = (ranked_places[registration.id],) * 2 if ranked_places[registration.id] else None
                 elif category.bracket is not None:
                     place = _eliminated_place(category, registration.athlete_id, final_decided=medals[0] is not None)
             places[registration.id] = place

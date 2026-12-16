@@ -102,12 +102,16 @@ def require_all_poomsae_scores(db: Session, tournament_id: int) -> None:
         raise HTTPException(status_code=409, detail=f"Faltan puntajes de poomsae en: {names}")
 
 
+def _ranked(registrations: list[Registration]) -> list[Registration]:
+    scored = sorted((r for r in registrations if r.poomsae_score), key=lambda r: -r.poomsae_score.score)
+    unscored = [r for r in registrations if not r.poomsae_score]
+    return scored + unscored
+
+
 def poomsae_ranking(db: Session, category: Category) -> list[PoomsaeRankingEntryRead]:
     registrations = db.scalars(
         select(Registration).join(Athlete).where(Registration.category_id == category.id).order_by(Athlete.name, Athlete.id)
     ).all()
-    scored = sorted((r for r in registrations if r.poomsae_score), key=lambda r: -r.poomsae_score.score)
-    unscored = [r for r in registrations if not r.poomsae_score]
     return [
         PoomsaeRankingEntryRead(
             registration_id=r.id,
@@ -117,9 +121,30 @@ def poomsae_ranking(db: Session, category: Category) -> list[PoomsaeRankingEntry
             score=r.poomsae_score.score if r.poomsae_score else None,
             place=place if r.poomsae_score else None,
         )
-        for place, r in enumerate(scored + unscored, start=1)
+        for place, r in enumerate(_ranked(list(registrations)), start=1)
     ]
 
 
+def poomsae_places(category: Category) -> dict[int, int | None]:
+    return {r.id: place if r.poomsae_score else None for place, r in enumerate(_ranked(category.registrations), start=1)}
+
+
+def _only_competitor_medals(registration: Registration, group) -> tuple[int | None, int | None, int | None]:
+    if not registration.poomsae_score:
+        return None, None, None
+    score = registration.poomsae_score.score
+    athlete_id = registration.athlete_id
+    if group.poomsae_min_gold is None or score >= group.poomsae_min_gold:
+        return athlete_id, None, None
+    if group.poomsae_min_silver is None or score >= group.poomsae_min_silver:
+        return None, athlete_id, None
+    if group.poomsae_min_bronze is None or score >= group.poomsae_min_bronze:
+        return None, None, athlete_id
+    return None, None, None
+
+
 def poomsae_medals(category: Category) -> tuple[int | None, int | None, int | None]:
-    raise NotImplementedError("0.14.0: medallas de poomsae")
+    if len(category.registrations) == 1:
+        return _only_competitor_medals(category.registrations[0], category.grade_group)
+    podium = [r.athlete_id for r in _ranked(category.registrations)[:3] if r.poomsae_score]
+    return tuple(podium + [None] * (3 - len(podium)))

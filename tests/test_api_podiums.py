@@ -205,7 +205,7 @@ def test_caso_7_the_only_enabled_registrant_is_champion_without_a_bracket_scores
     assert podium()["gold"].keys() == {"id", "name", "club_id", "club_name"}
     categories = client.get("/api/v1/categories", params={"tournament_id": tournament["id"]}).json()
     listed = [p["category_id"] for p in client.get(f"/api/v1/tournaments/{tournament['id']}/podiums").json()]
-    assert listed == [c["id"] for c in categories if not c["is_festival"] and c["discipline"] == "sparring"]
+    assert listed == [c["id"] for c in categories if not c["is_festival"]]
 
 
 def test_caso_7_the_only_registrant_disqualified_has_no_podium_and_scores_nothing(start_with, results):

@@ -641,6 +641,7 @@ Parecido = mismo nombre normalizado (sin tildes, sin mayúsculas y sin espacios 
   - Modelo de resultado propio; no se reusan `Match` ni `RoundScore`.
   - No entra a la cola de combates: la categoría entera se hace de una vez, en el área que le asigne el admin.
   - [x] Puntaje, corrección y clasificación (tablas «Puntaje», «Corregir» y «Clasificación»), con la guarda de `finish`.
+  - [x] Medallas, podio, ranking de clubes y premiación (tablas «Medallas y podio», «Ranking de clubes» y «Premiación»), con los mínimos de medalla por grupo de grado.
   - [Notion](https://app.notion.com/p/415fae3be03b81a9b769d4ac7a91532d)
 - [x] **Inscribirse en kyorugi y en poomsae** del mismo torneo: la regla «un atleta, una categoría por torneo» pasa
       a ser por modalidad.
@@ -801,9 +802,9 @@ mesa carga, son provisionales, como el ranking en vivo.
 | # | Situación | Resultado esperado |
 |---|---|---|
 | 1 | `GET /tournaments/{id}/awards` | Una fila por competidor de poomsae, con las de combate, por categoría (orden de `GET /categories`). |
-| 2 | Competidor con puntaje | `place_min` = `place_max` = su `place` de la clasificación; 1 a 3 coinciden siempre con el podio. |
+| 2 | Competidor con puntaje | `place_min` = `place_max` = el lugar de su medalla si la lleva (1 a 3 coinciden siempre con el podio); si no, su `place` de la clasificación. |
 | 3 | Sin puntaje | Lugar nulo; marcar la entrega: `409`. |
-| 4 | Único inscrito sin medalla por el mínimo | Lugar 1 y se puede marcar la entrega: qué recibe lo decide la persona con el lugar a la vista. |
+| 4 | Único inscrito sin medalla por el mínimo | Lugar 1 y se puede marcar la entrega: qué recibe lo decide la persona con el lugar a la vista. Con plata o bronce por el mínimo: el lugar de su medalla (2 o 3). |
 | 5 | `PUT` y `DELETE /registrations/{id}/award` | Igual que en combate. |
 | 6 | Acta (`GET /categories/{id}/scoresheet`) de una de poomsae | `422`: el acta es de combates; la de poomsae no está en la 0.14.0. |
 

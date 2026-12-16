@@ -88,6 +88,31 @@ class PoomsaeScoreSimulation:
             assert [r["place"] for r in scored] == list(range(1, len(scored) + 1)), "P3: lugares"
             assert all(r["place"] is None for r in rows[len(scored) :]), "P3: lugar sin puntaje"
 
+    def read_medals(self) -> None:
+        podiums = {p["category_id"]: p for p in self.call("GET", f"/tournaments/{self.tournament_id}/podiums", 200)}
+        awards = self.call("GET", f"/tournaments/{self.tournament_id}/awards", 200)
+        tournament = self.call("GET", f"/tournaments/{self.tournament_id}", 200)
+        medal_counts = [0, 0, 0]
+        for category, registrations in self.categories.items():
+            rows = {r["registration_id"]: r for r in self.call("GET", f"/categories/{category}/poomsae-ranking", 200)}
+            scored = sorted((r for r in registrations if r in self.scores), key=lambda r: -self.scores[r])
+            expected = [rows[r]["athlete_id"] for r in scored[:3]] + [None] * (3 - len(scored[:3]))
+            podium = podiums[category]
+            got = [podium[kind]["id"] if podium[kind] else None for kind in ("gold", "silver", "bronze")]
+            assert got == expected and podium["without_fight"] is False, f"P6: podio de {category} es {got}, debería ser {expected}"
+            for position, athlete in enumerate(expected):
+                medal_counts[position] += athlete is not None
+            places = {a["registration_id"]: (a["place_min"], a["place_max"]) for a in awards if a["category_id"] == category}
+            assert set(places) == set(registrations), f"P7: premiación de {category} sin todos los competidores"
+            for registration in registrations:
+                rank = scored.index(registration) + 1 if registration in scored else None
+                assert places[registration] == (rank, rank), f"P7: lugar de {registration} es {places[registration]}, debería ser {rank}"
+        ranking = self.call("GET", f"/tournaments/{self.tournament_id}/ranking", 200)
+        got_medals = [sum(row[kind] for row in ranking) for kind in ("gold", "silver", "bronze")]
+        points = sum(count * tournament[f"points_{kind}"] for count, kind in zip(medal_counts, ("gold", "silver", "bronze")))
+        assert got_medals == medal_counts and sum(row["points"] for row in ranking) == points, f"P8: ranking {ranking}, medallas esperadas {medal_counts}"
+        assert all(row["without_fight"] == 0 for row in ranking), f"P8: sin pelea en poomsae: {ranking}"
+
     def read_logs(self) -> None:
         for registration, previous in self.history.items():
             entries = self.call("GET", f"/registrations/{registration}/poomsae-score/corrections", 200)
@@ -111,7 +136,10 @@ class PoomsaeScoreSimulation:
                 self.finish()
             else:
                 getattr(self, {"record": "record", "correct": "correct", "read": "read_ranking"}[action])()
+                if action == "read":
+                    self.read_medals()
         self.read_ranking()
+        self.read_medals()
         self.read_logs()
         self.finish()
         if not self.finished:
@@ -123,5 +151,6 @@ class PoomsaeScoreSimulation:
                 self.recorded_at[registration] = self.now
             self.finish()
             assert self.finished, "P5: finish no pasó con todos los puntajes"
+        self.read_medals()
         self.record()
         self.correct()

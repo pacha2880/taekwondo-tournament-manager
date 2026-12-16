@@ -247,14 +247,15 @@ def test_area_caso_4_in_progress_changing_or_deleting_the_area_keeps_queues(clie
     assert client.get(f"{API}/areas/{areas[0]['id']}/queue").json() == []
 
 
-def test_poomsae_with_one_registrant_is_not_in_podiums_ranking_candidates_or_awards(client, club, tournament, poomsae_category, set_tournament_status):
+def test_poomsae_with_one_unscored_registrant_has_an_empty_podium_no_points_no_candidate_and_no_place(client, club, tournament, poomsae_category, set_tournament_status):
     athlete = _athlete(client, club, "5400001")
     _register(client, athlete, poomsae_category)
     set_tournament_status(client, tournament["id"], "in_progress")
     base = f"{API}/tournaments/{tournament['id']}"
 
-    assert poomsae_category["id"] not in [p["category_id"] for p in client.get(f"{base}/podiums").json()]
-    assert all(row["club_id"] != club["id"] or row["gold"] == 0 for row in client.get(f"{base}/ranking").json())
+    [podium] = [p for p in client.get(f"{base}/podiums").json() if p["category_id"] == poomsae_category["id"]]
+    assert (podium["gold"], podium["silver"], podium["bronze"], podium["without_fight"]) == (None, None, None, False)
+    assert client.get(f"{base}/ranking").json() == []
     assert client.get(f"{base}/exhibition-candidates").json() == []
     awards = client.get(f"{base}/awards")
     assert awards.status_code == 200

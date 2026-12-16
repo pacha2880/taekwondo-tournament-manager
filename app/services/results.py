@@ -4,8 +4,9 @@ from typing import NamedTuple
 from sqlalchemy import select
 from sqlalchemy.orm import Session, joinedload, selectinload
 
-from app.models import Athlete, Bracket, Category, Club, Match, MatchStatus, Tournament
+from app.models import Athlete, Bracket, Category, Club, Match, MatchStatus, Registration, Tournament
 from app.services.brackets import DISQUALIFIED_STATUSES
+from app.services.poomsae import poomsae_medals
 from app.schemas import CategoryPodiumRead, ClubRankingRead, ExhibitionCandidateRead, PodiumAthleteRead
 
 Medals = tuple[int | None, int | None, int | None]
@@ -52,6 +53,8 @@ def _had_a_real_rival(bracket: Bracket, athlete_id: int) -> bool:
 
 
 def _category_medals(category: Category) -> tuple[Medals, bool]:
+    if category.is_poomsae:
+        return poomsae_medals(category), False
     bracket = category.bracket
     if bracket is None:
         cleared = [r for r in category.registrations if r.weigh_in_status not in DISQUALIFIED_STATUSES]
@@ -75,7 +78,7 @@ def load_categories(db: Session, tournament: Tournament) -> list[Category]:
             .where(Category.tournament_id == tournament.id)
             .options(
                 selectinload(Category.bracket).selectinload(Bracket.matches),
-                selectinload(Category.registrations),
+                selectinload(Category.registrations).selectinload(Registration.poomsae_score),
                 joinedload(Category.age_division),
                 joinedload(Category.grade_group),
             )
@@ -85,7 +88,7 @@ def load_categories(db: Session, tournament: Tournament) -> list[Category]:
 
 
 def category_medals(categories: list[Category]) -> list[CategoryMedals]:
-    return [CategoryMedals(c, *_category_medals(c)) for c in categories if not c.is_festival and not c.is_poomsae]
+    return [CategoryMedals(c, *_category_medals(c)) for c in categories if not c.is_festival]
 
 
 def podium_athletes(db: Session, athlete_ids: set[int]) -> dict[int, PodiumAthleteRead]:
@@ -138,7 +141,7 @@ def exhibition_candidates(db: Session, tournament: Tournament) -> list[Exhibitio
 
 
 def _first_place_kind(category: Category) -> str:
-    return "gold" if category.bracket else "without_fight"
+    return "gold" if category.bracket or category.is_poomsae else "without_fight"
 
 
 def club_ranking(db: Session, tournament: Tournament) -> list[ClubRankingRead]:

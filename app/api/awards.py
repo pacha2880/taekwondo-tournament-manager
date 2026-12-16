@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 
 from app.api._common import get_or_404, lock_and_reread_or_404
@@ -33,7 +33,7 @@ def _set_award(db: Session, registration_id: int, delivered: bool, by: str) -> A
     description="Una fila por inscripción de cada categoría, ordenadas por categoría (como `GET /categories`) y por lugar; "
     "los que todavía no tienen lugar, al final. `place_min` y `place_max` son el lugar o el rango en que quedó al ser "
     "eliminado (1, 2, 3, 4, 5–8, 9–16…); son nulos mientras sigue compitiendo, si quedó descalificado en el pesaje y en "
-    "Festival. Los lugares 1 a 3 son los del podio. Las llaves de exhibición no aparecen. Trae si ya se entregó lo suyo "
+    "Festival. Los lugares 1 a 3 son los del podio. Las llaves de exhibición no aparecen. En poomsae, `place_min` y `place_max` son iguales: el lugar de su medalla si la lleva y, si no, el de la clasificación; sin puntaje, nulos. Trae si ya se entregó lo suyo "
     "(`award_delivered`, con la hora en UTC y quién lo marcó), pero no qué se entrega: lo decide la persona. Nunca trae "
     "CI, fecha de nacimiento ni peso. Solo con el torneo en curso o finalizado. Requiere token con el rol de premiación (`awards`) o admin.",
     responses=errors({404: "El torneo no existe.", 409: "El torneo todavía no empezó."}, auth=True),
@@ -47,8 +47,8 @@ def list_awards(tournament_id: Int4, db: Session = Depends(get_db)):
     response_model=AwardPlaceRead,
     summary="Marcar que recibió su premio",
     description="Marca como entregado lo que le tocaba al competidor (medalla o certificado), con la hora del servidor y "
-    "el usuario que lo marcó. Repetirlo no cambia nada. 409 si todavía no tiene lugar (sigue compitiendo o quedó "
-    "descalificado en el pesaje), salvo en Festival, donde todos reciben; y 409 si el torneo no está en curso ni "
+    "el usuario que lo marcó. Repetirlo no cambia nada. 409 si todavía no tiene lugar (sigue compitiendo, quedó "
+    "descalificado en el pesaje o es de poomsae y no tiene puntaje), salvo en Festival, donde todos reciben; y 409 si el torneo no está en curso ni "
     "finalizado. Requiere token con el rol de premiación (`awards`) o admin.",
     responses=errors(
         {404: "La inscripción no existe.", 409: "El torneo no empezó, o el competidor todavía no tiene lugar."}, auth=True
@@ -79,10 +79,12 @@ def unmark_award_delivered(registration_id: Int4, db: Session = Depends(get_db))
     description="Lo que el frontend imprime en el acta: torneo (nombre, fecha y lugar), categoría, área, cada combate por "
     "ronda y posición con sus dos lados (nombre y club), rounds con puntos, ganador, motivo de la victoria, atleta que se "
     "retiró y hora de fin, y al final el lugar de cada inscrito, como en la premiación. Sin llave (un solo inscrito o "
-    "Festival) trae `matches` vacío. Nunca trae CI, fecha de nacimiento ni peso. 409 si el torneo no empezó. Requiere token con el rol de mesa de control (`control_table`), de premiación (`awards`) o admin.",
+    "Festival) trae `matches` vacío. De una categoría de poomsae responde 422: el acta es de combates. Nunca trae CI, fecha de nacimiento ni peso. 409 si el torneo no empezó. Requiere token con el rol de mesa de control (`control_table`), de premiación (`awards`) o admin.",
     responses=errors({404: "La categoría no existe.", 409: "El torneo todavía no empezó."}, auth=True),
 )
 def get_scoresheet(category_id: Int4, db: Session = Depends(get_db)):
     category = get_or_404(db, Category, category_id, CATEGORY_NOT_FOUND)
     require_results_known(category.tournament)
+    if category.is_poomsae:
+        raise HTTPException(status_code=422, detail="El acta es de combates: la de poomsae todavía no está disponible")
     return category_scoresheet(db, category)
