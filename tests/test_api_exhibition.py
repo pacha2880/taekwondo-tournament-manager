@@ -98,9 +98,19 @@ def _candidates(client, tournament_id):
     return resp.json()
 
 
-def test_candidates_are_the_champions_without_a_fight(client, scene):
-    candidates = _candidates(client, scene["tournament_id"])
+def test_candidates_and_brackets_need_the_tournament_to_have_started(client, tournament):
+    resp = client.get(f"/api/v1/tournaments/{tournament['id']}/exhibition-candidates")
+    created = client.post(f"/api/v1/tournaments/{tournament['id']}/exhibition-brackets", json={"athlete_ids": [1, 2]})
 
+    assert resp.status_code == 409
+    assert created.status_code == 409
+
+
+def test_brackets_are_created_between_champions_without_a_fight_and_listed_in_public(
+    client, anon_client, scene, create_bracket, play_bracket, db_session
+):
+    tournament_id = scene["tournament_id"]
+    candidates = _candidates(client, tournament_id)
     assert {c["name"] for c in candidates} == {"Solo A", "Solo B", "Solo C", "Ultimo Habilitado"}
     solo_a = next(c for c in candidates if c["name"] == "Solo A")
     assert solo_a == {
@@ -113,84 +123,62 @@ def test_candidates_are_the_champions_without_a_fight(client, scene):
         "exhibition_brackets": 0,
     }
 
-
-def test_a_champion_with_a_fight_is_not_a_candidate(client, scene, play_bracket):
-    play_bracket(f"/api/v1/categories/{scene['fighter_a']['category_id']}/bracket")
-
-    names = {c["name"] for c in _candidates(client, scene["tournament_id"])}
-
-    assert not names & {"Peleador A", "Peleador B", "Nino", "Descalificado"}
-
-
-def test_candidates_need_the_tournament_to_have_started(client, tournament):
-    resp = client.get(f"/api/v1/tournaments/{tournament['id']}/exhibition-candidates")
-
-    assert resp.status_code == 409
-
-
-def test_create_a_bracket_with_the_default_name(client, scene, create_bracket):
-    resp = create_bracket("solo_a", "solo_b", "solo_c")
-
-    assert resp.status_code == 201
-    bracket = resp.json()
-    assert (bracket["category_id"], bracket["tournament_id"], bracket["name"], bracket["size"]) == (
-        None,
-        scene["tournament_id"],
-        "Exhibición 1",
-        4,
-    )
-    assert len(bracket["matches"]) == 3
-    assert create_bracket("solo_a", "solo_b").json()["name"] == "Exhibición 2"
-
-
-def test_create_a_bracket_with_its_own_name(create_bracket):
-    resp = create_bracket("solo_a", "solo_b", name="Gran final")
-
-    assert resp.json()["name"] == "Gran final"
-
-
-def test_an_athlete_can_be_in_several_brackets_and_the_candidate_counts_them(client, scene, create_bracket):
-    create_bracket("solo_a", "solo_b")
-    create_bracket("solo_a", "solo_c")
-
-    counts = {c["name"]: c["exhibition_brackets"] for c in _candidates(client, scene["tournament_id"])}
-
-    assert counts == {"Solo A": 2, "Solo B": 1, "Solo C": 1, "Ultimo Habilitado": 0}
-
-
-@pytest.mark.parametrize(
-    "people,extra",
-    [
+    # Cuerpos inválidos, atletas que no son candidatos y un área de otro torneo («Exhibición en la cola», caso 3).
+    for people, extra in [
         (("solo_a", "solo_a"), {}),
         (("solo_a",), {}),
         ((), {}),
         (("solo_a", "solo_b"), {"name": ""}),
         (("solo_a", "solo_b"), {"name": "x" * 61}),
-    ],
-)
-def test_invalid_bodies_are_422(create_bracket, people, extra):
-    assert create_bracket(*people, **extra).status_code == 422
-
-
-def test_an_athlete_who_is_not_a_candidate_is_422_with_the_names(client, scene, create_bracket):
-    resp = client.post(
-        f"/api/v1/tournaments/{scene['tournament_id']}/exhibition-brackets",
+    ]:
+        assert create_bracket(*people, **extra).status_code == 422, (people, extra)
+    not_candidates = client.post(
+        f"/api/v1/tournaments/{tournament_id}/exhibition-brackets",
         json={"athlete_ids": [scene["solo_a"]["id"], scene["fighter_a"]["id"], scene["kid"]["id"], 99999]},
     )
+    assert not_candidates.status_code == 422
+    assert not_candidates.json()["detail"] == "No son campeones sin pelea de este torneo: Peleador A, Nino, 99999"
+    other = client.post("/api/v1/tournaments", json={"name": "Otra", "date": "2026-11-20", "location": "X"}).json()
+    foreign_area = db_session.scalars(select(Area).where(Area.tournament_id == other["id"])).first()
+    assert create_bracket("solo_a", "solo_b", area_id=foreign_area.id).status_code == 422
+    assert client.get(f"/api/v1/tournaments/{tournament_id}/exhibition-brackets").json() == []
 
-    assert resp.status_code == 422
-    assert resp.json()["detail"] == "No son campeones sin pelea de este torneo: Peleador A, Nino, 99999"
-    assert client.get(f"/api/v1/tournaments/{scene['tournament_id']}/exhibition-brackets").json() == []
+    first = create_bracket("solo_a", "solo_b", "solo_c")
+    assert first.status_code == 201
+    assert (first.json()["category_id"], first.json()["tournament_id"], first.json()["name"], first.json()["size"]) == (
+        None,
+        tournament_id,
+        "Exhibición 1",
+        4,
+    )
+    assert len(first.json()["matches"]) == 3
+    second = create_bracket("solo_a", "solo_b").json()
+    third = create_bracket("solo_a", "solo_c", name="Gran final").json()
+    assert (second["name"], third["name"]) == ("Exhibición 2", "Gran final")
+
+    # Un atleta puede estar en varias llaves y el candidato las cuenta.
+    counts = {c["name"]: c["exhibition_brackets"] for c in _candidates(client, tournament_id)}
+    assert counts == {"Solo A": 3, "Solo B": 2, "Solo C": 2, "Ultimo Habilitado": 0}
+
+    listed = anon_client.get(f"/api/v1/tournaments/{tournament_id}/exhibition-brackets")
+    one = anon_client.get(f"/api/v1/exhibition-brackets/{third['id']}")
+    assert [b["id"] for b in listed.json()] == [first.json()["id"], second["id"], third["id"]]
+    assert one.status_code == 200 and one.json() == third
+
+    # Un campeón que peleó no es candidato.
+    play_bracket(f"/api/v1/categories/{scene['fighter_a']['category_id']}/bracket")
+    names = {c["name"] for c in _candidates(client, tournament_id)}
+    assert not names & {"Peleador A", "Peleador B", "Nino", "Descalificado"}
 
 
-def test_a_bracket_cannot_be_created_before_the_tournament_is_in_progress(client, tournament):
-    resp = client.post(f"/api/v1/tournaments/{tournament['id']}/exhibition-brackets", json={"athlete_ids": [1, 2]})
-
-    assert resp.status_code == 409
-
-
-def test_an_exhibition_match_is_played_with_two_rounds(client, scene, create_bracket, score_rounds):
+def test_an_exhibition_match_is_played_and_a_bracket_is_deleted_only_without_rounds(
+    client, anon_client, scene, create_bracket, score_rounds, db_session, monkeypatch
+):
     bracket = create_bracket("solo_a", "solo_b").json()
+    assert client.delete(f"/api/v1/exhibition-brackets/{bracket['id']}").status_code == 204
+    assert client.get(f"/api/v1/exhibition-brackets/{bracket['id']}").status_code == 404
+    bracket = create_bracket("solo_a", "solo_b").json()
+    assert bracket["name"] == "Exhibición 1"
     [match] = bracket["matches"]
 
     assert client.get(f"/api/v1/matches/{match['id']}").json()["status"] == "pending"
@@ -202,102 +190,53 @@ def test_an_exhibition_match_is_played_with_two_rounds(client, scene, create_bra
     assert played["winner_name"] == played["athlete_red_name"]
     assert len(played["round_scores"]) == 3
 
+    with_rounds = client.delete(f"/api/v1/exhibition-brackets/{bracket['id']}")
+    assert with_rounds.status_code == 409
+    assert with_rounds.json()["detail"] == "La llave ya tiene rounds cargados: no se puede borrar"
 
-def test_exhibition_brackets_are_public_and_listed_in_order(client, anon_client, scene, create_bracket):
-    first = create_bracket("solo_a", "solo_b").json()
-    second = create_bracket("solo_a", "solo_c").json()
-
-    listed = anon_client.get(f"/api/v1/tournaments/{scene['tournament_id']}/exhibition-brackets")
-    one = anon_client.get(f"/api/v1/exhibition-brackets/{second['id']}")
-
-    assert [b["id"] for b in listed.json()] == [first["id"], second["id"]]
-    assert one.status_code == 200 and one.json() == second
-
-
-def test_a_category_bracket_is_not_an_exhibition_bracket(client, scene, anon_client):
+    # Una llave de categoría no es de exhibición.
     category_bracket = client.get(f"/api/v1/categories/{scene['fighter_a']['category_id']}/bracket").json()
-
     assert anon_client.get(f"/api/v1/exhibition-brackets/{category_bracket['id']}").status_code == 404
     assert client.delete(f"/api/v1/exhibition-brackets/{category_bracket['id']}").status_code == 404
     assert anon_client.get("/api/v1/exhibition-brackets/99999").status_code == 404
     assert category_bracket["name"] is None
     assert category_bracket["tournament_id"] == scene["tournament_id"]
 
-
-def test_a_bracket_without_rounds_is_deleted(client, scene, create_bracket):
-    bracket = create_bracket("solo_a", "solo_b").json()
-
-    resp = client.delete(f"/api/v1/exhibition-brackets/{bracket['id']}")
-
-    assert resp.status_code == 204
-    assert client.get(f"/api/v1/exhibition-brackets/{bracket['id']}").status_code == 404
-    assert create_bracket("solo_a", "solo_b").json()["name"] == "Exhibición 1"
-
-
-def test_a_bracket_with_rounds_is_not_deleted(client, create_bracket, score_rounds):
-    bracket = create_bracket("solo_a", "solo_b").json()
-    score_rounds(client, bracket["matches"][0]["id"], (10, 0))
-
-    resp = client.delete(f"/api/v1/exhibition-brackets/{bracket['id']}")
-
-    assert resp.status_code == 409
-    assert resp.json()["detail"] == "La llave ya tiene rounds cargados: no se puede borrar"
-
-
-def test_finish_waits_for_the_exhibition_brackets(client, scene, create_bracket, play_bracket):
-    play_bracket(f"/api/v1/categories/{scene['fighter_a']['category_id']}/bracket")
-    bracket = create_bracket("solo_a", "solo_b", name="Gran final").json()
-    finish_url = f"/api/v1/tournaments/{scene['tournament_id']}/finish"
-
-    blocked = client.post(finish_url)
-
-    assert blocked.status_code == 409
-    assert blocked.json()["detail"] == "Quedan combates por jugar en: Gran final"
-    play_bracket(f"/api/v1/exhibition-brackets/{bracket['id']}")
-    assert client.post(finish_url).status_code == 200
-    assert client.delete(f"/api/v1/exhibition-brackets/{bracket['id']}").status_code == 409
-    assert create_bracket("solo_a", "solo_c").status_code == 409
-
-
-def test_podiums_and_ranking_ignore_the_exhibition_brackets(client, scene, create_bracket, play_bracket):
-    base = f"/api/v1/tournaments/{scene['tournament_id']}"
-    before = (client.get(f"{base}/podiums").json(), client.get(f"{base}/ranking").json())
-
-    bracket = create_bracket("solo_a", "solo_b", "solo_c").json()
-    play_bracket(f"/api/v1/exhibition-brackets/{bracket['id']}")
-
-    assert (client.get(f"{base}/podiums").json(), client.get(f"{base}/ranking").json()) == before
-
-
-def test_deleting_a_bracket_that_another_request_deleted_while_waiting_for_the_lock_is_404(
-    client, scene, create_bracket, db_session, monkeypatch
-):
     # La carrera de dos DELETE a la vez: la llave desaparece entre leerla y obtener el bloqueo del torneo.
     from app.api import exhibition
     from app.models import Bracket
 
-    bracket = create_bracket("solo_a", "solo_b").json()
+    raced = create_bracket("solo_a", "solo_c").json()
     real_lock = exhibition.lock_tournament_or_404
 
     def lock_after_the_other_request_deleted_it(db, tournament_id):
         tournament = real_lock(db, tournament_id)
-        db_session.delete(db_session.get(Bracket, bracket["id"]))
+        db_session.delete(db_session.get(Bracket, raced["id"]))
         db_session.commit()
         return tournament
 
     monkeypatch.setattr(exhibition, "lock_tournament_or_404", lock_after_the_other_request_deleted_it)
 
-    resp = client.delete(f"/api/v1/exhibition-brackets/{bracket['id']}")
+    resp = client.delete(f"/api/v1/exhibition-brackets/{raced['id']}")
 
     assert resp.status_code == 404
     assert resp.json()["detail"] == "Llave de exhibición no encontrada"
 
 
-def test_caso_3_de_la_cola_un_area_de_otro_torneo_es_422_y_no_se_crea_la_llave(client, scene, create_bracket, db_session):
-    other = client.post("/api/v1/tournaments", json={"name": "Otra", "date": "2026-11-20", "location": "X"}).json()
-    foreign_area = db_session.scalars(select(Area).where(Area.tournament_id == other["id"])).first()
+def test_finish_waits_for_the_exhibition_brackets_and_podiums_and_ranking_ignore_them(
+    client, scene, create_bracket, play_bracket
+):
+    base = f"/api/v1/tournaments/{scene['tournament_id']}"
+    play_bracket(f"/api/v1/categories/{scene['fighter_a']['category_id']}/bracket")
+    before = (client.get(f"{base}/podiums").json(), client.get(f"{base}/ranking").json())
+    bracket = create_bracket("solo_a", "solo_b", "solo_c", name="Gran final").json()
 
-    resp = create_bracket("solo_a", "solo_b", area_id=foreign_area.id)
+    blocked = client.post(f"{base}/finish")
 
-    assert resp.status_code == 422
-    assert client.get(f"/api/v1/tournaments/{scene['tournament_id']}/exhibition-brackets").json() == []
+    assert blocked.status_code == 409
+    assert blocked.json()["detail"] == "Quedan combates por jugar en: Gran final"
+    play_bracket(f"/api/v1/exhibition-brackets/{bracket['id']}")
+    assert (client.get(f"{base}/podiums").json(), client.get(f"{base}/ranking").json()) == before
+    assert client.post(f"{base}/finish").status_code == 200
+    assert client.delete(f"/api/v1/exhibition-brackets/{bracket['id']}").status_code == 409
+    assert create_bracket("solo_a", "solo_c").status_code == 409
