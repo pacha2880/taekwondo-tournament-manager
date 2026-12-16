@@ -70,10 +70,7 @@ TAGS_METADATA = [
         "description": "Categorías de un torneo, definidas por grupo de grado, edad, género y peso.",
     },
     {"name": TAG_CLUBS, "description": "Clubes a los que pertenecen los atletas."},
-    {
-        "name": TAG_ATHLETES,
-        "description": "Atletas. Incluyen fecha de nacimiento y peso, así que requieren token.",
-    },
+    {"name": TAG_ATHLETES, "description": "Atletas. Incluyen fecha de nacimiento y peso, así que requieren token."},
     {
         "name": TAG_REGISTRATIONS,
         "description": "Inscripción de un atleta en una categoría de un torneo. Valida género, peso, edad, grado y duplicados.",

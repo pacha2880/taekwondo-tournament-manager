@@ -6,23 +6,8 @@ from fastapi import FastAPI
 from fastapi.responses import RedirectResponse
 
 from app.api import (
-    account,
-    accounts,
-    areas,
-    athletes,
-    auth,
-    awards,
-    brackets,
-    categories,
-    category_structure,
-    clubs,
-    exhibition,
-    live,
-    matches,
-    outbox,
-    registrations,
-    team_users,
-    tournaments,
+    account, accounts, areas, athletes, auth, awards, brackets, categories, category_structure, clubs, exhibition, live,
+    matches, outbox, registrations, team_users, tournaments,
 )
 from app.api_docs import API_DESCRIPTION, TAG_SYSTEM, TAGS_METADATA
 from app.config import check_production_settings, closing_emails_watcher_enabled, cors_origins
@@ -61,23 +46,12 @@ app = FastAPI(
 add_cors(app, cors_origins())
 add_error_handlers(app)
 
-app.include_router(auth.router)
-app.include_router(clubs.router)
-app.include_router(athletes.router)
-app.include_router(tournaments.router)
-app.include_router(categories.router)
-app.include_router(category_structure.router)
-app.include_router(registrations.router)
-app.include_router(brackets.router)
-app.include_router(exhibition.router)
-app.include_router(matches.router)
-app.include_router(areas.router)
-app.include_router(live.router)
-app.include_router(team_users.router)
-app.include_router(awards.router)
-app.include_router(account.router)
-app.include_router(accounts.router)
-app.include_router(outbox.router)
+# En este orden: es el de las rutas en `/docs`.
+for module in (
+    auth, clubs, athletes, tournaments, categories, category_structure, registrations, brackets, exhibition, matches,
+    areas, live, team_users, awards, account, accounts, outbox,
+):
+    app.include_router(module.router)
 
 
 @app.get("/", include_in_schema=False)
