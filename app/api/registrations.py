@@ -1,5 +1,3 @@
-"""Inscripciones del admin (alta, lista, cambio de categoría, baja) y el pesaje."""
-
 from fastapi import APIRouter, Depends, HTTPException, Response
 from sqlalchemy import Select, select
 from sqlalchemy.orm import Session, selectinload
@@ -20,7 +18,6 @@ router = APIRouter(prefix="/api/v1/registrations", tags=[TAG_REGISTRATIONS])
 
 
 def select_registrations(tournament_id: int | None) -> Select:
-    """Las inscripciones en el orden en que se hicieron, con su categoría; con `tournament_id`, solo las de ese torneo."""
     query = select(Registration).options(selectinload(Registration.category).options(*CATEGORY_READ_OPTIONS))
     if tournament_id is not None:
         query = query.join(Registration.category).where(Category.tournament_id == tournament_id)
@@ -82,7 +79,6 @@ def delete_registration(registration_id: Int4, db: Session = Depends(get_db)):
     return Response(status_code=204)
 
 
-# El `detail` del 409 se muestra tal cual en el frontend: el estado va en palabras, no como valor del enum.
 WEIGH_IN_STATUS_TEXT = {
     WeighInStatus.PENDING: "todavía no se pesó",
     WeighInStatus.FAILED_FIRST: "no entró en el primer pesaje y espera la decisión",
@@ -94,8 +90,6 @@ WEIGH_IN_STATUS_TEXT = {
 
 
 def get_registration_for_weigh_in(db: Session, registration_id: int, *allowed: WeighInStatus) -> Registration:
-    """La inscripción, bloqueada (dos pesajes a la vez: uno espera al otro), con el torneo en pesaje y, si se dan
-    `allowed`, en uno de esos estados del pesaje (409 si no)."""
     registration = get_or_404(db, Registration, registration_id, "Inscripción no encontrada", with_for_update=True)
     require_tournament_status(
         registration.category.tournament, TournamentStatus.WEIGH_IN, "El pesaje solo se carga con el torneo en pesaje"

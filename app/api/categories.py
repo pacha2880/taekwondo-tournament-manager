@@ -1,5 +1,3 @@
-"""Categorías de un torneo, sus inscritos y los atletas que encajan en cada una."""
-
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import exists, select
 from sqlalchemy.orm import Session, selectinload
@@ -19,7 +17,6 @@ router = APIRouter(prefix="/api/v1/categories", tags=[TAG_CATEGORIES])
 
 REGISTRANTS_NOT_PUBLIC_YET = "La lista de inscritos se publica al cerrar las inscripciones"
 CATEGORY_NOT_FOUND = "Categoría no encontrada"
-# Lo que lee `CategoryRead`, cargado en una consulta por relación y no en una por categoría.
 CATEGORY_READ_OPTIONS = (
     selectinload(Category.bracket), selectinload(Category.grade_group), selectinload(Category.age_division)
 )

@@ -1,5 +1,3 @@
-"""Usuarios del equipo del evento: los crea y administra el admin."""
-
 from fastapi import APIRouter, Depends
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -13,8 +11,10 @@ from app.schemas import Int4, TeamUserCreate, TeamUserRead, TeamUserUpdate
 from app.services import team
 
 def as_read(user: TeamUser) -> TeamUserRead:
-    """Con los roles siempre ordenados: el orden de la base no es el mismo en SQLite y en Postgres."""
-    return TeamUserRead(id=user.id, username=user.username, roles=sorted(user.roles), is_active=user.is_active)
+    roles_in_same_order_on_any_database = sorted(user.roles)
+    return TeamUserRead(
+        id=user.id, username=user.username, roles=roles_in_same_order_on_any_database, is_active=user.is_active
+    )
 
 
 router = APIRouter(prefix="/api/v1", tags=[TAG_TEAM], dependencies=ADMIN_ONLY)

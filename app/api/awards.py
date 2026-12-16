@@ -1,5 +1,3 @@
-"""Premiación y datos del acta (carril de premiación de la 0.12.0)."""
-
 from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 

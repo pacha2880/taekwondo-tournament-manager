@@ -1,5 +1,3 @@
-"""Arma la app FastAPI: routers, CORS, errores, `/health` y el vigilante de correos de cierre."""
-
 import asyncio
 import contextlib
 from contextlib import asynccontextmanager
@@ -25,12 +23,11 @@ check_production_settings()
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
-    """Arranca el vigilante de los correos de cierre y lo para al apagar (DECISIONS 2026-12-04, correos con Brevo)."""
     if not closing_emails_watcher_enabled():
         yield
         return
-    mailer = mailer_from_env()  # una clave sin remitente impide el arranque; un solo mailer (y su conexión) para todo el proceso
-    task = asyncio.create_task(watch(get_session_factory(), lambda: mailer))
+    process_wide_mailer = mailer_from_env()
+    task = asyncio.create_task(watch(get_session_factory(), lambda: process_wide_mailer))
     yield
     task.cancel()
     with contextlib.suppress(asyncio.CancelledError):
@@ -48,11 +45,11 @@ app = FastAPI(
 add_cors(app, cors_origins())
 add_error_handlers(app)
 
-# En este orden: es el de las rutas en `/docs`.
-for module in (
+ROUTERS_IN_DOCS_ORDER = (
     auth, clubs, athletes, tournaments, categories, category_structure, registrations, brackets, exhibition, matches,
     areas, live, team_users, awards, account, accounts, outbox,
-):
+)
+for module in ROUTERS_IN_DOCS_ORDER:
     app.include_router(module.router)
 
 

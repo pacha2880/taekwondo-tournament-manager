@@ -1,5 +1,3 @@
-"""Llaves de exhibición entre campeones sin pelea: candidatos, crear, listar y borrar."""
-
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -120,9 +118,8 @@ def get_exhibition_bracket(bracket_id: Int4, is_admin: bool = Depends(is_admin_r
     ),
 )
 def delete_exhibition_bracket(bracket_id: Int4, db: Session = Depends(get_db)):
-    bracket = get_exhibition_bracket_or_404(db, bracket_id, is_admin=True)
-    lock_tournament_or_404(db, bracket.tournament_id)
-    # Se vuelve a leer con el torneo ya bloqueado: mientras esperaba, otro request pudo borrar la llave o cargarle rounds.
+    bracket_before_lock = get_exhibition_bracket_or_404(db, bracket_id, is_admin=True)
+    lock_tournament_or_404(db, bracket_before_lock.tournament_id)
     bracket = get_or_404(db, Bracket, bracket_id, EXHIBITION_BRACKET_NOT_FOUND, populate_existing=True)
     require_in_progress_for_exhibition(bracket.tournament)
     if any(match.round_scores for match in bracket.matches):

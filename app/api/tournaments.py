@@ -1,6 +1,3 @@
-"""Torneos: alta, lectura, edición, acciones de estado (`open-registration`, `close-registration`, `start`,
-`finish`), podios y ranking."""
-
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -38,7 +35,7 @@ from app.services.category_structure import add_default_structure, sync_categori
 from app.services.queue import add_default_areas, distribute_matches
 from app.services.registrants import close_weigh_in
 from app.services.results import club_ranking, list_podiums
-from app.services.tournament_access import (  # noqa: F401 (los routers los importan de acá)
+from app.services.tournament_access import (  # noqa: F401
     get_tournament_or_404,
     get_visible_tournament_or_404,
     lock_tournament_or_404,
@@ -176,7 +173,7 @@ def update_tournament(tournament_id: Int4, payload: TournamentUpdate, db: Sessio
         if changes["matches_start_at"] is not None:
             changes["matches_start_at"] = _naive_utc(changes["matches_start_at"])
     if "registration_deadline" in changes:
-        changes["registration_deadline"] = _checked_deadline(tournament, changes["registration_deadline"])
+        changes["registration_deadline"] = _checked_deadline_as_stored(tournament, changes["registration_deadline"])
     if changes.keys() & {"date", "registration_deadline"}:
         _require_deadline_before_tournament_day(tournament, changes)
     for field, value in changes.items():
@@ -184,8 +181,7 @@ def update_tournament(tournament_id: Int4, payload: TournamentUpdate, db: Sessio
     return commit_and_refresh(db, tournament)
 
 
-def _checked_deadline(tournament: Tournament, deadline: datetime | None) -> datetime | None:
-    """Valida la fecha límite nueva y la devuelve como se guarda: UTC sin zona."""
+def _checked_deadline_as_stored(tournament: Tournament, deadline: datetime | None) -> datetime | None:
     require_tournament_status(
         tournament,
         (TournamentStatus.DRAFT, TournamentStatus.REGISTRATION_OPEN),
@@ -203,13 +199,14 @@ def _checked_deadline(tournament: Tournament, deadline: datetime | None) -> date
 
 
 def _naive_utc(moment: datetime) -> datetime:
-    """Como se guardan las horas en la base: UTC sin zona."""
     return moment.astimezone(timezone.utc).replace(tzinfo=None)
 
 
+def _write_weigh_in_statuses_the_draw_reads(db: Session) -> None:
+    db.flush()
+
+
 def _require_same_year_if_there_are_registrations(db: Session, tournament: Tournament, new_date) -> None:
-    # Ages are counted by the tournament's year (Art. 4 WT): another year would move every registered athlete out of
-    # (or into) their age division without anyone checking.
     if new_date.year == tournament.date.year:
         return
     has_registrations = db.scalar(
@@ -224,8 +221,8 @@ def _require_same_year_if_there_are_registrations(db: Session, tournament: Tourn
 
 
 def _require_deadline_before_tournament_day(tournament: Tournament, changes: dict) -> None:
-    # Once registration closed the deadline is history: a postponed tournament can still change its date.
-    if tournament.status not in (TournamentStatus.DRAFT, TournamentStatus.REGISTRATION_OPEN):
+    registration_already_closed = tournament.status not in (TournamentStatus.DRAFT, TournamentStatus.REGISTRATION_OPEN)
+    if registration_already_closed:
         return
     deadline = changes.get("registration_deadline", tournament.registration_deadline)
     day = changes.get("date", tournament.date)
@@ -301,8 +298,7 @@ def start_tournament(tournament_id: Int4, db: Session = Depends(get_db)):
     require_tournament_status(tournament, TournamentStatus.WEIGH_IN, "El torneo solo se inicia desde el pesaje")
     tournament.stored_status = TournamentStatus.IN_PROGRESS
     not_weighed_in = close_weigh_in(db, tournament_id)
-    db.flush()  # el sorteo lee los estados de pesaje desde la base
-    # Un solo conteo: un torneo tiene ~200 categorías y la mayoría quedan con 0 o 1 inscrito.
+    _write_weigh_in_statuses_the_draw_reads(db)
     registrations_per_category = dict(
         db.execute(
             select(Registration.category_id, func.count())

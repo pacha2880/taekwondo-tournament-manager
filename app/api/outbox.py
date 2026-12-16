@@ -1,6 +1,3 @@
-"""Bandeja de correos de un torneo, para el admin (tabla «Correo al vencer la fecha límite» de la 0.13.0 en
-docs/BACKLOG.md)."""
-
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm import Session
