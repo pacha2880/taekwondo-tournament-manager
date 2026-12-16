@@ -1,3 +1,5 @@
+"""Categorías de un torneo, sus inscritos y los atletas que encajan en cada una."""
+
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import exists, select
 from sqlalchemy.orm import Session, selectinload

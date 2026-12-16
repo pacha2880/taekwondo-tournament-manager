@@ -1,3 +1,5 @@
+"""Leer y reemplazar (en `draft`) la estructura de categorías de un torneo."""
+
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 

@@ -1,3 +1,5 @@
+"""CORS para el frontend externo (lista de orígenes de `CORS_ORIGINS`)."""
+
 from fastapi import FastAPI
 from starlette.middleware.cors import CORSMiddleware
 

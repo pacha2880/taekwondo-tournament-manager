@@ -41,7 +41,6 @@ def current_version() -> int:
     return _version
 
 
-# --- Combates de la cola con todo lo que hace falta para mostrarlos --------------------------------------------------
 
 
 def scheduled_match_reads(db: Session, tournament: Tournament, matches: list[Match]) -> list[ScheduledMatchRead]:
@@ -100,7 +99,6 @@ def _fill_athlete_details(db: Session, matches: list[Match], reads: list[Schedul
         read.athlete_blue_club_name = clubs.get(read.athlete_blue_id)
 
 
-# --- La foto de las áreas ---------------------------------------------------------------------------------------------
 
 
 def build_board(db: Session, tournament_id: int) -> LiveBoardRead | None:
@@ -214,7 +212,6 @@ def _remember(tournament_id: int, snapshot: Snapshot) -> None:
                 del _events[key]
 
 
-# --- Eventos del stream ------------------------------------------------------------------------------------------------
 
 
 def events_between(tournament_id: int, previous: Snapshot | None, current: Snapshot) -> tuple[BoardEvent, ...]:

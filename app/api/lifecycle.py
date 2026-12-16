@@ -1,3 +1,5 @@
+"""Reglas de estado del torneo: qué se puede en cada estado (409 si no) y quién ve qué."""
+
 from collections.abc import Callable
 
 from fastapi import HTTPException

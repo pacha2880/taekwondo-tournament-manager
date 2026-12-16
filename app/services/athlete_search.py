@@ -1,3 +1,5 @@
+"""Búsqueda sin mayúsculas ni tildes, de atletas y de cuentas."""
+
 import unicodedata
 from collections.abc import Callable, Sequence
 

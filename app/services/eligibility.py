@@ -1,3 +1,5 @@
+"""Si un atleta encaja en una categoría (género, peso, edad por año de nacimiento, grado)."""
+
 from app.models import Category
 from app.services.category_structure import GRADES, grade_range
 

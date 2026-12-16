@@ -1,3 +1,6 @@
+"""Atletas para el admin: alta, lista con búsqueda, edición (con confirmación si el cambio saca al atleta de su
+categoría) y categorías donde encaja."""
+
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query

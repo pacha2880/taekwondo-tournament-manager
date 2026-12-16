@@ -1,3 +1,6 @@
+"""Modelos SQLAlchemy y enums. El esquema lo cambian solo las migraciones de `alembic/` (ver
+`.claude/rules/migraciones.md`)."""
+
 import enum
 from datetime import date, datetime
 
