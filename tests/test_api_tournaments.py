@@ -6,11 +6,11 @@ from app import clock as app_clock
 from app.models import current_status
 from app.models import Tournament, TournamentStatus
 
-DEADLINE = datetime(2027, 6, 1, 12, 0)  # UTC sin zona, como se guarda
+STORED_DEADLINE = datetime(2027, 6, 1, 12, 0)
 
 
 def _parse_utc(text):
-    return datetime.fromisoformat(text.replace("Z", "+00:00"))  # Python 3.10 no entiende la Z
+    return datetime.fromisoformat(text.replace("Z", "+00:00"))
 
 
 def _future_deadline(days=30):
@@ -57,12 +57,12 @@ def test_the_deadline_in_draft_is_future_with_zone_before_the_day_in_utc_and_can
     assert in_the_past.json()["detail"] == "La fecha límite de inscripción debe ser futura"
     assert client.patch(url, json={"registration_deadline": naive}).status_code == 422
 
-    # El día del torneo (2026-11-15) se cuenta en UTC: las 21:00 en Bolivia ya son el 15 en UTC.
-    for deadline_text, status_code in [
+    tournament_day_counted_in_utc = [
         ("2026-11-15T00:00:00+00:00", 422),
         ("2026-11-14T21:00:00-04:00", 422),
         ("2026-11-14T23:59:00+00:00", 200),
-    ]:
+    ]
+    for deadline_text, status_code in tournament_day_counted_in_utc:
         resp = client.patch(url, json={"registration_deadline": deadline_text})
         assert resp.status_code == status_code, deadline_text
         if status_code == 422:
@@ -179,7 +179,7 @@ def test_start_draws_categories_with_two_or_more_and_finish_waits_for_their_matc
     assert client.post(f"{url}/finish").status_code == 200
 
 
-def test_start_draws_with_the_disqualified_already_marked(
+def test_start_draws_with_the_no_shows_already_marked_so_their_match_is_no_contest(
     client, club, category, tournament, register_n_athletes, set_tournament_status
 ):
     register_n_athletes(client, club, category, 2)
@@ -187,17 +187,17 @@ def test_start_draws_with_the_disqualified_already_marked(
 
     [match] = client.get(f"/api/v1/categories/{category['id']}/bracket").json()["matches"]
 
-    assert match["status"] == "no_contest"  # los dos quedaron en no_show al iniciar
+    assert match["status"] == "no_contest"
 
 
 def test_current_status_turns_into_weigh_in_only_once_the_deadline_passes():
     cases = [
-        (TournamentStatus.REGISTRATION_OPEN, DEADLINE, DEADLINE - timedelta(seconds=1), TournamentStatus.REGISTRATION_OPEN),
-        (TournamentStatus.REGISTRATION_OPEN, DEADLINE, DEADLINE, TournamentStatus.WEIGH_IN),
-        (TournamentStatus.REGISTRATION_OPEN, DEADLINE, DEADLINE + timedelta(days=1), TournamentStatus.WEIGH_IN),
-        (TournamentStatus.DRAFT, DEADLINE, DEADLINE + timedelta(days=1), TournamentStatus.DRAFT),
-        (TournamentStatus.IN_PROGRESS, DEADLINE, DEADLINE + timedelta(days=1), TournamentStatus.IN_PROGRESS),
-        (TournamentStatus.REGISTRATION_OPEN, None, DEADLINE, TournamentStatus.REGISTRATION_OPEN),
+        (TournamentStatus.REGISTRATION_OPEN, STORED_DEADLINE, STORED_DEADLINE - timedelta(seconds=1), TournamentStatus.REGISTRATION_OPEN),
+        (TournamentStatus.REGISTRATION_OPEN, STORED_DEADLINE, STORED_DEADLINE, TournamentStatus.WEIGH_IN),
+        (TournamentStatus.REGISTRATION_OPEN, STORED_DEADLINE, STORED_DEADLINE + timedelta(days=1), TournamentStatus.WEIGH_IN),
+        (TournamentStatus.DRAFT, STORED_DEADLINE, STORED_DEADLINE + timedelta(days=1), TournamentStatus.DRAFT),
+        (TournamentStatus.IN_PROGRESS, STORED_DEADLINE, STORED_DEADLINE + timedelta(days=1), TournamentStatus.IN_PROGRESS),
+        (TournamentStatus.REGISTRATION_OPEN, None, STORED_DEADLINE, TournamentStatus.REGISTRATION_OPEN),
     ]
     for stored_status, deadline, now, expected in cases:
         assert current_status(stored_status, deadline, now.replace(tzinfo=timezone.utc)) == expected, (stored_status, now)
@@ -216,18 +216,18 @@ def test_while_registration_is_open_the_date_and_deadline_are_checked_together(c
     assert cleared.status_code == 422
     assert client.get(url).json()["registration_deadline"] == moved.json()["registration_deadline"]
 
-    # Sin inscritos la fecha puede pasar a otro año, y en el mismo PATCH se valida contra la fecha límite nueva.
-    both = client.patch(url, json={"date": "2027-01-10", "registration_deadline": "2027-01-09T12:00:00+00:00"})
-    assert both.status_code == 200
+    without_registrations_to_another_year_against_the_new_deadline = client.patch(
+        url, json={"date": "2027-01-10", "registration_deadline": "2027-01-09T12:00:00+00:00"}
+    )
+    assert without_registrations_to_another_year_against_the_new_deadline.status_code == 200
 
 
 @pytest.mark.parametrize("status", ["registration_open", "finished"])
-def test_with_registrations_the_date_cannot_move_to_another_year(
+def test_with_registrations_the_date_cannot_move_to_another_year_because_age_divisions_count_the_tournament_year(
     client, club, category, tournament, register_n_athletes, set_tournament_status, status
 ):
-    # Hallazgo del modo caos: la edad se cuenta por el año del torneo, así que otro año dejaba a los inscritos fuera
-    # de su división de edad sin que nadie lo revisara.
-    register_n_athletes(client, club, category, 1)  # uno solo: sin llave, `finish` no espera combates
+    alone_without_bracket_so_finish_waits_for_no_matches = 1
+    register_n_athletes(client, club, category, alone_without_bracket_so_finish_waits_for_no_matches)
     set_tournament_status(client, tournament["id"], status)
     url = f"/api/v1/tournaments/{tournament['id']}"
 
@@ -247,12 +247,12 @@ def test_after_registration_closed_only_the_deadline_is_locked(client, tournamen
 
     deadline = client.patch(url, json={"registration_deadline": _future_deadline()})
     location = client.patch(url, json={"location": "Sucre"})
-    postponed = client.patch(url, json={"date": "2025-10-01"})  # antes de la fecha límite: ya es historia
+    before_the_already_past_deadline = client.patch(url, json={"date": "2025-10-01"})
 
     assert deadline.status_code == 409
     assert location.status_code == 200
     assert location.json()["location"] == "Sucre"
-    assert postponed.status_code == 200
+    assert before_the_already_past_deadline.status_code == 200
 
 
 def test_the_tournament_enters_weigh_in_when_the_deadline_passes_without_writing_it(

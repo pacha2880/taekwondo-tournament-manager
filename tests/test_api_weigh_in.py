@@ -15,7 +15,6 @@ def registration(client, athlete, category):
 
 @pytest.fixture()
 def weigh_in_registration(client, registration, tournament, set_tournament_status):
-    """La inscripción de la categoría 37.1-41 kg, con el torneo ya en pesaje."""
     set_tournament_status(client, tournament["id"], "weigh_in")
     return registration
 
@@ -82,19 +81,21 @@ def test_the_first_weight_clears_within_inclusive_limits_and_otherwise_waits_for
         assert resp.json()["detail"] == "No se puede hacer esto: el atleta todavía no se pesó"
     for weight in (40.55, 0, -1):
         assert _weigh(client, weigh_in_registration, weight).status_code == 422, weight
-    idempotent = client.delete(_url(weigh_in_registration))  # borrar el pesaje de un pendiente no hace nada
-    assert idempotent.status_code == 200
-    assert idempotent.json()["weigh_in_status"] == "pending"
+    undoing_a_pending_weigh_in_changes_nothing = client.delete(_url(weigh_in_registration))
+    assert undoing_a_pending_weigh_in_changes_nothing.status_code == 200
+    assert undoing_a_pending_weigh_in_changes_nothing.json()["weigh_in_status"] == "pending"
 
-    # Los límites de la categoría (37.1–41 kg) son inclusivos y sin tolerancia.
-    for weight, status in [(37.1, "cleared"), (41.0, "cleared"), (37.0, "failed_first"), (41.1, "failed_first")]:
+    inclusive_category_limits_without_tolerance = [
+        (37.1, "cleared"), (41.0, "cleared"), (37.0, "failed_first"), (41.1, "failed_first")
+    ]
+    for weight, status in inclusive_category_limits_without_tolerance:
         resp = _weigh(client, weigh_in_registration, weight)
         assert resp.status_code == 200
         assert (resp.json()["weigh_in_status"], resp.json()["first_weight_kg"]) == (status, weight)
-        again = _weigh(client, weigh_in_registration, 40.0)  # habilitado, o esperando la decisión del admin
-        assert again.status_code == 409
+        again_while_cleared_or_awaiting_the_admin = _weigh(client, weigh_in_registration, 40.0)
+        assert again_while_cleared_or_awaiting_the_admin.status_code == 409
         if status == "cleared":
-            assert again.json()["detail"] == "No se puede hacer esto: el atleta ya está habilitado"
+            assert again_while_cleared_or_awaiting_the_admin.json()["detail"] == "No se puede hacer esto: el atleta ya está habilitado"
         client.delete(_url(weigh_in_registration))
 
 
