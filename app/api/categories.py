@@ -18,7 +18,9 @@ router = APIRouter(prefix="/api/v1/categories", tags=[TAG_CATEGORIES])
 REGISTRANTS_NOT_PUBLIC_YET = "La lista de inscritos se publica al cerrar las inscripciones"
 CATEGORY_NOT_FOUND = "Categoría no encontrada"
 # Lo que lee `CategoryRead`, cargado en una consulta por relación y no en una por categoría.
-CATEGORY_READ_OPTIONS = (selectinload(Category.bracket), selectinload(Category.grade_group), selectinload(Category.age_division))
+CATEGORY_READ_OPTIONS = (
+    selectinload(Category.bracket), selectinload(Category.grade_group), selectinload(Category.age_division)
+)
 
 
 def get_visible_category_or_404(db: Session, category_id: int, is_admin: bool) -> Category:

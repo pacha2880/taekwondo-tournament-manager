@@ -33,12 +33,12 @@ def save_new_athlete(db: Session, payload: AthleteCreate, ci_taken: str, **field
 
 
 def save_athlete_update(
-    db: Session, athlete: Athlete, payload: AthleteUpdate, confirm_withdrawal: bool, ci_taken: str, account: Account | None = None
+    db: Session, athlete: Athlete, payload: AthleteUpdate, confirm: bool, ci_taken: str, account: Account | None = None
 ) -> AthleteSavedRead:
-    """El `PATCH` de un atleta, del admin o de su cuenta (`account`)."""
+    """El `PATCH` de un atleta, del admin o de su cuenta (`account`); `confirm` es `confirm_withdrawal`."""
     if payload.club_id is not None:
         get_club_or_404(db, payload.club_id)
-    outcome = apply_athlete_update(db, athlete, payload, confirm_withdrawal, ci_taken, account=account)
+    outcome = apply_athlete_update(db, athlete, payload, confirm, ci_taken, account=account)
     return saved_athlete(db, athlete, outcome)
 
 
@@ -109,7 +109,10 @@ def list_eligible_categories(
     athlete = get_athlete_or_404(db, athlete_id)
     get_tournament_or_404(db, tournament_id)
     categories = db.scalars(
-        select(Category).options(*CATEGORY_READ_OPTIONS).where(Category.tournament_id == tournament_id).order_by(Category.id)
+        select(Category)
+        .options(*CATEGORY_READ_OPTIONS)
+        .where(Category.tournament_id == tournament_id)
+        .order_by(Category.id)
     )
     return [c for c in categories if category_mismatch(athlete, c) is None]
 

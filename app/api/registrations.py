@@ -115,7 +115,8 @@ def get_registration_for_weigh_in(db: Session, registration_id: int, *allowed: W
     responses=errors({404: "La inscripción no existe.", 409: "El torneo no está en pesaje, la inscripción no admite un peso en su estado actual o es de Festival."}, auth=True),
 )
 def record_weigh_in(registration_id: Int4, payload: WeighInCreate, db: Session = Depends(get_db)):
-    registration = get_registration_for_weigh_in(db, registration_id, WeighInStatus.PENDING, WeighInStatus.SECOND_ALLOWED)
+    allowed = (WeighInStatus.PENDING, WeighInStatus.SECOND_ALLOWED)
+    registration = get_registration_for_weigh_in(db, registration_id, *allowed)
     fits = weight_mismatch(payload.weight_kg, registration.category) is None
     if registration.weigh_in_status == WeighInStatus.PENDING:
         registration.first_weight_kg = payload.weight_kg

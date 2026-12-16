@@ -232,7 +232,9 @@ def reorder_area_queue(area_id: Int4, payload: AreaQueueUpdate, db: Session = De
     ),
 )
 def move_match_to_area(match_id: Int4, payload: MatchMove, db: Session = Depends(get_db)):
-    match, tournament = lock_and_reread_or_404(db, Match, match_id, MATCH_NOT_FOUND, lambda match: match.bracket.tournament_id)
+    match, tournament = lock_and_reread_or_404(
+        db, Match, match_id, MATCH_NOT_FOUND, lambda match: match.bracket.tournament_id
+    )
     require_in_progress_for_queue(tournament)
     move_match(db, match, area_of_tournament_or_422(db, tournament, payload.area_id))
     moved = match_read(db, match)

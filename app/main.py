@@ -6,23 +6,8 @@ from fastapi import FastAPI
 from fastapi.responses import RedirectResponse
 
 from app.api import (
-    account,
-    accounts,
-    areas,
-    athletes,
-    auth,
-    awards,
-    brackets,
-    categories,
-    category_structure,
-    clubs,
-    exhibition,
-    live,
-    matches,
-    outbox,
-    registrations,
-    team_users,
-    tournaments,
+    account, accounts, areas, athletes, auth, awards, brackets, categories, category_structure, clubs, exhibition, live,
+    matches, outbox, registrations, team_users, tournaments,
 )
 from app.api_docs import API_DESCRIPTION, TAG_SYSTEM, TAGS_METADATA
 from app.config import check_production_settings, closing_emails_watcher_enabled, cors_origins
