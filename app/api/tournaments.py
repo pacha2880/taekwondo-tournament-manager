@@ -322,7 +322,7 @@ def start_tournament(tournament_id: Int4, db: Session = Depends(get_db)):
     dependencies=ADMIN_ONLY,
     summary="Finalizar un torneo",
     description="Pasa el torneo de `in_progress` a `finished`: sus resultados quedan como definitivos. Exige que "
-    "no queden combates por jugar: toda llave terminada, también las de exhibición. Festival no tiene llave y no lo impide. También exige el puntaje de todos los competidores de las categorías de poomsae (409 «Faltan puntajes de poomsae en: …»). Es irreversible. Requiere token.",
+    "no queden combates por jugar: toda llave terminada, también las de exhibición. Festival no tiene llave y no lo impide. También exige a cada competidor de poomsae el puntaje o la marca de ausente (409 «Faltan puntajes de poomsae en: …»). Es irreversible. Requiere token.",
     responses=errors(
         {404: "El torneo no existe.", 409: "El torneo no está en curso, quedan combates por jugar o faltan puntajes de poomsae."}, auth=True
     ),

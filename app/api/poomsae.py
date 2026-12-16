@@ -10,13 +10,21 @@ from app.database import get_db
 from app.models import PoomsaeScoreCorrection, Registration
 from app.schemas import (
     Int4,
+    PoomsaeAbsenceCreate,
+    PoomsaeAbsenceRead,
     PoomsaeRankingEntryRead,
     PoomsaeScoreCorrectionCreate,
     PoomsaeScoreCorrectionRead,
     PoomsaeScoreCreate,
     PoomsaeScoreRead,
 )
-from app.services.poomsae import correct_poomsae_score, poomsae_ranking, record_poomsae_score
+from app.services.poomsae import (
+    clear_poomsae_absence,
+    correct_poomsae_score,
+    mark_poomsae_absence,
+    poomsae_ranking,
+    record_poomsae_score,
+)
 
 router = APIRouter(prefix="/api/v1")
 
@@ -54,6 +62,51 @@ def record_score(
     score = record_poomsae_score(db, registration_id, payload.score, username)
     db.commit()
     return _score_read(score.registration)
+
+
+@router.put(
+    "/registrations/{registration_id}/poomsae-absence",
+    tags=[TAG_REGISTRATIONS],
+    response_model=PoomsaeAbsenceRead,
+    summary="Marcar a un competidor de poomsae como ausente",
+    description="Marca que el competidor no se presentó (`no_show`) o se retiró (`withdrawn`), para que `finish` no espere su "
+    "puntaje. Rol mesa de control o admin, solo con el torneo en curso. Marcar de nuevo cambia el motivo. Si ya tiene "
+    "puntaje, 409: el admin lo corrige a nulo primero. Un ausente no recibe puntaje (409), queda al final de la "
+    "clasificación sin lugar ni medalla, y se le quita la marca con `DELETE`. Una inscripción de combate responde 422. "
+    "Requiere token.",
+    responses=errors(
+        {404: "La inscripción no existe.", 409: "El torneo no está en curso o el competidor ya tiene puntaje."}, auth=True
+    ),
+)
+def mark_absence(
+    registration_id: Int4,
+    payload: PoomsaeAbsenceCreate,
+    db: Session = Depends(get_db),
+    username: str = Depends(require_control_table),
+):
+    registration = mark_poomsae_absence(db, registration_id, payload.reason)
+    db.commit()
+    return PoomsaeAbsenceRead(registration_id=registration.id, reason=registration.poomsae_absence)
+
+
+@router.delete(
+    "/registrations/{registration_id}/poomsae-absence",
+    tags=[TAG_REGISTRATIONS],
+    status_code=204,
+    summary="Quitar la marca de ausente de un competidor de poomsae",
+    description="Vuelve a competir al competidor marcado ausente: se le puede cargar puntaje. Rol mesa de control o admin, "
+    "solo con el torneo en curso. Sin marca, 409. Una inscripción de combate responde 422. Requiere token.",
+    responses=errors(
+        {404: "La inscripción no existe.", 409: "El torneo no está en curso o el competidor no está marcado ausente."}, auth=True
+    ),
+)
+def clear_absence(
+    registration_id: Int4,
+    db: Session = Depends(get_db),
+    username: str = Depends(require_control_table),
+):
+    clear_poomsae_absence(db, registration_id)
+    db.commit()
 
 
 @router.post(

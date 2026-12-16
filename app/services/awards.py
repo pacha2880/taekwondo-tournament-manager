@@ -96,6 +96,8 @@ def set_award_delivered(db: Session, registration: Registration, delivered: bool
         registration.award_delivered_at = registration.award_delivered_by = None
     elif registration.award_delivered_at is None:
         category = registration.category
+        if registration.poomsae_absence:
+            raise HTTPException(status_code=409, detail="Está marcado ausente en poomsae: no tiene lugar")
         if not category.is_festival and _places_by_registration([category])[registration.id] is None:
             raise HTTPException(
                 status_code=409,

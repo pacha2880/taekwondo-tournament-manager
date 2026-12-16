@@ -14,6 +14,7 @@ from app.models import (
     MatchPhase,
     MatchStatus,
     OutboxStatus,
+    PoomsaeAbsence,
     TeamRole,
     TournamentStatus,
     WeighInStatus,
@@ -928,6 +929,10 @@ class RegistrationRead(RegistrationBase, OrmRead):
     athlete: AthleteRead = Field(description="Datos del atleta inscrito.")
     category: CategoryRead = Field(description="Datos de la categoría.")
     weigh_in_status: WeighInStatus = Field(description="Estado del pesaje de la inscripción.")
+    poomsae_absence: PoomsaeAbsence | None = Field(
+        description="Solo en poomsae: `no_show` (no se presentó) o `withdrawn` (se retiró), marcado por la mesa de control. "
+        "Nulo si compite."
+    )
     first_weight_kg: float | None = Field(description="Peso del primer pesaje en kg. `null` si todavía no se pesó.")
     second_weight_kg: float | None = Field(description="Peso del segundo pesaje en kg. `null` si no hubo segundo pesaje.")
     registered_by_account_id: int | None = Field(
@@ -945,6 +950,15 @@ class PoomsaeScoreCreate(BaseModel):
         "puede repetir el de otro competidor de la categoría: va el que salió del desempate.",
         examples=[7.835],
     )
+
+
+class PoomsaeAbsenceCreate(BaseModel):
+    reason: PoomsaeAbsence = Field(description="`no_show` (no se presentó) o `withdrawn` (se retiró).", examples=["no_show"])
+
+
+class PoomsaeAbsenceRead(BaseModel):
+    registration_id: int = Field(description="Id de la inscripción.")
+    reason: PoomsaeAbsence = Field(description="Por qué no compitió: `no_show` o `withdrawn`.")
 
 
 class PoomsaeScoreRead(OrmRead):
@@ -978,6 +992,10 @@ class PoomsaeRankingEntryRead(BaseModel):
     club_name: str = Field(description="Nombre del club del atleta.", examples=["Dojang Central"])
     score: float | None = Field(description="Puntaje final. Nulo mientras no se carga.", examples=[7.835])
     place: int | None = Field(description="Lugar por puntaje, de mayor a menor, desde 1. Nulo sin puntaje.", examples=[1])
+    absence: PoomsaeAbsence | None = Field(
+        description="`no_show` (no se presentó) o `withdrawn` (se retiró) si la mesa lo marcó ausente; va al final, sin "
+        "puntaje ni lugar. Nulo si compite."
+    )
 
 
 class CorrectedRound(BaseModel):

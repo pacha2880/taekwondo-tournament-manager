@@ -642,6 +642,7 @@ Parecido = mismo nombre normalizado (sin tildes, sin mayúsculas y sin espacios 
   - No entra a la cola de combates: la categoría entera se hace de una vez, en el área que le asigne el admin.
   - [x] Puntaje, corrección y clasificación (tablas «Puntaje», «Corregir» y «Clasificación»), con la guarda de `finish`.
   - [x] Medallas, podio, ranking de clubes y premiación (tablas «Medallas y podio», «Ranking de clubes» y «Premiación»), con los mínimos de medalla por grupo de grado.
+  - [ ] Ausente en poomsae (tabla «Ausente en poomsae»): «no se presentó» o «se retiró», que `finish` acepta en lugar del puntaje.
   - [Notion](https://app.notion.com/p/415fae3be03b81a9b769d4ac7a91532d)
 - [x] **Inscribirse en kyorugi y en poomsae** del mismo torneo: la regla «un atleta, una categoría por torneo» pasa
       a ser por modalidad.
@@ -808,6 +809,25 @@ mesa carga, son provisionales, como el ranking en vivo.
 | 5 | `PUT` y `DELETE /registrations/{id}/award` | Igual que en combate. |
 | 6 | Acta (`GET /categories/{id}/scoresheet`) de una de poomsae | `422`: el acta es de combates; la de poomsae no está en la 0.14.0. |
 
+#### Ausente en poomsae
+
+`PUT /registrations/{id}/poomsae-absence` `{"reason": "no_show"}` (o `"withdrawn"`) marca a un competidor como ausente:
+«no se presentó» o «se retiró». `DELETE` lo devuelve a competir. Rol mesa de control o admin, solo con el torneo
+`in_progress`. Bloquea el torneo antes de revisar, como el puntaje. La marca se guarda en la inscripción
+(`poomsae_absence`, nula por defecto) y es excluyente con el puntaje.
+
+| # | Situación | Resultado esperado |
+|---|---|---|
+| 1 | Inscripción de poomsae sin puntaje, torneo en curso, `{"reason": "no_show"}` | `200` con `registration_id` y `reason`. `GET /registrations` trae `poomsae_absence` (`no_show`, `withdrawn` o nulo) y la clasificación trae `absence`. Marcar otra vez con otro motivo cambia el motivo (`200`). |
+| 2 | Competidor con puntaje cargado | `409` «El competidor ya tiene puntaje: el admin lo corrige a nulo primero». No cambia nada. |
+| 3 | Cargar el puntaje (`PUT .../poomsae-score`) a un ausente | `409` «El competidor está marcado ausente: quitá la marca para cargarle puntaje». |
+| 4 | `DELETE /registrations/{id}/poomsae-absence` | `204`: vuelve a competir (sin puntaje, se le puede cargar). Sin marca: `409` «El competidor no está marcado ausente». |
+| 5 | Torneo fuera de `in_progress` (`PUT` y `DELETE`) | `409`. Inscripción de combate: `422` «La inscripción no es de poomsae». Inexistente: `404`. `reason` inválido o ausente: `422`. |
+| 6 | `finish` | Pasa si cada competidor de poomsae tiene puntaje o marca de ausente. El `409` «Faltan puntajes de poomsae en: …» nombra solo las categorías con algún competidor sin puntaje y sin marca. |
+| 7 | Clasificación, medallas y premiación | La clasificación pone a los ausentes al final (después de los que aún no tienen puntaje, por nombre), con `score` y `place` nulos y su `absence`. Sin medalla, sin lugar en la premiación (lugar nulo; marcar la entrega: `409`). El «único inscrito» de los mínimos no cambia: sigue contando inscritos, ausentes incluidos. |
+| 8 | Permisos | Mesa de control y admin pueden; inspector, pesaje y premiación `403`; sin token `401`. Cada ruta está en `tests/permissions.py`. |
+| 9 | Marcar ausente y cargar puntaje al mismo competidor a la vez (Postgres) | Una sola gana: nunca quedan las dos cosas. |
+
 #### Reglas confirmadas el 2026-12-10
 
 Lo que las tablas no podían deducir del backlog, `para-abel/poomsae.md` ni `DECISIONS.md`; el detalle, en
@@ -824,7 +844,7 @@ Lo que las tablas no podían deducir del backlog, `para-abel/poomsae.md` ni `DEC
 7. «Único» es único inscrito, como en combate.
 8. El descalificado por peso en combate sigue en poomsae.
 9. Filtro opcional `discipline` en la asignación de áreas.
-10. `finish` exige el puntaje de todos los competidores de poomsae (`409`).
+10. `finish` exige a todos los competidores de poomsae puntaje o marca de ausente (`409`; decidido el 2026-12-16).
 11. `/live`, el stream y «Mis combates» no muestran poomsae.
 
 ## Más adelante / sin versión

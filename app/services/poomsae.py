@@ -9,6 +9,7 @@ from app.models import (
     Athlete,
     Category,
     Discipline,
+    PoomsaeAbsence,
     PoomsaeScore,
     PoomsaeScoreCorrection,
     Registration,
@@ -52,10 +53,31 @@ def record_poomsae_score(db: Session, registration_id: int, score: float, userna
     _require_in_progress(registration, "El puntaje de poomsae solo se carga con el torneo en curso")
     if registration.poomsae_score:
         raise HTTPException(status_code=409, detail="El competidor ya tiene puntaje: lo corrige el admin")
+    if registration.poomsae_absence:
+        raise HTTPException(status_code=409, detail="El competidor está marcado ausente: quitá la marca para cargarle puntaje")
     _reject_tied_score(db, registration, score)
     registration.poomsae_score = PoomsaeScore(score=score, recorded_by=username, recorded_at=_now())
     db.flush()
     return registration.poomsae_score
+
+
+def mark_poomsae_absence(db: Session, registration_id: int, reason: PoomsaeAbsence) -> Registration:
+    registration = _lock_poomsae_registration(db, registration_id)
+    _require_in_progress(registration, "El ausente de poomsae solo se marca con el torneo en curso")
+    if registration.poomsae_score:
+        raise HTTPException(status_code=409, detail="El competidor ya tiene puntaje: el admin lo corrige a nulo primero")
+    registration.poomsae_absence = reason
+    db.flush()
+    return registration
+
+
+def clear_poomsae_absence(db: Session, registration_id: int) -> None:
+    registration = _lock_poomsae_registration(db, registration_id)
+    _require_in_progress(registration, "El ausente de poomsae solo se quita con el torneo en curso")
+    if registration.poomsae_absence is None:
+        raise HTTPException(status_code=409, detail="El competidor no está marcado ausente")
+    registration.poomsae_absence = None
+    db.flush()
 
 
 def correct_poomsae_score(db: Session, registration_id: int, score: float | None, username: str) -> Registration:
@@ -93,6 +115,7 @@ def require_all_poomsae_scores(db: Session, tournament_id: int) -> None:
             Category.tournament_id == tournament_id,
             Category.discipline == Discipline.POOMSAE,
             PoomsaeScore.id.is_(None),
+            Registration.poomsae_absence.is_(None),
         )
         .distinct()
         .order_by(Category.id)
@@ -105,7 +128,7 @@ def require_all_poomsae_scores(db: Session, tournament_id: int) -> None:
 def _ranked(registrations: list[Registration]) -> list[Registration]:
     scored = sorted((r for r in registrations if r.poomsae_score), key=lambda r: -r.poomsae_score.score)
     unscored = [r for r in registrations if not r.poomsae_score]
-    return scored + unscored
+    return scored + [r for r in unscored if not r.poomsae_absence] + [r for r in unscored if r.poomsae_absence]
 
 
 def poomsae_ranking(db: Session, category: Category) -> list[PoomsaeRankingEntryRead]:
@@ -120,6 +143,7 @@ def poomsae_ranking(db: Session, category: Category) -> list[PoomsaeRankingEntry
             club_name=r.athlete.club.name,
             score=r.poomsae_score.score if r.poomsae_score else None,
             place=place if r.poomsae_score else None,
+            absence=r.poomsae_absence,
         )
         for place, r in enumerate(_ranked(list(registrations)), start=1)
     ]

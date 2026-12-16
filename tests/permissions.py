@@ -42,6 +42,8 @@ _CONTROL_TABLE_ROLE = {
     ("POST", "/api/v1/matches/{match_id}/rounds"): {CONTROL_TABLE},
     ("POST", "/api/v1/matches/{match_id}/forfeit"): {CONTROL_TABLE},
     ("PUT", "/api/v1/registrations/{registration_id}/poomsae-score"): {CONTROL_TABLE},
+    ("PUT", "/api/v1/registrations/{registration_id}/poomsae-absence"): {CONTROL_TABLE},
+    ("DELETE", "/api/v1/registrations/{registration_id}/poomsae-absence"): {CONTROL_TABLE},
     ("DELETE", "/api/v1/matches/{match_id}/forfeit"): {CONTROL_TABLE},
 }
 _INSPECTOR_ROLE = {

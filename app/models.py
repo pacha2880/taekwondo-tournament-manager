@@ -153,6 +153,16 @@ class WeighInStatus(str, enum.Enum):
     NOT_REQUIRED = "not_required"
 
 
+class PoomsaeAbsence(str, enum.Enum):
+    __doc__ = (
+        "Por qué un competidor de poomsae no compitió, marcado por la mesa de control: `no_show` (no se presentó) o\n"
+        "`withdrawn` (se retiró)."
+    )
+
+    NO_SHOW = "no_show"
+    WITHDRAWN = "withdrawn"
+
+
 def current_status(
     stored_status: TournamentStatus, registration_deadline: datetime | None, now: datetime
 ) -> TournamentStatus:
@@ -340,6 +350,7 @@ class Registration(Base):
     )
     first_weight_kg: Mapped[float | None]
     second_weight_kg: Mapped[float | None]
+    poomsae_absence: Mapped[PoomsaeAbsence | None] = mapped_column(Enum(PoomsaeAbsence, native_enum=False, length=20))
     award_delivered_at: Mapped[datetime | None]
     award_delivered_by: Mapped[str | None] = mapped_column(String(USERNAME_LENGTH))
     registered_by_account_id: Mapped[int | None] = mapped_column(ForeignKey("accounts.id"))
