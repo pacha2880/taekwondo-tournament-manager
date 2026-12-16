@@ -1,3 +1,5 @@
+"""Inscritos de una categoría tal como se publican, y el cierre del pesaje al iniciar el torneo."""
+
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 

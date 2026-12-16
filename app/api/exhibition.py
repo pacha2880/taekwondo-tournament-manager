@@ -1,3 +1,5 @@
+"""Llaves de exhibición entre campeones sin pelea: candidatos, crear, listar y borrar."""
+
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm import Session

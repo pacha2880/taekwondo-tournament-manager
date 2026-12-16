@@ -1,3 +1,5 @@
+"""Configuración desde variables de entorno y chequeo de lo obligatorio en los ambientes desplegados."""
+
 import os
 from collections.abc import Mapping
 

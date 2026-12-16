@@ -1,3 +1,5 @@
+"""Inscripciones del admin (alta, lista, cambio de categoría, baja) y el pesaje."""
+
 from fastapi import APIRouter, Depends, HTTPException, Response
 from sqlalchemy import Select, select
 from sqlalchemy.orm import Session, selectinload

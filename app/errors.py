@@ -1,3 +1,5 @@
+"""Manejadores de error globales de la app."""
+
 import math
 
 from fastapi import FastAPI, Request

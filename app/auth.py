@@ -1,3 +1,6 @@
+"""Login del admin y del equipo (JWT propio), dependencias de rol (`require_user`, `require_roles`) y lectura
+opcional del token (`is_admin_request`)."""
+
 from datetime import datetime, timedelta, timezone
 
 import jwt

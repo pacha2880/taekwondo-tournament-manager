@@ -1,3 +1,6 @@
+"""Schemas Pydantic de entrada (`*Create`, `*Update`) y salida (`*Read`) de la API; sus descripciones se publican en
+`/docs`."""
+
 # Se usa "import datetime" (no "from datetime import date") porque un campo Pydantic llamado
 # `date` con tipo `date` y valor por defecto se pisa a sí mismo: la asignación ocurre antes de
 # que se evalúe la anotación.

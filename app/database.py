@@ -1,3 +1,5 @@
+"""Motor y sesiones de SQLAlchemy (`get_db`); `DATABASE_URL` se normaliza al driver psycopg."""
+
 import os
 
 from sqlalchemy import create_engine

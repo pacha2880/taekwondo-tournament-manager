@@ -1,3 +1,5 @@
+"""Login por contraseña (admin del `.env` y equipo) y `/auth/me`."""
+
 from fastapi import APIRouter, Depends, Form, HTTPException
 from sqlalchemy.orm import Session
 

@@ -1,3 +1,6 @@
+"""Cargar rounds y retiros de un combate, avanzar al ganador y las fases de la cola; cada error es una excepción que
+la API traduce a su código."""
+
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 

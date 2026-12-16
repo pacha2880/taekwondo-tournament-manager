@@ -1,3 +1,5 @@
+"""Reloj del servidor. Todo `now` pasa por acá para que los tests lo controlen con el fixture `clock`."""
+
 from datetime import datetime, timezone
 
 

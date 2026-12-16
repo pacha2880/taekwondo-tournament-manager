@@ -1,3 +1,5 @@
+"""Arma la app FastAPI: routers, CORS, errores, `/health` y el vigilante de correos de cierre."""
+
 import asyncio
 import contextlib
 from contextlib import asynccontextmanager

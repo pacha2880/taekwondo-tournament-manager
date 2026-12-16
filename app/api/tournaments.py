@@ -1,3 +1,6 @@
+"""Torneos: alta, lectura, edición, acciones de estado (`open-registration`, `close-registration`, `start`,
+`finish`), podios y ranking."""
+
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException
