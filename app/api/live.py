@@ -10,12 +10,13 @@ from fastapi.responses import StreamingResponse
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
-from app.api.lifecycle import is_hidden_from_public
+from app.api.athletes import get_athlete_or_404
+from app.api.clubs import get_club_or_404
 from app.api.tournaments import get_visible_tournament_or_404
 from app.api_docs import TAG_LIVE, errors
 from app.auth import OPTIONAL_TOKEN, is_admin_request
 from app.database import get_db, get_session_factory
-from app.models import Area, Athlete, Bracket, Club, Match, MatchStatus, Tournament, TournamentStatus
+from app.models import Athlete, Bracket, Match, MatchStatus, Tournament, TournamentStatus
 from app.schemas import Int4, LiveBoardRead, ScheduledMatchRead
 from app.services import live_board
 
@@ -202,8 +203,7 @@ def list_athlete_matches(
     tournament_id: Int4, athlete_id: Int4, is_admin: bool = Depends(is_admin_request), db: Session = Depends(get_db)
 ):
     tournament = get_visible_tournament_or_404(db, tournament_id, is_admin)
-    if db.get(Athlete, athlete_id) is None:
-        raise HTTPException(status_code=404, detail="Atleta no encontrado")
+    get_athlete_or_404(db, athlete_id)
     return _my_matches(db, tournament, [athlete_id])
 
 
@@ -222,7 +222,6 @@ def list_club_matches(
     tournament_id: Int4, club_id: Int4, is_admin: bool = Depends(is_admin_request), db: Session = Depends(get_db)
 ):
     tournament = get_visible_tournament_or_404(db, tournament_id, is_admin)
-    if db.get(Club, club_id) is None:
-        raise HTTPException(status_code=404, detail="Club no encontrado")
+    get_club_or_404(db, club_id)
     club_athletes = select(Athlete.id).where(Athlete.club_id == club_id)
     return _my_matches(db, tournament, club_athletes)

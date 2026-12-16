@@ -1,10 +1,12 @@
 """Premiación y datos del acta (carril de premiación de la 0.12.0)."""
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
+from app.api._common import get_or_404, lock_and_reread_or_404
+from app.api.categories import CATEGORY_NOT_FOUND
 from app.api.lifecycle import require_results_known
-from app.api.tournaments import get_tournament_or_404, lock_tournament_or_404
+from app.api.tournaments import get_tournament_or_404
 from app.api_docs import TAG_AWARDS, errors
 from app.auth import AWARDS, CONTROL_TABLE_OR_AWARDS, require_awards
 from app.database import get_db
@@ -14,25 +16,14 @@ from app.services.awards import category_places, category_scoresheet, competitor
 
 router = APIRouter(prefix="/api/v1", tags=[TAG_AWARDS])
 
-REGISTRATION_NOT_FOUND = "Inscripción no encontrada"
-
-
-def _award_row(db: Session, registration: Registration) -> AwardPlaceRead:
-    return next(row for row in category_places(db, registration.category) if row.registration_id == registration.id)
-
 
 def _set_award(db: Session, registration_id: int, delivered: bool, by: str) -> AwardPlaceRead:
-    registration = db.get(Registration, registration_id)
-    if not registration:
-        raise HTTPException(status_code=404, detail=REGISTRATION_NOT_FOUND)
-    tournament = lock_tournament_or_404(db, registration.category.tournament_id)
-    # Se vuelve a leer con el torneo ya bloqueado: mientras esperaba, otro request pudo marcarla o borrarla.
-    registration = db.get(Registration, registration_id, populate_existing=True)
-    if not registration:
-        raise HTTPException(status_code=404, detail=REGISTRATION_NOT_FOUND)
+    registration, tournament = lock_and_reread_or_404(
+        db, Registration, registration_id, "Inscripción no encontrada", lambda found: found.category.tournament_id
+    )
     require_results_known(tournament)
     set_award_delivered(db, registration, delivered, by)
-    row = _award_row(db, registration)
+    row = next(row for row in category_places(db, registration.category) if row.registration_id == registration.id)
     db.commit()
     return row
 
@@ -97,8 +88,6 @@ def unmark_award_delivered(registration_id: Int4, db: Session = Depends(get_db))
     responses=errors({404: "La categoría no existe.", 409: "El torneo todavía no empezó."}, auth=True),
 )
 def get_scoresheet(category_id: Int4, db: Session = Depends(get_db)):
-    category = db.get(Category, category_id)
-    if not category:
-        raise HTTPException(status_code=404, detail="Categoría no encontrada")
+    category = get_or_404(db, Category, category_id, CATEGORY_NOT_FOUND)
     require_results_known(category.tournament)
     return category_scoresheet(db, category)

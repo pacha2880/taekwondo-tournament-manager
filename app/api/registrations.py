@@ -1,8 +1,10 @@
 from fastapi import APIRouter, Depends, HTTPException, Response
-from sqlalchemy import select
+from sqlalchemy import Select, select
 from sqlalchemy.orm import Session, selectinload
 
+from app.api._common import commit_and_refresh, get_or_404
 from app.api.athletes import get_athlete_or_404
+from app.api.categories import CATEGORY_READ_OPTIONS
 from app.api.lifecycle import require_tournament_status
 from app.api_docs import TAG_REGISTRATIONS, errors
 from app.auth import ADMIN_ONLY, WEIGH_IN
@@ -13,6 +15,14 @@ from app.services.eligibility import weight_mismatch
 from app.services.registration_rules import change_registration_category, register_athlete, withdraw_registration_as_admin
 
 router = APIRouter(prefix="/api/v1/registrations", tags=[TAG_REGISTRATIONS])
+
+
+def select_registrations(tournament_id: int | None) -> Select:
+    """Las inscripciones en el orden en que se hicieron, con su categoría; con `tournament_id`, solo las de ese torneo."""
+    query = select(Registration).options(selectinload(Registration.category).options(*CATEGORY_READ_OPTIONS))
+    if tournament_id is not None:
+        query = query.join(Registration.category).where(Category.tournament_id == tournament_id)
+    return query.order_by(Registration.id)
 
 
 @router.post(
@@ -39,19 +49,9 @@ def create_registration(payload: RegistrationCreate, db: Session = Depends(get_d
 def list_registrations(
     category_id: Int4 | None = None, tournament_id: Int4 | None = None, db: Session = Depends(get_db)
 ):
-    query = (
-        select(Registration)
-        .options(
-            selectinload(Registration.category).options(
-                selectinload(Category.bracket), selectinload(Category.grade_group), selectinload(Category.age_division)
-            )
-        )
-        .order_by(Registration.id)
-    )
+    query = select_registrations(tournament_id)
     if category_id is not None:
         query = query.where(Registration.category_id == category_id)
-    if tournament_id is not None:
-        query = query.join(Registration.category).where(Category.tournament_id == tournament_id)
     return db.scalars(query).all()
 
 
@@ -81,9 +81,8 @@ def delete_registration(registration_id: Int4, db: Session = Depends(get_db)):
 
 
 def get_registration_for_weigh_in(db: Session, registration_id: int) -> Registration:
-    registration = db.get(Registration, registration_id, with_for_update=True)  # dos pesajes a la vez: uno espera al otro
-    if not registration:
-        raise HTTPException(status_code=404, detail="Inscripción no encontrada")
+    # Dos pesajes a la vez: uno espera al otro.
+    registration = get_or_404(db, Registration, registration_id, "Inscripción no encontrada", with_for_update=True)
     require_tournament_status(
         registration.category.tournament, TournamentStatus.WEIGH_IN, "El pesaje solo se carga con el torneo en pesaje"
     )
@@ -129,9 +128,7 @@ def record_weigh_in(registration_id: Int4, payload: WeighInCreate, db: Session =
     else:
         registration.second_weight_kg = payload.weight_kg
         registration.weigh_in_status = WeighInStatus.CLEARED if fits else WeighInStatus.DISQUALIFIED
-    db.commit()
-    db.refresh(registration)
-    return registration
+    return commit_and_refresh(db, registration)
 
 
 @router.post(
@@ -146,9 +143,7 @@ def allow_second_weigh_in(registration_id: Int4, db: Session = Depends(get_db)):
     registration = get_registration_for_weigh_in(db, registration_id)
     require_weigh_in_status(registration, WeighInStatus.FAILED_FIRST)
     registration.weigh_in_status = WeighInStatus.SECOND_ALLOWED
-    db.commit()
-    db.refresh(registration)
-    return registration
+    return commit_and_refresh(db, registration)
 
 
 @router.post(
@@ -163,9 +158,7 @@ def disqualify_for_weight(registration_id: Int4, db: Session = Depends(get_db)):
     registration = get_registration_for_weigh_in(db, registration_id)
     require_weigh_in_status(registration, WeighInStatus.FAILED_FIRST)
     registration.weigh_in_status = WeighInStatus.DISQUALIFIED
-    db.commit()
-    db.refresh(registration)
-    return registration
+    return commit_and_refresh(db, registration)
 
 
 @router.delete(
@@ -181,6 +174,4 @@ def clear_weigh_in(registration_id: Int4, db: Session = Depends(get_db)):
     registration.weigh_in_status = WeighInStatus.PENDING
     registration.first_weight_kg = None
     registration.second_weight_kg = None
-    db.commit()
-    db.refresh(registration)
-    return registration
+    return commit_and_refresh(db, registration)

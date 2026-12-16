@@ -2,13 +2,15 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.api._common import get_or_404
+from app.api.areas import area_of_tournament_or_422
 from app.api.brackets import read_bracket
 from app.api.lifecycle import is_hidden_from_public, require_in_progress_for_exhibition, require_results_known
 from app.api.tournaments import get_tournament_or_404, get_visible_tournament_or_404, lock_tournament_or_404
 from app.api_docs import TAG_BRACKETS, errors
 from app.auth import ADMIN_ONLY, OPTIONAL_TOKEN, is_admin_request
 from app.database import get_db
-from app.models import Area, Athlete, Bracket
+from app.models import Athlete, Bracket
 from app.schemas import BracketRead, ExhibitionBracketCreate, ExhibitionCandidateRead, Int4
 from app.services.brackets import generate_exhibition_bracket
 from app.services.queue import enqueue_exhibition, renumber_queues
@@ -16,11 +18,13 @@ from app.services.results import exhibition_candidates
 
 router = APIRouter(prefix="/api/v1", tags=[TAG_BRACKETS])
 
+EXHIBITION_BRACKET_NOT_FOUND = "Llave de exhibición no encontrada"
+
 
 def get_exhibition_bracket_or_404(db: Session, bracket_id: int, is_admin: bool) -> Bracket:
     bracket = db.get(Bracket, bracket_id)
     if not bracket or bracket.category_id is not None or (is_hidden_from_public(bracket.tournament) and not is_admin):
-        raise HTTPException(status_code=404, detail="Llave de exhibición no encontrada")
+        raise HTTPException(status_code=404, detail=EXHIBITION_BRACKET_NOT_FOUND)
     return bracket
 
 
@@ -67,11 +71,7 @@ def create_exhibition_bracket(tournament_id: Int4, payload: ExhibitionBracketCre
         names = dict(db.execute(select(Athlete.id, Athlete.name).where(Athlete.id.in_(not_champions))).all())
         listed = ", ".join(names.get(athlete_id, str(athlete_id)) for athlete_id in not_champions)
         raise HTTPException(status_code=422, detail=f"No son campeones sin pelea de este torneo: {listed}")
-    area = None
-    if payload.area_id is not None:
-        area = db.get(Area, payload.area_id)
-        if area is None or area.tournament_id != tournament.id:
-            raise HTTPException(status_code=422, detail="El área no existe en este torneo")
+    area = area_of_tournament_or_422(db, tournament, payload.area_id) if payload.area_id is not None else None
     bracket = generate_exhibition_bracket(db, tournament, payload.athlete_ids, payload.name)
     enqueue_exhibition(db, bracket, area)
     db.commit()
@@ -125,9 +125,7 @@ def delete_exhibition_bracket(bracket_id: Int4, db: Session = Depends(get_db)):
     bracket = get_exhibition_bracket_or_404(db, bracket_id, is_admin=True)
     lock_tournament_or_404(db, bracket.tournament_id)
     # Se vuelve a leer con el torneo ya bloqueado: mientras esperaba, otro request pudo borrar la llave o cargarle rounds.
-    bracket = db.get(Bracket, bracket_id, populate_existing=True)
-    if not bracket:
-        raise HTTPException(status_code=404, detail="Llave de exhibición no encontrada")
+    bracket = get_or_404(db, Bracket, bracket_id, EXHIBITION_BRACKET_NOT_FOUND, populate_existing=True)
     require_in_progress_for_exhibition(bracket.tournament)
     if any(match.round_scores for match in bracket.matches):
         raise HTTPException(status_code=409, detail="La llave ya tiene rounds cargados: no se puede borrar")

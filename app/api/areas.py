@@ -4,7 +4,9 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.api._common import commit_and_refresh, get_or_404, lock_and_reread_or_404, reject_emptied
 from app.api.lifecycle import is_hidden_from_public, require_in_progress_for_queue
+from app.api.matches import MATCH_NOT_FOUND, match_read
 from app.api.tournaments import get_visible_tournament_or_404, lock_tournament_or_404
 from app.api_docs import TAG_AREAS, TAG_MATCHES, errors
 from app.auth import ADMIN_ONLY, OPTIONAL_TOKEN, is_admin_request
@@ -22,32 +24,16 @@ from app.schemas import (
     MatchRead,
     ScheduledMatchRead,
 )
-from app.services.brackets import fill_athlete_details
 from app.services.queue import area_queue, assign_category_areas, move_match, read_queue, reorder_queue
 from app.services.queue import delete_area as delete_area_and_requeue
 
 router = APIRouter(prefix="/api/v1")
 
 AREA_NOT_FOUND = "Área no encontrada"
-AREA_NOT_IN_TOURNAMENT = "El área no existe en este torneo"
-
-
-def _get_area_or_404(db: Session, area_id: int) -> Area:
-    area = db.get(Area, area_id)
-    if not area:
-        raise HTTPException(status_code=404, detail=AREA_NOT_FOUND)
-    return area
 
 
 def _lock_area_or_404(db: Session, area_id: int) -> Area:
-    """El área con su torneo ya bloqueado (primero el torneo, siempre). Se vuelve a leer con el bloqueo: mientras
-    esperaba, otro request pudo borrarla o cambiarla."""
-    area = _get_area_or_404(db, area_id)
-    lock_tournament_or_404(db, area.tournament_id)
-    area = db.get(Area, area_id, populate_existing=True)
-    if not area:
-        raise HTTPException(status_code=404, detail=AREA_NOT_FOUND)
-    return area
+    return lock_and_reread_or_404(db, Area, area_id, AREA_NOT_FOUND, lambda area: area.tournament_id)[0]
 
 
 def _require_free_area_name(db: Session, tournament_id: int, name: str, own_id: int | None = None) -> None:
@@ -56,10 +42,10 @@ def _require_free_area_name(db: Session, tournament_id: int, name: str, own_id: 
         raise HTTPException(status_code=409, detail="Ya hay un área con ese nombre en el torneo")
 
 
-def _area_of_tournament_or_422(db: Session, tournament: Tournament, area_id: int) -> Area:
+def area_of_tournament_or_422(db: Session, tournament: Tournament, area_id: int) -> Area:
     area = db.get(Area, area_id)
     if area is None or area.tournament_id != tournament.id:
-        raise HTTPException(status_code=422, detail=AREA_NOT_IN_TOURNAMENT)
+        raise HTTPException(status_code=422, detail="El área no existe en este torneo")
     return area
 
 
@@ -95,9 +81,7 @@ def create_area(tournament_id: Int4, payload: AreaCreate, db: Session = Depends(
     _require_free_area_name(db, tournament.id, payload.name)
     area = Area(tournament_id=tournament.id, **payload.model_dump())
     db.add(area)
-    db.commit()
-    db.refresh(area)
-    return area
+    return commit_and_refresh(db, area)
 
 
 @router.patch(
@@ -113,16 +97,12 @@ def create_area(tournament_id: Int4, payload: AreaCreate, db: Session = Depends(
 def update_area(area_id: Int4, payload: AreaUpdate, db: Session = Depends(get_db)):
     area = _lock_area_or_404(db, area_id)
     changes = payload.model_dump(exclude_unset=True)
-    emptied = [field for field, value in changes.items() if value is None]
-    if emptied:
-        raise HTTPException(status_code=422, detail=f"Estos campos no pueden quedar vacíos: {', '.join(emptied)}")
+    reject_emptied(changes)
     if "name" in changes:
         _require_free_area_name(db, area.tournament_id, changes["name"], own_id=area.id)
     for field, value in changes.items():
         setattr(area, field, value)
-    db.commit()
-    db.refresh(area)
-    return area
+    return commit_and_refresh(db, area)
 
 
 @router.delete(
@@ -164,7 +144,7 @@ def delete_area(area_id: Int4, db: Session = Depends(get_db)):
 )
 def assign_areas_to_categories(tournament_id: Int4, payload: CategoryAreaAssignment, db: Session = Depends(get_db)):
     tournament = lock_tournament_or_404(db, tournament_id)
-    area = _area_of_tournament_or_422(db, tournament, payload.area_id) if payload.area_id is not None else None
+    area = area_of_tournament_or_422(db, tournament, payload.area_id) if payload.area_id is not None else None
     changed = assign_category_areas(db, _select_categories(db, tournament, payload), area)
     db.commit()
     return changed
@@ -205,7 +185,7 @@ def _select_categories(db: Session, tournament: Tournament, payload: CategoryAre
     openapi_extra=OPTIONAL_TOKEN,
 )
 def get_area_queue(area_id: Int4, is_admin: bool = Depends(is_admin_request), db: Session = Depends(get_db)):
-    area = _get_area_or_404(db, area_id)
+    area = get_or_404(db, Area, area_id, AREA_NOT_FOUND)
     if is_hidden_from_public(area.tournament) and not is_admin:
         raise HTTPException(status_code=404, detail=AREA_NOT_FOUND)
     return read_queue(db, area_queue(db, area.id))
@@ -252,18 +232,9 @@ def reorder_area_queue(area_id: Int4, payload: AreaQueueUpdate, db: Session = De
     ),
 )
 def move_match_to_area(match_id: Int4, payload: MatchMove, db: Session = Depends(get_db)):
-    match = db.get(Match, match_id)
-    if not match:
-        raise HTTPException(status_code=404, detail="Combate no encontrado")
-    tournament = lock_tournament_or_404(db, match.bracket.tournament_id)
-    # Se vuelve a leer con el torneo ya bloqueado: mientras esperaba, otro request pudo mover o jugar el combate.
-    match = db.get(Match, match_id, populate_existing=True)
-    if not match:
-        raise HTTPException(status_code=404, detail="Combate no encontrado")
+    match, tournament = lock_and_reread_or_404(db, Match, match_id, MATCH_NOT_FOUND, lambda match: match.bracket.tournament_id)
     require_in_progress_for_queue(tournament)
-    area = _area_of_tournament_or_422(db, tournament, payload.area_id)
-    move_match(db, match, area)
-    match_read = MatchRead.model_validate(match)
-    fill_athlete_details(db, match.bracket.category_id, [match_read])
+    move_match(db, match, area_of_tournament_or_422(db, tournament, payload.area_id))
+    moved = match_read(db, match)
     db.commit()
-    return match_read
+    return moved

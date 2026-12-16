@@ -2,6 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import exists, select
 from sqlalchemy.orm import Session, selectinload
 
+from app.api._common import get_or_404
 from app.api.lifecycle import VISIBLE_TO_PUBLIC, is_hidden_from_public, registrants_are_public
 from app.api_docs import TAG_CATEGORIES, errors
 from app.auth import ADMIN_ONLY, OPTIONAL_TOKEN, is_admin_request
@@ -15,12 +16,15 @@ from app.services.registrants import list_registrants
 router = APIRouter(prefix="/api/v1/categories", tags=[TAG_CATEGORIES])
 
 REGISTRANTS_NOT_PUBLIC_YET = "La lista de inscritos se publica al cerrar las inscripciones"
+CATEGORY_NOT_FOUND = "Categoría no encontrada"
+# Lo que lee `CategoryRead`, cargado en una consulta por relación y no en una por categoría.
+CATEGORY_READ_OPTIONS = (selectinload(Category.bracket), selectinload(Category.grade_group), selectinload(Category.age_division))
 
 
 def get_visible_category_or_404(db: Session, category_id: int, is_admin: bool) -> Category:
-    category = db.get(Category, category_id)
-    if not category or (is_hidden_from_public(category.tournament) and not is_admin):
-        raise HTTPException(status_code=404, detail="Categoría no encontrada")
+    category = get_or_404(db, Category, category_id, CATEGORY_NOT_FOUND)
+    if is_hidden_from_public(category.tournament) and not is_admin:
+        raise HTTPException(status_code=404, detail=CATEGORY_NOT_FOUND)
     return category
 
 
@@ -54,13 +58,7 @@ def list_categories(
         tournament = db.get(Tournament, tournament_id) if tournament_id is not None else None
         if tournament is None or not registrants_are_public(tournament):
             raise HTTPException(status_code=403, detail=REGISTRANTS_NOT_PUBLIC_YET)
-    query = (
-        select(Category)
-        .options(
-            selectinload(Category.bracket), selectinload(Category.grade_group), selectinload(Category.age_division)
-        )
-        .order_by(Category.id)
-    )
+    query = select(Category).options(*CATEGORY_READ_OPTIONS).order_by(Category.id)
     if not is_admin:
         query = query.where(Category.tournament.has(VISIBLE_TO_PUBLIC))
     if tournament_id is not None:
@@ -126,7 +124,5 @@ def list_category_registrants(
     responses=errors({404: "La categoría no existe."}, auth=True),
 )
 def list_eligible_athletes(category_id: Int4, db: Session = Depends(get_db)):
-    category = db.get(Category, category_id)
-    if not category:
-        raise HTTPException(status_code=404, detail="Categoría no encontrada")
+    category = get_or_404(db, Category, category_id, CATEGORY_NOT_FOUND)
     return [a for a in search_athletes(db, None) if category_mismatch(a, category) is None]
