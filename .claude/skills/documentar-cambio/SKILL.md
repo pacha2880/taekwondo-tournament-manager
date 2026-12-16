@@ -15,7 +15,8 @@ description: Checklist al terminar un sub-paso de código (feature, fix, cambio 
    - `docs/DECISIONS.md`: si se tomó una decisión no obvia, con su porqué, y su fila en el índice (si reemplaza a
      otra, cambiar el estado de esa).
    - `docs/BACKLOG.md`: marcar lo terminado.
-   - Comportamiento de una función que no se ve en su código: en su docstring.
+   - Comportamiento de una función que no se ve en su código: en su nombre o en una función auxiliar con nombre;
+     si no cabe, en `docs/DECISIONS.md`. El código no lleva comentarios ni docstrings.
    - Regla de una carpeta: en `.claude/rules/`.
    - `CLAUDE.md`: **solo** si es algo que Claude no puede sacar del repo, sirve en casi todas las
      sesiones y ya hubo que corregirlo. CLAUDE.md no es un registro de cambios.

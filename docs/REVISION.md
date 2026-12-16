@@ -32,8 +32,8 @@ vale la pena).
   - `clock.utc_now_naive()` (la hora UTC sin zona estaba copiada 7 veces).
   - `schemas.OrmRead` (17 copias de `from_attributes`), validadores `no_repeats` y `max_decimals`; se borró una
     `RegistrationCategoryUpdate` definida dos veces.
-  - `models.py`: los tipos y `nullable=` que ya dice `Mapped[...]` se sacaron (comentario arriba explica la
-    convención).
+  - `models.py`: los tipos y `nullable=` que ya dice `Mapped[...]` se sacaron (la convención está en
+    `docs/DECISIONS.md`, 2026-12-16).
 - **Por qué no se llegó al 10 % de código.** Un tercio de `app/api` son decoradores (summary, description,
   responses) y casi todo `schemas.py` son descripciones del OpenAPI: son contrato con el frontend de Kike. Del código
   restante se sacó la duplicación real; seguir recortando era apretar a costa de legibilidad. Si se acepta mover
