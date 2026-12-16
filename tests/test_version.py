@@ -11,23 +11,17 @@ SEMVER = re.compile(
 CHANGELOG = Path(__file__).resolve().parent.parent / "CHANGELOG.md"
 
 
-def test_version_is_valid_semver():
-    assert SEMVER.match(__version__)
-
-
-def test_changelog_latest_release_matches_version():
+def test_version_is_valid_semver_and_matches_the_latest_changelog_release():
     releases = re.findall(r"^## \[(\d+\.\d+\.\d+[^\]]*)\]", CHANGELOG.read_text(), re.MULTILINE)
+
+    assert SEMVER.match(__version__)
     assert releases, "CHANGELOG.md no tiene ninguna versión publicada"
     assert releases[0] == __version__
 
 
-def test_health_reports_version(client):
-    resp = client.get("/health")
-    assert resp.json() == {"status": "ok", "version": __version__}
+def test_health_reports_version_and_root_redirects_to_the_api_docs(client):
+    root = client.get("/", follow_redirects=False)
 
-
-def test_root_redirects_to_the_api_docs(client):
-    resp = client.get("/", follow_redirects=False)
-
-    assert resp.status_code == 307
-    assert resp.headers["location"] == "/docs"
+    assert client.get("/health").json() == {"status": "ok", "version": __version__}
+    assert root.status_code == 307
+    assert root.headers["location"] == "/docs"
