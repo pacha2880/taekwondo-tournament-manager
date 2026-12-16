@@ -130,11 +130,7 @@ def revert_forfeit(db: Session, match: Match) -> None:
         next_match.red_inspected = next_match.blue_inspected = False
     place_in_next_match(db, match, None)
     match.status = MatchStatus.PENDING
-    match.winner_id = None
-    match.forfeited_athlete_id = None
-    match.win_method = None
-    match.result_recorded_by = None
-    match.finished_at = None
+    match.winner_id = match.forfeited_athlete_id = match.win_method = match.result_recorded_by = match.finished_at = None
     db.commit()
 
 

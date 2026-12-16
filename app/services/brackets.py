@@ -131,9 +131,7 @@ def draw_first_round_slots(participants: list[Participant], rng: random.Random |
     real_positions = [i for i in range(size // 2) if i not in bye_positions]
     rng.shuffle(with_bye)
     rng.shuffle(pairs)
-    matches: dict[int, tuple[Participant | None, Participant | None]] = {}
-    for position, participant in zip(bye_positions, with_bye):
-        matches[position] = (participant, None)
+    matches = {position: (participant, None) for position, participant in zip(bye_positions, with_bye)}
     for position, pair in zip(real_positions, pairs):
         matches[position] = pair if rng.random() < 0.5 else pair[::-1]
     return [p.athlete_id if p else None for i in range(size // 2) for p in matches[i]]

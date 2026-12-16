@@ -18,11 +18,7 @@ POOMSAE_MEDAL_MINIMUMS = ("poomsae_min_gold", "poomsae_min_silver", "poomsae_min
 
 # Copa Diamante 2026 (convocatoria real del club, ver la plantilla en Notion). Es la estructura con la que nace todo
 # torneo nuevo hasta que existan plantillas editables.
-COPA_DIAMANTE_GRADE_GROUPS = [
-    ("Principiantes", Grade.KUP_10),
-    ("Novatos", Grade.KUP_5),
-    ("Avanzados", Grade.KUP_1),
-]
+COPA_DIAMANTE_GRADE_GROUPS = [("Principiantes", Grade.KUP_10), ("Novatos", Grade.KUP_5), ("Avanzados", Grade.KUP_1)]
 # Festival (los más chicos) está siempre y es fijo: primera división de edad, hasta FESTIVAL_MAX_AGE años contados por
 # año de nacimiento, sin pesos ni grupos de grado; una lista general por género.
 FESTIVAL_NAME = "Festival"

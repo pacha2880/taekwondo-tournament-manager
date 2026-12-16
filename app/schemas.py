@@ -485,11 +485,7 @@ class CategoryBase(BaseModel):
     max_age: Int4 | None = Field(
         default=None, description="Edad máxima, en años. Si es nulo, no hay tope.", examples=[14]
     )
-    weight_label: str = Field(
-        max_length=60,
-        description="Nombre de la división de peso.",
-        examples=["48.1–55 kg"],
-    )
+    weight_label: str = Field(max_length=60, description="Nombre de la división de peso.", examples=["48.1–55 kg"])
     min_weight: float | None = Field(
         default=None,
         description="Peso mínimo en kg, con un decimal como máximo. Si se define, no se inscriben atletas más livianos.",
@@ -507,9 +503,7 @@ class CategoryBase(BaseModel):
 
 class CategoryRead(CategoryBase, OrmRead):
     id: int = Field(description="Identificador de la categoría.")
-    grade_group_id: int | None = Field(
-        description="Id del grupo de grado de la categoría. Es nulo en Festival."
-    )
+    grade_group_id: int | None = Field(description="Id del grupo de grado de la categoría. Es nulo en Festival.")
     grade_group_name: str | None = Field(
         description="Nombre del grupo de grado (por ejemplo `Novatos`). Es nulo en Festival.",
         examples=["Novatos"],
@@ -711,10 +705,7 @@ class ForfeitCreate(BaseModel):
 class RoundScoreRead(RoundScoreCreate, OrmRead):
     id: int = Field(description="Identificador del resultado del round.")
     match_id: int = Field(description="Id del combate al que pertenece el round.")
-    round_number: int = Field(
-        description="Número del round dentro del combate, desde 1.",
-        examples=[1],
-    )
+    round_number: int = Field(description="Número del round dentro del combate, desde 1.", examples=[1])
     round_winner_id: int | None = Field(description="Atleta que ganó el round: el del lado con más puntos.")
 
 

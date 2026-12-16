@@ -32,9 +32,7 @@ def close_weigh_in(db: Session, tournament_id: int) -> list[dict]:
 
     `pending` pasa a `no_show`; `failed_first` y `second_allowed` pasan a `disqualified`.
     """
-    registrations = db.scalars(
-        select(Registration).join(Category).where(Category.tournament_id == tournament_id)
-    ).all()
+    registrations = db.scalars(select(Registration).join(Category).where(Category.tournament_id == tournament_id)).all()
     not_weighed_in = []
     for registration in registrations:
         if registration.weigh_in_status == WeighInStatus.PENDING:
