@@ -1,9 +1,3 @@
-"""Piezas compartidas de los tests de la hora estimada, «Mis combates» y `/live` (0.11.0).
-
-La cola y las fases las arman otros bloques: acá se arman directo en la base con `db_session`. Los tests las importan
-(`from tests.schedule_fixtures import *`) para que pytest las encuentre.
-"""
-
 from datetime import datetime
 
 import pytest
@@ -11,7 +5,7 @@ from sqlalchemy import select
 
 from app.models import Area, Match, MatchStatus, Tournament
 
-START = datetime(2027, 5, 10, 13, 0)  # `matches_start_at`: UTC sin zona, como se guarda
+START = datetime(2027, 5, 10, 13, 0)
 SENSITIVE_FIELDS = {"birth_date", "weight_kg", "first_weight_kg", "second_weight_kg", "ci", "height_cm"}
 
 
@@ -34,8 +28,6 @@ def keys_of(value):
 
 
 def place_in_queue(db_session, area_id: int, *match_ids: int) -> None:
-    """Deja esos combates como toda la cola del área, numerados desde 1 en ese orden (`start` ya había repartido los
-    combates: los demás del área quedan fuera de la cola)."""
     for match in db_session.scalars(select(Match).where(Match.area_id == area_id)):
         match.area_id, match.queue_position = None, None
     for position, match_id in enumerate(match_ids, start=1):
@@ -61,7 +53,6 @@ def finish_match(db_session, match_id: int, finished_at: datetime | None, status
 
 @pytest.fixture()
 def semifinals(client, club, category, register_n_athletes, generate_bracket):
-    """Torneo en curso con 4 inscritos: (semifinal 1, semifinal 2, final) como los devuelve la API."""
     register_n_athletes(client, club, category, 4)
     matches = generate_bracket(client, category).json()["matches"]
     first, second = sorted((m for m in matches if m["round_number"] == 1), key=lambda m: m["slot"])
@@ -71,7 +62,6 @@ def semifinals(client, club, category, register_n_athletes, generate_bracket):
 
 @pytest.fixture()
 def areas(db_session, category):
-    """Las dos áreas con que nace el torneo, por `id`."""
     return db_session.scalars(select(Area).where(Area.tournament_id == category["tournament_id"]).order_by(Area.id)).all()
 
 
