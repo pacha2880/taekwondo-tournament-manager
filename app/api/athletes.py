@@ -48,11 +48,9 @@ def save_athlete_update(
     status_code=201,
     dependencies=ADMIN_ONLY,
     summary="Crear un atleta",
-    description=(
-        "Crea un atleta asignado a un club que ya existe. El CI es opcional; si se informa, no puede "
-        "repetirse y, si no cumple el formato, responde 422. `similar_athlete_ids` avisa de atletas con el mismo nombre "
-        "(sin tildes ni mayúsculas) y la misma fecha de nacimiento: es solo un aviso, el atleta se guardó. Requiere token."
-    ),
+    description="Crea un atleta asignado a un club que ya existe. El CI es opcional; si se informa, no puede "
+    "repetirse y, si no cumple el formato, responde 422. `similar_athlete_ids` avisa de atletas con el mismo nombre "
+    "(sin tildes ni mayúsculas) y la misma fecha de nacimiento: es solo un aviso, el atleta se guardó. Requiere token.",
     responses=errors({404: "El club no existe.", 409: "Ya existe un atleta con ese CI."}, auth=True),
 )
 def create_athlete(payload: AthleteCreate, db: Session = Depends(get_db)):
@@ -65,11 +63,9 @@ def create_athlete(payload: AthleteCreate, db: Session = Depends(get_db)):
     response_model=list[AthleteRead],
     dependencies=ADMIN_ONLY,
     summary="Listar atletas",
-    description=(
-        "Devuelve los atletas con su club, ordenados por nombre. Con `q` solo devuelve los que contienen ese "
-        "texto en el nombre o en el CI, sin distinguir mayúsculas ni tildes (`perez` encuentra a `Pérez`). "
-        "Incluye fecha de nacimiento y peso, por eso requiere token."
-    ),
+    description="Devuelve los atletas con su club, ordenados por nombre. Con `q` solo devuelve los que contienen ese "
+    "texto en el nombre o en el CI, sin distinguir mayúsculas ni tildes (`perez` encuentra a `Pérez`). "
+    "Incluye fecha de nacimiento y peso, por eso requiere token.",
     responses=errors(auth=True),
 )
 def list_athletes(
@@ -123,17 +119,15 @@ def list_eligible_categories(
     response_model=AthleteSavedRead,
     dependencies=ADMIN_ONLY,
     summary="Actualizar un atleta",
-    description=(
-        "Modifica solo los campos que se envían (un `null` en un campo que no sea `ci` ni `height_cm` se ignora). `ci` con "
-        "`null` o texto vacío lo borra; `height_cm` con `null` también. Si el cambio de **género, peso, grado o fecha de nacimiento** afecta inscripciones: en un torneo "
-        "en `in_progress` se rechaza (409) si el atleta deja de cumplir las reglas de su categoría; en un torneo en "
-        "`registration_open` o `weigh_in`, si deja de cumplirlas hay que confirmar con `confirm_withdrawal=true` (sin la "
-        "confirmación responde 409 con las categorías afectadas y no cambia nada) y entonces su inscripción pasa sola a la "
-        "categoría del mismo torneo donde ahora encaja (pesaje `pending` sin pesos; `moved_registrations`) o, si no "
-        "encaja en ninguna, se la retira (`withdrawn_category_ids`); en un torneo finalizado se permite y la inscripción "
-        "no se toca. La respuesta trae `similar_athlete_ids` (atletas parecidos, sin contarse a sí "
-        "mismo). Requiere token."
-    ),
+    description="Modifica solo los campos que se envían (un `null` en un campo que no sea `ci` ni `height_cm` se ignora). `ci` con "
+    "`null` o texto vacío lo borra; `height_cm` con `null` también. Si el cambio de **género, peso, grado o fecha de nacimiento** afecta inscripciones: en un torneo "
+    "en `in_progress` se rechaza (409) si el atleta deja de cumplir las reglas de su categoría; en un torneo en "
+    "`registration_open` o `weigh_in`, si deja de cumplirlas hay que confirmar con `confirm_withdrawal=true` (sin la "
+    "confirmación responde 409 con las categorías afectadas y no cambia nada) y entonces su inscripción pasa sola a la "
+    "categoría del mismo torneo donde ahora encaja (pesaje `pending` sin pesos; `moved_registrations`) o, si no "
+    "encaja en ninguna, se la retira (`withdrawn_category_ids`); en un torneo finalizado se permite y la inscripción "
+    "no se toca. La respuesta trae `similar_athlete_ids` (atletas parecidos, sin contarse a sí "
+    "mismo). Requiere token.",
     responses=errors(
         {
             404: "El atleta o el club no existe.",

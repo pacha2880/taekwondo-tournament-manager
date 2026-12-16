@@ -36,18 +36,13 @@ def _unauthorized(detail: str) -> HTTPException:
 
 def token_claims(token: str) -> dict:
     try:
-        payload = jwt.decode(
-            token,
-            secret_key(),
-            algorithms=[ALGORITHM],
-            options={"require": ["exp", "sub"]},
-            leeway=CLOCK_SKEW_LEEWAY,
+        return jwt.decode(
+            token, secret_key(), algorithms=[ALGORITHM], options={"require": ["exp", "sub"]}, leeway=CLOCK_SKEW_LEEWAY
         )
     except jwt.ExpiredSignatureError:
         raise _unauthorized("El token venció; inicia sesión de nuevo") from None
     except jwt.InvalidTokenError:
         raise _unauthorized("Token inválido") from None
-    return payload
 
 
 def _reject_firebase_token(token: str, signing_key: SigningKey) -> None:
@@ -95,10 +90,7 @@ def require_roles(*roles: TeamRole):
 
 require_api_admin = require_roles()
 require_control_table = require_roles(TeamRole.CONTROL_TABLE)
-require_inspector = require_roles(TeamRole.INSPECTOR)
-require_weigh_in = require_roles(TeamRole.WEIGH_IN)
 require_awards = require_roles(TeamRole.AWARDS)
-require_control_table_or_awards = require_roles(TeamRole.CONTROL_TABLE, TeamRole.AWARDS)
 
 
 def is_admin_request(
@@ -118,10 +110,10 @@ def is_admin_request(
 
 ADMIN_ONLY = [Depends(require_api_admin)]
 CONTROL_TABLE = [Depends(require_control_table)]
-INSPECTOR = [Depends(require_inspector)]
-WEIGH_IN = [Depends(require_weigh_in)]
+INSPECTOR = [Depends(require_roles(TeamRole.INSPECTOR))]
+WEIGH_IN = [Depends(require_roles(TeamRole.WEIGH_IN))]
 AWARDS = [Depends(require_awards)]
-CONTROL_TABLE_OR_AWARDS = [Depends(require_control_table_or_awards)]
+CONTROL_TABLE_OR_AWARDS = [Depends(require_roles(TeamRole.CONTROL_TABLE, TeamRole.AWARDS))]
 # El esquema de `is_admin_request` ya queda en `security`; esto le suma la alternativa vacía (sin token) para que
 # OpenAPI y Swagger lo muestren como opcional. FastAPI concatena las listas de `security`.
 OPTIONAL_TOKEN = {"security": [{}]}

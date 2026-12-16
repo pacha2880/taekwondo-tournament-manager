@@ -32,14 +32,12 @@ def get_visible_category_or_404(db: Session, category_id: int, is_admin: bool) -
     "",
     response_model=list[CategoryRead],
     summary="Listar categorías",
-    description=(
-        "Devuelve las categorías en el orden en que se crearon. Filtros opcionales, combinables entre sí: "
-        "`tournament_id` (solo las de ese torneo), `grade_group_id` (solo las de ese grupo de grado), `gender` "
-        "(`male` o `female`) y `has_registrants` (`true`: con al menos un inscrito; `false`: sin ninguno). "
-        "Es público, pero sin token no incluye las categorías de torneos en preparación (`draft`), y el filtro "
-        "`has_registrants` solo se acepta junto con un `tournament_id` cuyo torneo ya cerró las inscripciones "
-        "(`weigh_in`, `in_progress` o `finished`); en otro caso responde 403. Con token no hay estas restricciones."
-    ),
+    description="Devuelve las categorías en el orden en que se crearon. Filtros opcionales, combinables entre sí: "
+    "`tournament_id` (solo las de ese torneo), `grade_group_id` (solo las de ese grupo de grado), `gender` "
+    "(`male` o `female`) y `has_registrants` (`true`: con al menos un inscrito; `false`: sin ninguno). "
+    "Es público, pero sin token no incluye las categorías de torneos en preparación (`draft`), y el filtro "
+    "`has_registrants` solo se acepta junto con un `tournament_id` cuyo torneo ya cerró las inscripciones "
+    "(`weigh_in`, `in_progress` o `finished`); en otro caso responde 403. Con token no hay estas restricciones.",
     responses=errors(
         {403: "Sin token, `has_registrants` sin un `tournament_id` cuya lista de inscritos ya sea pública."},
         auth=True,

@@ -2,11 +2,11 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.api._common import get_or_404
+from app.api._common import commit_and_refresh, get_or_404
 from app.api.areas import area_of_tournament_or_422
 from app.api.brackets import read_bracket
-from app.api.lifecycle import is_hidden_from_public, require_in_progress_for_exhibition, require_results_known
-from app.api.tournaments import get_tournament_or_404, get_visible_tournament_or_404, lock_tournament_or_404
+from app.api.lifecycle import is_hidden_from_public, require_in_progress_for_exhibition, tournament_with_results_or_404
+from app.api.tournaments import get_visible_tournament_or_404, lock_tournament_or_404
 from app.api_docs import TAG_BRACKETS, errors
 from app.auth import ADMIN_ONLY, OPTIONAL_TOKEN, is_admin_request
 from app.database import get_db
@@ -41,9 +41,7 @@ def get_exhibition_bracket_or_404(db: Session, bracket_id: int, is_admin: bool) 
     responses=errors({404: "El torneo no existe.", 409: "El torneo todavía no empezó."}, auth=True),
 )
 def list_exhibition_candidates(tournament_id: Int4, db: Session = Depends(get_db)):
-    tournament = get_tournament_or_404(db, tournament_id)
-    require_results_known(tournament)
-    return exhibition_candidates(db, tournament)
+    return exhibition_candidates(db, tournament_with_results_or_404(db, tournament_id))
 
 
 @router.post(
@@ -74,9 +72,7 @@ def create_exhibition_bracket(tournament_id: Int4, payload: ExhibitionBracketCre
     area = area_of_tournament_or_422(db, tournament, payload.area_id) if payload.area_id is not None else None
     bracket = generate_exhibition_bracket(db, tournament, payload.athlete_ids, payload.name)
     enqueue_exhibition(db, bracket, area)
-    db.commit()
-    db.refresh(bracket)
-    return read_bracket(db, bracket)
+    return read_bracket(db, commit_and_refresh(db, bracket))
 
 
 @router.get(

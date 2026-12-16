@@ -5,8 +5,7 @@ from sqlalchemy.orm import Session
 
 from app.api._common import get_or_404, lock_and_reread_or_404
 from app.api.categories import CATEGORY_NOT_FOUND
-from app.api.lifecycle import require_results_known
-from app.api.tournaments import get_tournament_or_404
+from app.api.lifecycle import require_results_known, tournament_with_results_or_404
 from app.api_docs import TAG_AWARDS, errors
 from app.auth import AWARDS, CONTROL_TABLE_OR_AWARDS, require_awards
 from app.database import get_db
@@ -42,9 +41,7 @@ def _set_award(db: Session, registration_id: int, delivered: bool, by: str) -> A
     responses=errors({404: "El torneo no existe.", 409: "El torneo todavía no empezó."}, auth=True),
 )
 def list_awards(tournament_id: Int4, db: Session = Depends(get_db)):
-    tournament = get_tournament_or_404(db, tournament_id)
-    require_results_known(tournament)
-    return competitor_places(db, tournament)
+    return competitor_places(db, tournament_with_results_or_404(db, tournament_id))
 
 
 @router.put(

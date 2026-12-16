@@ -80,17 +80,6 @@ def delete_registration(registration_id: Int4, db: Session = Depends(get_db)):
     return Response(status_code=204)
 
 
-def get_registration_for_weigh_in(db: Session, registration_id: int) -> Registration:
-    # Dos pesajes a la vez: uno espera al otro.
-    registration = get_or_404(db, Registration, registration_id, "Inscripción no encontrada", with_for_update=True)
-    require_tournament_status(
-        registration.category.tournament, TournamentStatus.WEIGH_IN, "El pesaje solo se carga con el torneo en pesaje"
-    )
-    if registration.weigh_in_status == WeighInStatus.NOT_REQUIRED:
-        raise HTTPException(status_code=409, detail="Festival no necesita pesaje")
-    return registration
-
-
 # El `detail` del 409 se muestra tal cual en el frontend: el estado va en palabras, no como valor del enum.
 WEIGH_IN_STATUS_TEXT = {
     WeighInStatus.PENDING: "todavía no se pesó",
@@ -102,12 +91,19 @@ WEIGH_IN_STATUS_TEXT = {
 }
 
 
-def require_weigh_in_status(registration: Registration, *allowed: WeighInStatus) -> None:
-    if registration.weigh_in_status not in allowed:
-        raise HTTPException(
-            status_code=409,
-            detail=f"No se puede hacer esto: el atleta {WEIGH_IN_STATUS_TEXT[registration.weigh_in_status]}",
-        )
+def get_registration_for_weigh_in(db: Session, registration_id: int, *allowed: WeighInStatus) -> Registration:
+    """La inscripción, bloqueada (dos pesajes a la vez: uno espera al otro), con el torneo en pesaje y, si se dan
+    `allowed`, en uno de esos estados del pesaje (409 si no)."""
+    registration = get_or_404(db, Registration, registration_id, "Inscripción no encontrada", with_for_update=True)
+    require_tournament_status(
+        registration.category.tournament, TournamentStatus.WEIGH_IN, "El pesaje solo se carga con el torneo en pesaje"
+    )
+    status = registration.weigh_in_status
+    if status == WeighInStatus.NOT_REQUIRED:
+        raise HTTPException(status_code=409, detail="Festival no necesita pesaje")
+    if allowed and status not in allowed:
+        raise HTTPException(status_code=409, detail=f"No se puede hacer esto: el atleta {WEIGH_IN_STATUS_TEXT[status]}")
+    return registration
 
 
 @router.post(
@@ -119,8 +115,7 @@ def require_weigh_in_status(registration: Registration, *allowed: WeighInStatus)
     responses=errors({404: "La inscripción no existe.", 409: "El torneo no está en pesaje, la inscripción no admite un peso en su estado actual o es de Festival."}, auth=True),
 )
 def record_weigh_in(registration_id: Int4, payload: WeighInCreate, db: Session = Depends(get_db)):
-    registration = get_registration_for_weigh_in(db, registration_id)
-    require_weigh_in_status(registration, WeighInStatus.PENDING, WeighInStatus.SECOND_ALLOWED)
+    registration = get_registration_for_weigh_in(db, registration_id, WeighInStatus.PENDING, WeighInStatus.SECOND_ALLOWED)
     fits = weight_mismatch(payload.weight_kg, registration.category) is None
     if registration.weigh_in_status == WeighInStatus.PENDING:
         registration.first_weight_kg = payload.weight_kg
@@ -140,8 +135,7 @@ def record_weigh_in(registration_id: Int4, payload: WeighInCreate, db: Session =
     responses=errors({404: "La inscripción no existe.", 409: "El torneo no está en pesaje, la inscripción no está en `failed_first` o es de Festival."}, auth=True),
 )
 def allow_second_weigh_in(registration_id: Int4, db: Session = Depends(get_db)):
-    registration = get_registration_for_weigh_in(db, registration_id)
-    require_weigh_in_status(registration, WeighInStatus.FAILED_FIRST)
+    registration = get_registration_for_weigh_in(db, registration_id, WeighInStatus.FAILED_FIRST)
     registration.weigh_in_status = WeighInStatus.SECOND_ALLOWED
     return commit_and_refresh(db, registration)
 
@@ -155,8 +149,7 @@ def allow_second_weigh_in(registration_id: Int4, db: Session = Depends(get_db)):
     responses=errors({404: "La inscripción no existe.", 409: "El torneo no está en pesaje, la inscripción no está en `failed_first` o es de Festival."}, auth=True),
 )
 def disqualify_for_weight(registration_id: Int4, db: Session = Depends(get_db)):
-    registration = get_registration_for_weigh_in(db, registration_id)
-    require_weigh_in_status(registration, WeighInStatus.FAILED_FIRST)
+    registration = get_registration_for_weigh_in(db, registration_id, WeighInStatus.FAILED_FIRST)
     registration.weigh_in_status = WeighInStatus.DISQUALIFIED
     return commit_and_refresh(db, registration)
 

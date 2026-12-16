@@ -14,8 +14,8 @@ from app.api.lifecycle import (
     require_draft_for_ranking_points,
     require_not_started_for_matches_start,
     require_registration_deadline_in_the_future,
-    require_results_known,
     require_tournament_status,
+    tournament_with_results_or_404,
 )
 from app.api_docs import TAG_TOURNAMENTS, errors
 from app.auth import ADMIN_ONLY, OPTIONAL_TOKEN, is_admin_request
@@ -107,9 +107,7 @@ def get_tournament(tournament_id: Int4, is_admin: bool = Depends(is_admin_reques
     responses=errors({404: "El torneo no existe (o está en preparación).", 409: "El torneo todavía no empezó."}),
 )
 def list_tournament_podiums(tournament_id: Int4, db: Session = Depends(get_db)):
-    tournament = get_visible_tournament_or_404(db, tournament_id, is_admin=False)
-    require_results_known(tournament)
-    return list_podiums(db, tournament)
+    return list_podiums(db, tournament_with_results_or_404(db, tournament_id, is_admin=False))
 
 
 @router.get(
@@ -127,9 +125,7 @@ def list_tournament_podiums(tournament_id: Int4, db: Session = Depends(get_db)):
     responses=errors({404: "El torneo no existe (o está en preparación).", 409: "El torneo todavía no empezó."}),
 )
 def get_tournament_ranking(tournament_id: Int4, db: Session = Depends(get_db)):
-    tournament = get_visible_tournament_or_404(db, tournament_id, is_admin=False)
-    require_results_known(tournament)
-    return club_ranking(db, tournament)
+    return club_ranking(db, tournament_with_results_or_404(db, tournament_id, is_admin=False))
 
 
 @router.patch(
