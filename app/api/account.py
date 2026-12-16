@@ -5,13 +5,14 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from sqlalchemy import func, select
-from sqlalchemy.orm import Session, selectinload
+from sqlalchemy.orm import Session
 
-from app.api.athletes import list_eligible_categories
+from app.api.athletes import list_eligible_categories, save_athlete_update, save_new_athlete
 from app.api.clubs import get_club_or_404
+from app.api.registrations import select_registrations
 from app.api_docs import TAG_ACCOUNT, errors
 from app.database import get_db
-from app.models import Account, Athlete, Category, Registration
+from app.models import Account, Athlete, Registration
 from app.schemas import (
     AccountRead,
     AthleteCreate,
@@ -24,7 +25,6 @@ from app.schemas import (
     RegistrationRead,
 )
 from app.services.accounts import MAX_ATHLETES_PER_ACCOUNT, owned_athlete_or_404, require_account
-from app.services.athlete_updates import apply_athlete_update, ensure_ci_is_free, saved_athlete
 from app.services.registration_rules import register_athlete, withdraw_registration_of_account
 from app.services.tournament_access import get_visible_tournament_or_404
 
@@ -77,12 +77,7 @@ def create_my_athlete(payload: AthleteCreate, account: Account = Depends(require
     owned = db.scalar(select(func.count()).select_from(Athlete).where(Athlete.account_id == account.id))
     if owned >= MAX_ATHLETES_PER_ACCOUNT:
         raise HTTPException(status_code=422, detail=f"Una cuenta puede tener hasta {MAX_ATHLETES_PER_ACCOUNT} atletas")
-    ensure_ci_is_free(db, payload.ci, None, CI_TAKEN)
-    athlete = Athlete(**payload.model_dump(), account_id=account.id)
-    db.add(athlete)
-    db.commit()
-    db.refresh(athlete)
-    return saved_athlete(db, athlete)
+    return save_new_athlete(db, payload, CI_TAKEN, account_id=account.id)
 
 
 @router.get(
@@ -147,10 +142,7 @@ def update_my_athlete(
     db: Session = Depends(get_db),
 ):
     athlete = owned_athlete_or_404(db, account, athlete_id)
-    if payload.club_id is not None:
-        get_club_or_404(db, payload.club_id)
-    outcome = apply_athlete_update(db, athlete, payload, confirm_withdrawal, CI_TAKEN, account=account)
-    return saved_athlete(db, athlete, outcome)
+    return save_athlete_update(db, athlete, payload, confirm_withdrawal, CI_TAKEN, account=account)
 
 
 @router.get(
@@ -164,16 +156,8 @@ def update_my_athlete(
 def list_my_registrations(
     tournament_id: Int4 | None = None, account: Account = Depends(require_account), db: Session = Depends(get_db)
 ):
-    query = (
-        select(Registration)
-        .join(Athlete, Registration.athlete_id == Athlete.id)
-        .options(selectinload(Registration.category).options(selectinload(Category.bracket), selectinload(Category.grade_group), selectinload(Category.age_division)))
-        .where(Athlete.account_id == account.id)
-        .order_by(Registration.id)
-    )
-    if tournament_id is not None:
-        query = query.join(Registration.category).where(Category.tournament_id == tournament_id)
-    return db.scalars(query).all()
+    query = select_registrations(tournament_id).join(Athlete, Registration.athlete_id == Athlete.id)
+    return db.scalars(query.where(Athlete.account_id == account.id)).all()
 
 
 @router.post(

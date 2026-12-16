@@ -1,85 +1,55 @@
 """Casos de las tablas de la 0.11.0 (docs/BACKLOG.md) que ya cubre el esqueleto. El número es la fila de su tabla."""
 
-import pytest
 from sqlalchemy import select
 
-from app.models import Area
+from app.models import Area, Tournament, TournamentStatus
 
 
-# Tabla «Áreas y su borrado»
-
-
-def test_caso_1_un_torneo_nuevo_nace_con_dos_areas(draft_tournament, db_session):
+def test_areas_caso_1_y_hora_estimada_casos_1_a_3_un_torneo_nuevo_y_sus_campos_en_draft(
+    client, draft_tournament, db_session
+):
+    url = f"/api/v1/tournaments/{draft_tournament['id']}"
     areas = db_session.scalars(select(Area).where(Area.tournament_id == draft_tournament["id"]).order_by(Area.id)).all()
 
+    # «Áreas», caso 1: nace con dos áreas; «Hora estimada», caso 1: sin hora de inicio y combates de 10 minutos.
     assert [(area.name, area.color) for area in areas] == [("Área 1", "#1E88E5"), ("Área 2", "#43A047")]
-
-
-# Tabla «Hora estimada»
-
-
-def test_caso_1_un_torneo_nuevo_no_tiene_hora_de_inicio_y_dura_10_minutos(draft_tournament):
     assert draft_tournament["matches_start_at"] is None
     assert draft_tournament["match_duration_minutes"] == 10
 
-
-def test_caso_2_la_hora_de_inicio_se_guarda_en_utc_y_se_borra_con_null(client, draft_tournament):
-    url = f"/api/v1/tournaments/{draft_tournament['id']}"
-
+    # Caso 2: la hora de inicio se guarda en UTC, exige zona horaria y se borra con null.
     set_resp = client.patch(url, json={"matches_start_at": "2026-11-15T09:00:00-04:00"})
+    naive = client.patch(url, json={"matches_start_at": "2026-11-15T09:00:00"})
     cleared = client.patch(url, json={"matches_start_at": None})
-
     assert set_resp.status_code == 200
     assert set_resp.json()["matches_start_at"] == "2026-11-15T13:00:00Z"
+    assert naive.status_code == 422
     assert cleared.json()["matches_start_at"] is None
 
-
-def test_caso_2_la_hora_de_inicio_exige_zona_horaria(client, draft_tournament):
-    resp = client.patch(f"/api/v1/tournaments/{draft_tournament['id']}", json={"matches_start_at": "2026-11-15T09:00:00"})
-
-    assert resp.status_code == 422
-
-
-@pytest.mark.parametrize("status, status_code", [("weigh_in", 200), ("in_progress", 409), ("finished", 409)])
-def test_caso_2_la_hora_de_inicio_se_cambia_solo_hasta_iniciar(
-    client, draft_tournament, set_tournament_status, status, status_code
-):
-    url = f"/api/v1/tournaments/{draft_tournament['id']}"
-    set_tournament_status(client, draft_tournament["id"], status)
-
-    resp = client.patch(url, json={"matches_start_at": "2026-11-15T09:00:00-04:00"})
-
-    assert resp.status_code == status_code
-
-
-def test_caso_3_la_duracion_se_cambia_en_draft(client, draft_tournament):
-    resp = client.patch(f"/api/v1/tournaments/{draft_tournament['id']}", json={"match_duration_minutes": 12})
-
+    # Caso 3: la duración se cambia en draft, de 1 a 60 y sin null.
+    resp = client.patch(url, json={"match_duration_minutes": 12})
     assert resp.status_code == 200
     assert resp.json()["match_duration_minutes"] == 12
+    for minutes in (0, 61, None):
+        assert client.patch(url, json={"match_duration_minutes": minutes}).status_code == 422, minutes
 
 
-@pytest.mark.parametrize("minutes", [0, 61, None])
-def test_caso_3_la_duracion_rechaza_fuera_de_rango_o_null(client, draft_tournament, minutes):
-    resp = client.patch(f"/api/v1/tournaments/{draft_tournament['id']}", json={"match_duration_minutes": minutes})
-
-    assert resp.status_code == 422
-
-
-def test_caso_3_la_duracion_no_se_cambia_despues_de_draft(client, tournament):
-    resp = client.patch(f"/api/v1/tournaments/{tournament['id']}", json={"match_duration_minutes": 12})
-
-    assert resp.status_code == 409
-
-
-# Tabla «Fases del combate e inspección»
-
-
-def test_caso_13_un_combate_terminado_no_tiene_fase(client, club, category, register_n_athletes, generate_bracket):
+def test_hora_estimada_casos_2_y_3_y_fases_caso_13_lo_que_se_cambia_en_cada_estado(
+    client, club, category, db_session, register_n_athletes, set_tournament_status, generate_bracket
+):
+    tournament_id = category["tournament_id"]
+    url = f"/api/v1/tournaments/{tournament_id}"
+    start = {"matches_start_at": "2026-11-15T09:00:00-04:00"}
     register_n_athletes(client, club, category, 5)
 
+    assert client.patch(url, json={"match_duration_minutes": 12}).status_code == 409  # la duración, solo en draft
+    set_tournament_status(client, tournament_id, "weigh_in")
+    assert client.patch(url, json=start).status_code == 200  # la hora de inicio, hasta iniciar
     matches = generate_bracket(client, category).json()["matches"]
+    assert client.patch(url, json=start).status_code == 409
+    db_session.get(Tournament, tournament_id).stored_status = TournamentStatus.FINISHED
+    db_session.commit()
+    assert client.patch(url, json=start).status_code == 409
 
+    # «Fases del combate e inspección», caso 13: un pase directo (terminado) no tiene fase.
     assert {m["phase"] for m in matches if m["status"] == "bye"} == {None}
     assert {m["phase"] for m in matches if m["status"] == "pending"} == {"pending"}
-

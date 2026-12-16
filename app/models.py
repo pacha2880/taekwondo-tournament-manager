@@ -1,11 +1,14 @@
 import enum
 from datetime import date, datetime
 
-from sqlalchemy import JSON, Boolean, Date, DateTime, Enum, Float, ForeignKey, Integer, Numeric, String, Text, UniqueConstraint, false, true
+from sqlalchemy import JSON, Enum, ForeignKey, Numeric, String, Text, UniqueConstraint, false, true
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app import clock
 from app.database import Base
+
+# Columnas: el tipo y la nulidad salen de `Mapped[...]` (`X | None` es nullable); `mapped_column` lleva solo lo que no se
+# deduce (largo, enum, FK, defaults). El DDL tiene que seguir igual a las migraciones (`alembic check` en el CI).
 
 
 class TournamentStatus(str, enum.Enum):
@@ -156,7 +159,7 @@ class Club(Base):
     __tablename__ = "clubs"
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    name: Mapped[str] = mapped_column(String(120), unique=True, nullable=False)
+    name: Mapped[str] = mapped_column(String(120), unique=True)
 
     athletes: Mapped[list["Athlete"]] = relationship(back_populates="club")
 
@@ -165,16 +168,16 @@ class Athlete(Base):
     __tablename__ = "athletes"
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    name: Mapped[str] = mapped_column(String(120), nullable=False)
+    name: Mapped[str] = mapped_column(String(120))
     ci: Mapped[str | None] = mapped_column(String(12), unique=True, index=True)
-    birth_date: Mapped[date] = mapped_column(Date, nullable=False)
-    gender: Mapped[Gender] = mapped_column(Enum(Gender), nullable=False)
-    grade: Mapped[Grade] = mapped_column(Enum(Grade), nullable=False)
-    weight_kg: Mapped[float] = mapped_column(Float, nullable=False)
-    height_cm: Mapped[int | None] = mapped_column(Integer, nullable=True)
-    club_id: Mapped[int] = mapped_column(ForeignKey("clubs.id"), nullable=False)
+    birth_date: Mapped[date]
+    gender: Mapped[Gender] = mapped_column(Enum(Gender))
+    grade: Mapped[Grade] = mapped_column(Enum(Grade))
+    weight_kg: Mapped[float]
+    height_cm: Mapped[int | None]
+    club_id: Mapped[int] = mapped_column(ForeignKey("clubs.id"))
     # La cuenta que maneja al atleta (a lo sumo una); nulo si lo carga solo el organizador.
-    account_id: Mapped[int | None] = mapped_column(ForeignKey("accounts.id"), nullable=True, index=True)
+    account_id: Mapped[int | None] = mapped_column(ForeignKey("accounts.id"), index=True)
 
     club: Mapped["Club"] = relationship(back_populates="athletes")
     account: Mapped["Account | None"] = relationship(back_populates="athletes")
@@ -185,31 +188,29 @@ class Tournament(Base):
     __tablename__ = "tournaments"
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    name: Mapped[str] = mapped_column(String(150), nullable=False)
-    date: Mapped[date] = mapped_column(Date, nullable=False)
-    location: Mapped[str] = mapped_column(String(150), nullable=False)
+    name: Mapped[str] = mapped_column(String(150))
+    date: Mapped[date]
+    location: Mapped[str] = mapped_column(String(150))
     # `weigh_in` nunca se guarda: se calcula al leer (ver `current_status`). La fecha límite va en UTC, sin zona.
     stored_status: Mapped[TournamentStatus] = mapped_column(
-        "status", Enum(TournamentStatus), nullable=False, default=TournamentStatus.DRAFT
+        "status", Enum(TournamentStatus), default=TournamentStatus.DRAFT
     )
-    registration_deadline: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    registration_deadline: Mapped[datetime | None]
     # Puntos del ranking de clubes (ver docs/DECISIONS.md, 2026-11-29); se cambian solo en `draft`.
-    points_gold: Mapped[int] = mapped_column(Integer, nullable=False, default=7, server_default="7")
-    points_silver: Mapped[int] = mapped_column(Integer, nullable=False, default=3, server_default="3")
-    points_bronze: Mapped[int] = mapped_column(Integer, nullable=False, default=1, server_default="1")
-    points_without_fight: Mapped[int] = mapped_column(Integer, nullable=False, default=1, server_default="1")
-    points_festival: Mapped[int] = mapped_column(Integer, nullable=False, default=7, server_default="7")
+    points_gold: Mapped[int] = mapped_column(default=7, server_default="7")
+    points_silver: Mapped[int] = mapped_column(default=3, server_default="3")
+    points_bronze: Mapped[int] = mapped_column(default=1, server_default="1")
+    points_without_fight: Mapped[int] = mapped_column(default=1, server_default="1")
+    points_festival: Mapped[int] = mapped_column(default=7, server_default="7")
     # Hora estimada de los combates (ver docs/DECISIONS.md, 2026-12-01): inicio en UTC sin zona y duración de cada uno.
-    matches_start_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
-    match_duration_minutes: Mapped[int] = mapped_column(Integer, nullable=False, default=10, server_default="10")
+    matches_start_at: Mapped[datetime | None]
+    match_duration_minutes: Mapped[int] = mapped_column(default=10, server_default="10")
     # Minutos para corregir un combate desde su `finished_at` (Abel: el plazo de los reclamos); se cambia solo en `draft`.
-    correction_window_minutes: Mapped[int] = mapped_column(Integer, nullable=False, default=30, server_default="30")
+    correction_window_minutes: Mapped[int] = mapped_column(default=30, server_default="30")
     # Cuándo (UTC sin zona) se armaron los correos de cierre de inscripciones; lleno, no se vuelven a armar.
-    closing_emails_queued_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    closing_emails_queued_at: Mapped[datetime | None]
 
-    categories: Mapped[list["Category"]] = relationship(
-        back_populates="tournament", cascade="all, delete-orphan"
-    )
+    categories: Mapped[list["Category"]] = relationship(back_populates="tournament", cascade="all, delete-orphan")
     grade_groups: Mapped[list["GradeGroup"]] = relationship(
         back_populates="tournament", cascade="all, delete-orphan", order_by="GradeGroup.position"
     )
@@ -236,14 +237,14 @@ class GradeGroup(Base):
     __tablename__ = "grade_groups"
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    tournament_id: Mapped[int] = mapped_column(ForeignKey("tournaments.id"), nullable=False)
-    position: Mapped[int] = mapped_column(Integer, nullable=False)
-    name: Mapped[str] = mapped_column(String(60), nullable=False)
-    from_grade: Mapped[Grade] = mapped_column(Enum(Grade), nullable=False)
+    tournament_id: Mapped[int] = mapped_column(ForeignKey("tournaments.id"))
+    position: Mapped[int]
+    name: Mapped[str] = mapped_column(String(60))
+    from_grade: Mapped[Grade] = mapped_column(Enum(Grade))
     # Puntaje mínimo de poomsae para cada medalla del competidor único de su categoría; nulo = sin mínimo.
-    poomsae_min_gold: Mapped[float | None] = mapped_column(PoomsaeScoreColumn, nullable=True)
-    poomsae_min_silver: Mapped[float | None] = mapped_column(PoomsaeScoreColumn, nullable=True)
-    poomsae_min_bronze: Mapped[float | None] = mapped_column(PoomsaeScoreColumn, nullable=True)
+    poomsae_min_gold: Mapped[float | None] = mapped_column(PoomsaeScoreColumn)
+    poomsae_min_silver: Mapped[float | None] = mapped_column(PoomsaeScoreColumn)
+    poomsae_min_bronze: Mapped[float | None] = mapped_column(PoomsaeScoreColumn)
 
     tournament: Mapped["Tournament"] = relationship(back_populates="grade_groups")
 
@@ -252,10 +253,10 @@ class AgeDivision(Base):
     __tablename__ = "age_divisions"
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    tournament_id: Mapped[int] = mapped_column(ForeignKey("tournaments.id"), nullable=False)
-    position: Mapped[int] = mapped_column(Integer, nullable=False)
-    name: Mapped[str] = mapped_column(String(60), nullable=False)
-    from_age: Mapped[int] = mapped_column(Integer, nullable=False)
+    tournament_id: Mapped[int] = mapped_column(ForeignKey("tournaments.id"))
+    position: Mapped[int]
+    name: Mapped[str] = mapped_column(String(60))
+    from_age: Mapped[int]
 
     tournament: Mapped["Tournament"] = relationship(back_populates="age_divisions")
     weight_limits: Mapped[list["WeightLimit"]] = relationship(
@@ -274,10 +275,10 @@ class WeightLimit(Base):
     __tablename__ = "weight_limits"
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    age_division_id: Mapped[int] = mapped_column(ForeignKey("age_divisions.id"), nullable=False)
-    gender: Mapped[Gender] = mapped_column(Enum(Gender), nullable=False)
-    position: Mapped[int] = mapped_column(Integer, nullable=False)
-    upper_limit: Mapped[float] = mapped_column(Float, nullable=False)
+    age_division_id: Mapped[int] = mapped_column(ForeignKey("age_divisions.id"))
+    gender: Mapped[Gender] = mapped_column(Enum(Gender))
+    position: Mapped[int]
+    upper_limit: Mapped[float]
 
     age_division: Mapped["AgeDivision"] = relationship(back_populates="weight_limits")
 
@@ -286,35 +287,29 @@ class Category(Base):
     __tablename__ = "categories"
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    tournament_id: Mapped[int] = mapped_column(ForeignKey("tournaments.id"), nullable=False)
-    discipline: Mapped[Discipline] = mapped_column(
-        Enum(Discipline), nullable=False, default=Discipline.SPARRING
-    )
-    gender: Mapped[Gender] = mapped_column(Enum(Gender), nullable=False)
-    age_label: Mapped[str] = mapped_column(String(60), nullable=False)
-    min_age: Mapped[int] = mapped_column(Integer, nullable=False)
-    max_age: Mapped[int | None] = mapped_column(Integer, nullable=True)
-    weight_label: Mapped[str] = mapped_column(String(60), nullable=False)
-    min_weight: Mapped[float | None] = mapped_column(Float, nullable=True)
-    max_weight: Mapped[float | None] = mapped_column(Float, nullable=True)
-    rounds_to_win: Mapped[int] = mapped_column(Integer, nullable=False, default=2)
+    tournament_id: Mapped[int] = mapped_column(ForeignKey("tournaments.id"))
+    discipline: Mapped[Discipline] = mapped_column(Enum(Discipline), default=Discipline.SPARRING)
+    gender: Mapped[Gender] = mapped_column(Enum(Gender))
+    age_label: Mapped[str] = mapped_column(String(60))
+    min_age: Mapped[int]
+    max_age: Mapped[int | None]
+    weight_label: Mapped[str] = mapped_column(String(60))
+    min_weight: Mapped[float | None]
+    max_weight: Mapped[float | None]
+    rounds_to_win: Mapped[int] = mapped_column(default=2)
     # Festival no tiene grupo de grado ni posición de peso.
-    grade_group_id: Mapped[int | None] = mapped_column(ForeignKey("grade_groups.id"), nullable=True)
-    age_division_id: Mapped[int] = mapped_column(ForeignKey("age_divisions.id"), nullable=False)
-    weight_position: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    grade_group_id: Mapped[int | None] = mapped_column(ForeignKey("grade_groups.id"))
+    age_division_id: Mapped[int] = mapped_column(ForeignKey("age_divisions.id"))
+    weight_position: Mapped[int | None]
     # Área donde pelea la categoría entera; sin área, el reparto de `start` le asigna una.
-    area_id: Mapped[int | None] = mapped_column(ForeignKey("areas.id"), nullable=True)
+    area_id: Mapped[int | None] = mapped_column(ForeignKey("areas.id"))
 
     tournament: Mapped["Tournament"] = relationship(back_populates="categories")
     area: Mapped["Area | None"] = relationship(back_populates="categories")
     grade_group: Mapped["GradeGroup | None"] = relationship()
     age_division: Mapped["AgeDivision"] = relationship()
-    registrations: Mapped[list["Registration"]] = relationship(
-        back_populates="category", cascade="all, delete-orphan"
-    )
-    bracket: Mapped["Bracket | None"] = relationship(
-        back_populates="category", cascade="all, delete-orphan"
-    )
+    registrations: Mapped[list["Registration"]] = relationship(back_populates="category", cascade="all, delete-orphan")
+    bracket: Mapped["Bracket | None"] = relationship(back_populates="category", cascade="all, delete-orphan")
 
     @property
     def has_bracket(self) -> bool:
@@ -349,18 +344,18 @@ class Registration(Base):
     __table_args__ = (UniqueConstraint("athlete_id", "category_id", name="uq_athlete_category"),)
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    athlete_id: Mapped[int] = mapped_column(ForeignKey("athletes.id"), nullable=False)
-    category_id: Mapped[int] = mapped_column(ForeignKey("categories.id"), nullable=False)
+    athlete_id: Mapped[int] = mapped_column(ForeignKey("athletes.id"))
+    category_id: Mapped[int] = mapped_column(ForeignKey("categories.id"))
     weigh_in_status: Mapped[WeighInStatus] = mapped_column(
-        Enum(WeighInStatus), nullable=False, default=WeighInStatus.PENDING, server_default=WeighInStatus.PENDING.name
+        Enum(WeighInStatus), default=WeighInStatus.PENDING, server_default=WeighInStatus.PENDING.name
     )
-    first_weight_kg: Mapped[float | None] = mapped_column(Float, nullable=True)
-    second_weight_kg: Mapped[float | None] = mapped_column(Float, nullable=True)
+    first_weight_kg: Mapped[float | None]
+    second_weight_kg: Mapped[float | None]
     # Premiación: cuándo (UTC sin zona) y quién marcó entregado lo que le tocaba. Qué se entregó no se guarda.
-    award_delivered_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
-    award_delivered_by: Mapped[str | None] = mapped_column(String(USERNAME_LENGTH), nullable=True)
+    award_delivered_at: Mapped[datetime | None]
+    award_delivered_by: Mapped[str | None] = mapped_column(String(USERNAME_LENGTH))
     # La cuenta que inscribió; nulo si lo hizo el organizador.
-    registered_by_account_id: Mapped[int | None] = mapped_column(ForeignKey("accounts.id"), nullable=True)
+    registered_by_account_id: Mapped[int | None] = mapped_column(ForeignKey("accounts.id"))
 
     athlete: Mapped["Athlete"] = relationship(back_populates="registrations")
     category: Mapped["Category"] = relationship(back_populates="registrations")
@@ -378,11 +373,11 @@ class PoomsaeScore(Base):
     __tablename__ = "poomsae_scores"
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    registration_id: Mapped[int] = mapped_column(ForeignKey("registrations.id"), unique=True, nullable=False)
-    score: Mapped[float] = mapped_column(PoomsaeScoreColumn, nullable=False)
-    recorded_by: Mapped[str] = mapped_column(String(USERNAME_LENGTH), nullable=False)
+    registration_id: Mapped[int] = mapped_column(ForeignKey("registrations.id"), unique=True)
+    score: Mapped[float] = mapped_column(PoomsaeScoreColumn)
+    recorded_by: Mapped[str] = mapped_column(String(USERNAME_LENGTH))
     # UTC sin zona.
-    recorded_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+    recorded_at: Mapped[datetime]
 
     registration: Mapped["Registration"] = relationship(back_populates="poomsae_score")
 
@@ -394,10 +389,10 @@ class PoomsaeScoreCorrection(Base):
     __tablename__ = "poomsae_score_corrections"
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    registration_id: Mapped[int] = mapped_column(ForeignKey("registrations.id"), nullable=False, index=True)
-    corrected_by: Mapped[str] = mapped_column(String(USERNAME_LENGTH), nullable=False)
-    corrected_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
-    previous_score: Mapped[float] = mapped_column(PoomsaeScoreColumn, nullable=False)
+    registration_id: Mapped[int] = mapped_column(ForeignKey("registrations.id"), index=True)
+    corrected_by: Mapped[str] = mapped_column(String(USERNAME_LENGTH))
+    corrected_at: Mapped[datetime]
+    previous_score: Mapped[float] = mapped_column(PoomsaeScoreColumn)
 
     registration: Mapped["Registration"] = relationship(back_populates="poomsae_score_corrections")
 
@@ -412,19 +407,17 @@ class Bracket(Base):
     __tablename__ = "brackets"
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    category_id: Mapped[int | None] = mapped_column(ForeignKey("categories.id"), unique=True, nullable=True)
+    category_id: Mapped[int | None] = mapped_column(ForeignKey("categories.id"), unique=True)
     # Nullable en la base solo porque las migraciones de 0.x únicamente agregan columnas opcionales; el código siempre
     # la llena y la migración completa las llaves existentes.
     tournament_id: Mapped[int] = mapped_column(ForeignKey("tournaments.id"), nullable=True)
-    name: Mapped[str | None] = mapped_column(String(60), nullable=True)
-    size: Mapped[int] = mapped_column(Integer, nullable=False)
-    generated_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    name: Mapped[str | None] = mapped_column(String(60))
+    size: Mapped[int]
+    generated_at: Mapped[datetime] = mapped_column(default=datetime.utcnow)
 
     category: Mapped["Category | None"] = relationship(back_populates="bracket")
     tournament: Mapped["Tournament"] = relationship(back_populates="brackets")
-    matches: Mapped[list["Match"]] = relationship(
-        back_populates="bracket", cascade="all, delete-orphan"
-    )
+    matches: Mapped[list["Match"]] = relationship(back_populates="bracket", cascade="all, delete-orphan")
 
     @property
     def rounds_to_win(self) -> int:
@@ -436,38 +429,34 @@ class Match(Base):
     __table_args__ = (UniqueConstraint("bracket_id", "round_number", "slot", name="uq_match_slot"),)
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    bracket_id: Mapped[int] = mapped_column(ForeignKey("brackets.id"), nullable=False)
-    round_number: Mapped[int] = mapped_column(Integer, nullable=False)
-    slot: Mapped[int] = mapped_column(Integer, nullable=False)
-    athlete_red_id: Mapped[int | None] = mapped_column(ForeignKey("athletes.id"), nullable=True)
-    athlete_blue_id: Mapped[int | None] = mapped_column(ForeignKey("athletes.id"), nullable=True)
-    winner_id: Mapped[int | None] = mapped_column(ForeignKey("athletes.id"), nullable=True)
-    next_match_id: Mapped[int | None] = mapped_column(ForeignKey("matches.id"), nullable=True)
-    forfeited_athlete_id: Mapped[int | None] = mapped_column(ForeignKey("athletes.id"), nullable=True)
-    status: Mapped[MatchStatus] = mapped_column(
-        Enum(MatchStatus), nullable=False, default=MatchStatus.PENDING
-    )
+    bracket_id: Mapped[int] = mapped_column(ForeignKey("brackets.id"))
+    round_number: Mapped[int]
+    slot: Mapped[int]
+    athlete_red_id: Mapped[int | None] = mapped_column(ForeignKey("athletes.id"))
+    athlete_blue_id: Mapped[int | None] = mapped_column(ForeignKey("athletes.id"))
+    winner_id: Mapped[int | None] = mapped_column(ForeignKey("athletes.id"))
+    next_match_id: Mapped[int | None] = mapped_column(ForeignKey("matches.id"))
+    forfeited_athlete_id: Mapped[int | None] = mapped_column(ForeignKey("athletes.id"))
+    status: Mapped[MatchStatus] = mapped_column(Enum(MatchStatus), default=MatchStatus.PENDING)
     # Cola del día del evento: área, número en su cola (desde 1, contiguo) y fase. Los pases directos no entran.
-    area_id: Mapped[int | None] = mapped_column(ForeignKey("areas.id"), nullable=True)
-    queue_position: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    area_id: Mapped[int | None] = mapped_column(ForeignKey("areas.id"))
+    queue_position: Mapped[int | None]
     # Se escribe `stored_phase`; `phase` es nula en un combate terminado (ver la propiedad).
     stored_phase: Mapped[MatchPhase] = mapped_column(
-        "phase", Enum(MatchPhase), nullable=False, default=MatchPhase.PENDING, server_default=MatchPhase.PENDING.name
+        "phase", Enum(MatchPhase), default=MatchPhase.PENDING, server_default=MatchPhase.PENDING.name
     )
-    red_inspected: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=false())
-    blue_inspected: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False, server_default=false())
+    red_inspected: Mapped[bool] = mapped_column(default=False, server_default=false())
+    blue_inspected: Mapped[bool] = mapped_column(default=False, server_default=false())
     # Hora real de fin (UTC sin zona), al cargar el round que lo decide o un retiro. No hay hora real de inicio.
-    finished_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    finished_at: Mapped[datetime | None]
     # Nulo sin terminar, en un pase directo, un `walkover` automático o un `no_contest`.
-    win_method: Mapped[WinMethod | None] = mapped_column(Enum(WinMethod), nullable=True)
+    win_method: Mapped[WinMethod | None] = mapped_column(Enum(WinMethod))
     # Quién registró el retiro, abandono o descalificación; cada round guarda el suyo.
-    result_recorded_by: Mapped[str | None] = mapped_column(String(USERNAME_LENGTH), nullable=True)
+    result_recorded_by: Mapped[str | None] = mapped_column(String(USERNAME_LENGTH))
 
     bracket: Mapped["Bracket"] = relationship(back_populates="matches")
     area: Mapped["Area | None"] = relationship(back_populates="matches")
-    round_scores: Mapped[list["RoundScore"]] = relationship(
-        back_populates="match", cascade="all, delete-orphan"
-    )
+    round_scores: Mapped[list["RoundScore"]] = relationship(back_populates="match", cascade="all, delete-orphan")
     corrections: Mapped[list["MatchCorrection"]] = relationship(
         back_populates="match", cascade="all, delete-orphan", order_by="MatchCorrection.id"
     )
@@ -477,18 +466,29 @@ class Match(Base):
         """La fase solo tiene sentido mientras el combate no terminó."""
         return None if self.status in FINAL_MATCH_STATUSES else self.stored_phase
 
+    @property
+    def has_both_athletes(self) -> bool:
+        return self.athlete_red_id is not None and self.athlete_blue_id is not None
+
+    def side_ahead(self, red: int, blue: int) -> int | None:
+        """El atleta del lado con más (puntos de un round o rounds ganados); los empates no llegan acá."""
+        return self.athlete_red_id if red > blue else self.athlete_blue_id
+
+    def opponent_of(self, athlete_id: int) -> int | None:
+        return self.athlete_blue_id if athlete_id == self.athlete_red_id else self.athlete_red_id
+
 
 class RoundScore(Base):
     __tablename__ = "round_scores"
     __table_args__ = (UniqueConstraint("match_id", "round_number", name="uq_round_per_match"),)
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    match_id: Mapped[int] = mapped_column(ForeignKey("matches.id"), nullable=False)
-    round_number: Mapped[int] = mapped_column(Integer, nullable=False)
-    red_points: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
-    blue_points: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
-    round_winner_id: Mapped[int | None] = mapped_column(ForeignKey("athletes.id"), nullable=True)
-    recorded_by: Mapped[str | None] = mapped_column(String(USERNAME_LENGTH), nullable=True)
+    match_id: Mapped[int] = mapped_column(ForeignKey("matches.id"))
+    round_number: Mapped[int]
+    red_points: Mapped[int] = mapped_column(default=0)
+    blue_points: Mapped[int] = mapped_column(default=0)
+    round_winner_id: Mapped[int | None] = mapped_column(ForeignKey("athletes.id"))
+    recorded_by: Mapped[str | None] = mapped_column(String(USERNAME_LENGTH))
 
     match: Mapped["Match"] = relationship(back_populates="round_scores")
 
@@ -503,10 +503,10 @@ class MatchCorrection(Base):
     __tablename__ = "match_corrections"
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    match_id: Mapped[int] = mapped_column(ForeignKey("matches.id"), nullable=False, index=True)
-    corrected_by: Mapped[str] = mapped_column(String(USERNAME_LENGTH), nullable=False)
-    corrected_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
-    previous: Mapped[dict] = mapped_column(JSON, nullable=False)
+    match_id: Mapped[int] = mapped_column(ForeignKey("matches.id"), index=True)
+    corrected_by: Mapped[str] = mapped_column(String(USERNAME_LENGTH))
+    corrected_at: Mapped[datetime]
+    previous: Mapped[dict] = mapped_column(JSON)
 
     match: Mapped["Match"] = relationship(back_populates="corrections")
 
@@ -518,9 +518,9 @@ class TeamUser(Base):
     __tablename__ = "team_users"
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    username: Mapped[str] = mapped_column(String(USERNAME_LENGTH), unique=True, nullable=False)
-    password_hash: Mapped[str] = mapped_column(String(255), nullable=False)
-    is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, server_default=true())
+    username: Mapped[str] = mapped_column(String(USERNAME_LENGTH), unique=True)
+    password_hash: Mapped[str] = mapped_column(String(255))
+    is_active: Mapped[bool] = mapped_column(default=True, server_default=true())
 
     role_rows: Mapped[list["TeamUserRole"]] = relationship(
         back_populates="user", cascade="all, delete-orphan", order_by="TeamUserRole.role"
@@ -549,9 +549,9 @@ class Area(Base):
     __table_args__ = (UniqueConstraint("tournament_id", "name", name="uq_area_name"),)
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    tournament_id: Mapped[int] = mapped_column(ForeignKey("tournaments.id"), nullable=False)
-    name: Mapped[str] = mapped_column(String(60), nullable=False)
-    color: Mapped[str] = mapped_column(String(7), nullable=False)
+    tournament_id: Mapped[int] = mapped_column(ForeignKey("tournaments.id"))
+    name: Mapped[str] = mapped_column(String(60))
+    color: Mapped[str] = mapped_column(String(7))
 
     tournament: Mapped["Tournament"] = relationship(back_populates="areas")
     categories: Mapped[list["Category"]] = relationship(back_populates="area")
@@ -565,11 +565,11 @@ class Account(Base):
     __tablename__ = "accounts"
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    firebase_uid: Mapped[str] = mapped_column(String(128), unique=True, nullable=False)
-    email: Mapped[str] = mapped_column(String(EMAIL_LENGTH), nullable=False)
-    name: Mapped[str | None] = mapped_column(String(120), nullable=True)
-    is_active: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True, server_default=true())
-    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
+    firebase_uid: Mapped[str] = mapped_column(String(128), unique=True)
+    email: Mapped[str] = mapped_column(String(EMAIL_LENGTH))
+    name: Mapped[str | None] = mapped_column(String(120))
+    is_active: Mapped[bool] = mapped_column(default=True, server_default=true())
+    created_at: Mapped[datetime]
 
     athletes: Mapped[list["Athlete"]] = relationship(back_populates="account")
 
@@ -581,13 +581,13 @@ class OutboxEmail(Base):
     __tablename__ = "outbox_emails"
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    tournament_id: Mapped[int] = mapped_column(ForeignKey("tournaments.id"), nullable=False, index=True)
-    account_id: Mapped[int | None] = mapped_column(ForeignKey("accounts.id"), nullable=True)
-    to_email: Mapped[str] = mapped_column(String(EMAIL_LENGTH), nullable=False)
-    subject: Mapped[str] = mapped_column(String(200), nullable=False)
-    body: Mapped[str] = mapped_column(Text, nullable=False)
-    status: Mapped[OutboxStatus] = mapped_column(Enum(OutboxStatus), nullable=False)
-    attempts: Mapped[int] = mapped_column(Integer, nullable=False, default=0, server_default="0")
-    last_error: Mapped[str | None] = mapped_column(String(500), nullable=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime, nullable=False)
-    sent_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)
+    tournament_id: Mapped[int] = mapped_column(ForeignKey("tournaments.id"), index=True)
+    account_id: Mapped[int | None] = mapped_column(ForeignKey("accounts.id"))
+    to_email: Mapped[str] = mapped_column(String(EMAIL_LENGTH))
+    subject: Mapped[str] = mapped_column(String(200))
+    body: Mapped[str] = mapped_column(Text)
+    status: Mapped[OutboxStatus] = mapped_column(Enum(OutboxStatus))
+    attempts: Mapped[int] = mapped_column(default=0, server_default="0")
+    last_error: Mapped[str | None] = mapped_column(String(500))
+    created_at: Mapped[datetime]
+    sent_at: Mapped[datetime | None]

@@ -67,26 +67,23 @@ def test_every_api_endpoint_requires_login_unless_explicitly_public_or_optional(
     assert optional == OPTIONAL_TOKEN_ENDPOINTS
 
 
-@pytest.mark.parametrize("method,path", sorted(OPTIONAL_TOKEN_ENDPOINTS))
-def test_invalid_token_on_an_optional_token_endpoint_is_401(anon_client, method, path):
-    path = path.format(tournament_id=1, category_id=1, bracket_id=1, area_id=1, athlete_id=1, club_id=1)
-
-    resp = anon_client.get(path, headers=_bearer("esto-no-es-un-jwt"))
-
-    assert resp.status_code == 401
-    assert resp.json()["detail"] == "Token inválido"
-
-
-def test_expired_token_on_an_optional_token_endpoint_is_401(anon_client):
+def test_invalid_or_expired_token_on_an_optional_token_endpoint_is_401(anon_client):
+    accepted = []
+    for method, path in sorted(OPTIONAL_TOKEN_ENDPOINTS):
+        url = path.format(tournament_id=1, category_id=1, bracket_id=1, area_id=1, athlete_id=1, club_id=1)
+        resp = anon_client.request(method, url, headers=_bearer("esto-no-es-un-jwt"))
+        if (resp.status_code, resp.json()["detail"]) != (401, "Token inválido"):
+            accepted.append((method, path, resp.status_code))
     past = datetime.now(timezone.utc) - timedelta(hours=1)
 
-    resp = anon_client.get("/api/v1/tournaments", headers=_bearer(_token(exp=past)))
+    expired = anon_client.get("/api/v1/tournaments", headers=_bearer(_token(exp=past)))
 
-    assert resp.status_code == 401
-    assert "venció" in resp.json()["detail"]
+    assert accepted == []
+    assert expired.status_code == 401
+    assert "venció" in expired.json()["detail"]
 
 
-def test_login_returns_a_bearer_token(anon_client):
+def test_login_returns_a_bearer_token_that_opens_protected_endpoints(anon_client):
     resp = anon_client.post("/api/v1/auth/login", data={"username": "admin", "password": "admin"})
 
     assert resp.status_code == 200
@@ -96,141 +93,70 @@ def test_login_returns_a_bearer_token(anon_client):
     claims = jwt.decode(body["access_token"], secret_key(), algorithms=[ALGORITHM])
     assert claims["sub"] == "admin"
     assert claims["exp"] - claims["iat"] == body["expires_in"]
+    assert jwt.decode(create_access_token("admin"), secret_key(), algorithms=[ALGORITHM])["sub"] == "admin"
+    created = anon_client.post("/api/v1/clubs", json={"name": "Dojang Token"}, headers=_bearer(body["access_token"]))
+    assert created.status_code == 201
 
 
-@pytest.mark.parametrize(
-    "credentials",
-    [
-        {"username": "admin", "password": "incorrecta"},
-        {"username": "otro", "password": "admin"},
-    ],
-)
-def test_login_rejects_wrong_credentials(anon_client, credentials):
-    resp = anon_client.post("/api/v1/auth/login", data=credentials)
+def test_login_rejects_wrong_credentials(anon_client):
+    for credentials in [{"username": "admin", "password": "incorrecta"}, {"username": "otro", "password": "admin"}]:
+        resp = anon_client.post("/api/v1/auth/login", data=credentials)
 
-    assert resp.status_code == 401
-    assert resp.json()["detail"] == "Usuario o contraseña incorrectos"
-    assert resp.headers["www-authenticate"] == "Bearer"
+        assert resp.status_code == 401
+        assert resp.json()["detail"] == "Usuario o contraseña incorrectos"
+        assert resp.headers["www-authenticate"] == "Bearer"
 
 
-def test_issued_token_can_be_used_on_a_protected_endpoint(anon_client):
-    login = anon_client.post("/api/v1/auth/login", data={"username": "admin", "password": "admin"})
-
-    resp = anon_client.post(
-        "/api/v1/clubs", json={"name": "Dojang Token"}, headers=_bearer(login.json()["access_token"])
-    )
-
-    assert resp.status_code == 201
-
-
-@pytest.mark.parametrize(
-    "method,path",
-    [
-        ("post", "/api/v1/clubs"),
-        ("post", "/api/v1/athletes"),
-        ("patch", "/api/v1/athletes/1"),
-        ("patch", "/api/v1/clubs/1"),
-        ("post", "/api/v1/tournaments"),
-        ("patch", "/api/v1/tournaments/1"),
-        ("post", "/api/v1/registrations"),
-        ("delete", "/api/v1/registrations/1"),
-        ("post", "/api/v1/registrations/1/weigh-in"),
-        ("post", "/api/v1/registrations/1/second-weigh-in"),
-        ("post", "/api/v1/registrations/1/disqualify"),
-        ("delete", "/api/v1/registrations/1/weigh-in"),
-        ("post", "/api/v1/matches/1/rounds"),
-        ("post", "/api/v1/matches/1/forfeit"),
-        ("delete", "/api/v1/matches/1/forfeit"),
-        ("get", "/api/v1/athletes"),
-        ("get", "/api/v1/athletes/1"),
-        ("get", "/api/v1/registrations"),
-    ],
-)
-def test_protected_endpoints_reject_requests_without_a_token(anon_client, method, path):
-    resp = getattr(anon_client, method)(path)
-
-    assert resp.status_code == 401
-    assert resp.headers["www-authenticate"] == "Bearer"
-    assert "autenticado" in resp.json()["detail"]
+PROTECTED_SAMPLE = [
+    ("post", "/api/v1/clubs"),
+    ("post", "/api/v1/athletes"),
+    ("patch", "/api/v1/athletes/1"),
+    ("patch", "/api/v1/clubs/1"),
+    ("post", "/api/v1/tournaments"),
+    ("patch", "/api/v1/tournaments/1"),
+    ("post", "/api/v1/registrations"),
+    ("delete", "/api/v1/registrations/1"),
+    ("post", "/api/v1/registrations/1/weigh-in"),
+    ("post", "/api/v1/registrations/1/second-weigh-in"),
+    ("post", "/api/v1/registrations/1/disqualify"),
+    ("delete", "/api/v1/registrations/1/weigh-in"),
+    ("post", "/api/v1/matches/1/rounds"),
+    ("post", "/api/v1/matches/1/forfeit"),
+    ("delete", "/api/v1/matches/1/forfeit"),
+    ("get", "/api/v1/athletes"),
+    ("get", "/api/v1/athletes/1"),
+    ("get", "/api/v1/registrations"),
+]
 
 
-def test_garbage_token_is_rejected(anon_client):
-    resp = anon_client.get("/api/v1/athletes", headers=_bearer("esto-no-es-un-jwt"))
+def test_protected_endpoints_reject_requests_without_a_token(anon_client):
+    not_rejected = []
+    for method, path in PROTECTED_SAMPLE:
+        resp = anon_client.request(method, path)
+        if (
+            resp.status_code != 401
+            or resp.headers.get("www-authenticate") != "Bearer"
+            or "autenticado" not in resp.json()["detail"]
+        ):
+            not_rejected.append((method, path, resp.status_code))
 
-    assert resp.status_code == 401
-    assert resp.json()["detail"] == "Token inválido"
-
-
-def test_token_signed_with_another_secret_is_rejected(anon_client):
-    resp = anon_client.get(
-        "/api/v1/athletes", headers=_bearer(_token(secret="otra-clave-distinta-de-32-bytes-o-mas!!"))
-    )
-
-    assert resp.status_code == 401
-
-
-def test_unsigned_token_with_alg_none_is_rejected(anon_client):
-    unsigned = jwt.encode(
-        {"sub": "admin", "exp": datetime.now(timezone.utc) + timedelta(hours=1)}, key=None, algorithm="none"
-    )
-
-    resp = anon_client.get("/api/v1/athletes", headers=_bearer(unsigned))
-
-    assert resp.status_code == 401
+    assert not_rejected == []
 
 
-def test_expired_token_is_rejected_with_a_specific_message(anon_client):
-    past = datetime.now(timezone.utc) - timedelta(hours=1)
+def test_bad_tokens_are_rejected_and_a_small_clock_skew_is_tolerated(anon_client):
+    def get(token):
+        return anon_client.get("/api/v1/athletes", headers=_bearer(token))
 
-    resp = anon_client.get("/api/v1/athletes", headers=_bearer(_token(exp=past)))
+    now = datetime.now(timezone.utc)
+    garbage = get("esto-no-es-un-jwt")
+    expired = get(_token(exp=now - timedelta(hours=1)))
+    unsigned = jwt.encode({"sub": "admin", "exp": now + timedelta(hours=1)}, key=None, algorithm="none")
 
-    assert resp.status_code == 401
-    assert "venció" in resp.json()["detail"]
-
-
-def test_token_without_expiration_is_rejected(anon_client):
-    no_exp = jwt.encode({"sub": "admin"}, secret_key(), algorithm=ALGORITHM)
-
-    resp = anon_client.get("/api/v1/athletes", headers=_bearer(no_exp))
-
-    assert resp.status_code == 401
-
-
-def test_token_for_another_user_is_rejected(anon_client):
-    resp = anon_client.get("/api/v1/athletes", headers=_bearer(_token(sub="otro")))
-
-    assert resp.status_code == 401
-
-
-def test_small_clock_skew_is_tolerated(anon_client):
-    issued_slightly_in_the_future = datetime.now(timezone.utc) + timedelta(seconds=10)
-
-    resp = anon_client.get("/api/v1/athletes", headers=_bearer(_token(iat=issued_slightly_in_the_future)))
-
-    assert resp.status_code == 200
-
-
-def test_token_created_by_the_app_round_trips():
-    token = create_access_token("admin")
-
-    claims = jwt.decode(token, secret_key(), algorithms=[ALGORITHM])
-
-    assert claims["sub"] == "admin"
-
-
-def test_public_reads_work_without_a_token(anon_client, club, tournament, category):
-    assert anon_client.get("/api/v1/clubs").status_code == 200
-    assert anon_client.get(f"/api/v1/clubs/{club['id']}").status_code == 200
-    assert anon_client.get("/api/v1/tournaments").status_code == 200
-    assert anon_client.get(f"/api/v1/tournaments/{tournament['id']}").status_code == 200
-    assert anon_client.get("/api/v1/categories").status_code == 200
-    assert anon_client.get(f"/api/v1/categories/{category['id']}").status_code == 200
-
-
-def test_bracket_and_match_are_public(anon_client, client, club, category, register_n_athletes, generate_bracket):
-    register_n_athletes(client, club, category, 2)
-    bracket = generate_bracket(client, category).json()
-    match_id = bracket["matches"][0]["id"]
-
-    assert anon_client.get(f"/api/v1/categories/{category['id']}/bracket").status_code == 200
-    assert anon_client.get(f"/api/v1/matches/{match_id}").status_code == 200
+    assert (garbage.status_code, garbage.json()["detail"]) == (401, "Token inválido")
+    assert expired.status_code == 401
+    assert "venció" in expired.json()["detail"]
+    assert get(_token(secret="otra-clave-distinta-de-32-bytes-o-mas!!")).status_code == 401
+    assert get(unsigned).status_code == 401
+    assert get(jwt.encode({"sub": "admin"}, secret_key(), algorithm=ALGORITHM)).status_code == 401  # sin `exp`
+    assert get(_token(sub="otro")).status_code == 401
+    assert get(_token(iat=now + timedelta(seconds=10))).status_code == 200

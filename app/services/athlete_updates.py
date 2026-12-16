@@ -7,10 +7,11 @@ from fastapi import HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.models import Account, Athlete, TournamentStatus, WeighInStatus
+from app.models import Account, Athlete, TournamentStatus
 from app.schemas import AthleteRead, AthleteSavedRead, AthleteUpdate, MovedRegistration
 from app.services.athlete_duplicates import similar_athlete_ids
 from app.services.eligibility import category_mismatch
+from app.services.registration_rules import move_registration
 from app.services.tournament_access import ADMIN_CORRECTION_STATUSES, lock_tournament_or_404
 
 FIELDS_THAT_AFFECT_CATEGORY = ("gender", "weight_kg", "grade", "birth_date")
@@ -48,27 +49,23 @@ def withdraw_registrations_that_no_longer_fit(
     pesos, `not_required` en Festival) y, si no encaja en ninguna, se retira. Devuelve qué se movió y qué se retiró."""
     outcome = {"moved": [], "withdrawn": []}
     can_withdraw = ADMIN_CORRECTION_STATUSES if is_admin else (TournamentStatus.REGISTRATION_OPEN,)
-    proposed = SimpleNamespace(
-        **{field: changes.get(field, getattr(athlete, field)) for field in FIELDS_THAT_AFFECT_CATEGORY}
-    )
+    proposed = SimpleNamespace(**{field: changes.get(field, getattr(athlete, field)) for field in FIELDS_THAT_AFFECT_CATEGORY})
     if all(getattr(proposed, field) == getattr(athlete, field) for field in FIELDS_THAT_AFFECT_CATEGORY):
         return outcome
 
+    no_longer_fit = []
     for registration in athlete.registrations:
         tournament = registration.category.tournament
-        if tournament.status in (TournamentStatus.WEIGH_IN, TournamentStatus.IN_PROGRESS) and tournament.status not in can_withdraw and category_mismatch(proposed, registration.category):
+        if category_mismatch(proposed, registration.category) is None:
+            continue
+        if tournament.status in can_withdraw:
+            no_longer_fit.append(registration)
+        elif tournament.status in (TournamentStatus.WEIGH_IN, TournamentStatus.IN_PROGRESS):
             raise HTTPException(
                 status_code=409,
                 detail="No se puede hacer este cambio: el atleta dejaría de encajar en su categoría "
                 f"del torneo «{tournament.name}»",
             )
-
-    no_longer_fit = [
-        registration
-        for registration in athlete.registrations
-        if registration.category.tournament.status in can_withdraw
-        and category_mismatch(proposed, registration.category)
-    ]
     if not no_longer_fit:
         return outcome
     if not confirmed:
@@ -85,10 +82,7 @@ def withdraw_registrations_that_no_longer_fit(
             outcome["withdrawn"].append(registration.category_id)
             db.delete(registration)
             continue
-        registration.category_id = new_category.id
-        registration.first_weight_kg = None
-        registration.second_weight_kg = None
-        registration.weigh_in_status = WeighInStatus.NOT_REQUIRED if new_category.is_festival else WeighInStatus.PENDING
+        move_registration(registration, new_category)
         outcome["moved"].append(MovedRegistration(registration_id=registration.id, category_id=new_category.id))
     return outcome
 

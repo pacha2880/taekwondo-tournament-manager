@@ -1,14 +1,16 @@
-def test_the_bracket_can_no_longer_be_created_by_hand(client, category):
+def test_the_bracket_is_not_created_by_hand_nor_drawn_with_fewer_than_two_athletes(
+    client, club, category, register_n_athletes, generate_bracket
+):
     assert client.post(f"/api/v1/categories/{category['id']}/bracket").status_code == 405
-
-
-def test_no_bracket_is_drawn_with_fewer_than_two_athletes(client, club, category, register_n_athletes, generate_bracket):
+    assert client.get(f"/api/v1/categories/{category['id']}/bracket").status_code == 404  # antes del sorteo
     register_n_athletes(client, club, category, 1)
 
     assert generate_bracket(client, category).status_code == 404
 
 
-def test_generate_bracket_with_five_athletes_has_three_byes(client, club, category, register_n_athletes, generate_bracket):
+def test_a_bracket_of_five_athletes_has_three_byes_whose_winners_are_already_in_round_two(
+    client, club, category, register_n_athletes, generate_bracket
+):
     register_n_athletes(client, club, category, 5)
 
     resp = generate_bracket(client, category)
@@ -18,49 +20,19 @@ def test_generate_bracket_with_five_athletes_has_three_byes(client, club, catego
     assert bracket["size"] == 8
     matches = bracket["matches"]
     assert len(matches) == 7  # 4 + 2 + 1
-
     round1 = [m for m in matches if m["round_number"] == 1]
     assert len(round1) == 4
     byes = [m for m in round1 if m["status"] == "bye"]
     assert len(byes) == 3
+    matches_by_id = {m["id"]: m for m in matches}
     for bye_match in byes:
-        assert bye_match["winner_id"] is not None
-
-    pending = [m for m in round1 if m["status"] == "pending"]
-    assert len(pending) == 1
-    assert pending[0]["athlete_red_id"] is not None
-    assert pending[0]["athlete_blue_id"] is not None
-
-
-def test_bye_winners_are_already_placed_in_round_two(client, club, category, register_n_athletes, generate_bracket):
-    register_n_athletes(client, club, category, 5)
-    bracket = generate_bracket(client, category).json()
-
-    matches_by_id = {m["id"]: m for m in bracket["matches"]}
-    round1_byes = [m for m in bracket["matches"] if m["round_number"] == 1 and m["status"] == "bye"]
-
-    for bye_match in round1_byes:
         next_match = matches_by_id[bye_match["next_match_id"]]
+        assert bye_match["winner_id"] is not None
         assert bye_match["winner_id"] in (next_match["athlete_red_id"], next_match["athlete_blue_id"])
-
-
-def test_get_bracket_before_generation_404(client, category):
-    resp = client.get(f"/api/v1/categories/{category['id']}/bracket")
-    assert resp.status_code == 404
-
-
-def test_get_bracket_after_generation(client, club, category, register_n_athletes, generate_bracket):
-    register_n_athletes(client, club, category, 4)
-    created = generate_bracket(client, category).json()
-
-    resp = client.get(f"/api/v1/categories/{category['id']}/bracket")
-    assert resp.status_code == 200
-    assert resp.json()["id"] == created["id"]
-
-
-def test_bracket_api_returns_athlete_names_without_the_club(client, club, category, register_n_athletes, generate_bracket):
-    register_n_athletes(client, club, category, 2)
-
-    match = generate_bracket(client, category).json()["matches"][0]
-
-    assert {match["athlete_red_name"], match["athlete_blue_name"]} == {"Atleta 0", "Atleta 1"}
+    [pending] = [m for m in round1 if m["status"] == "pending"]
+    assert pending["athlete_red_id"] is not None
+    assert pending["athlete_blue_id"] is not None
+    # Los nombres de los atletas van sin el club.
+    names = {pending["athlete_red_name"], pending["athlete_blue_name"]}
+    assert len(names) == 2 and names <= {f"Atleta {i}" for i in range(5)}
+    assert client.get(f"/api/v1/categories/{category['id']}/bracket").json()["id"] == bracket["id"]

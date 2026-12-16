@@ -1,6 +1,29 @@
-"""Piezas compartidas por los tests de las cuentas (0.13.0)."""
+"""Piezas compartidas por los tests de las cuentas (0.13.0). `ana` y `beto` son fixtures: se importan en el módulo de
+tests que las usa."""
+
+import pytest
+from sqlalchemy import select
+
+from app.models import Category, Gender
 
 ACCOUNT = "/api/v1/account"
+
+
+@pytest.fixture()
+def ana(account_headers):
+    return account_headers("uid-ana", email="ana@example.com")
+
+
+@pytest.fixture()
+def beto(account_headers):
+    return account_headers("uid-beto", email="beto@example.com")
+
+
+def festival_category(db_session, tournament):
+    """La categoría de Festival masculino del torneo, como `{"id": ...}`."""
+    return {"id": db_session.scalars(select(Category).where(
+        Category.tournament_id == tournament["id"], Category.age_label == "Festival", Category.gender == Gender.MALE
+    )).one().id}
 
 
 def athlete_payload(club_id, **overrides):

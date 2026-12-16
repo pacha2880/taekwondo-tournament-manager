@@ -172,14 +172,12 @@ def get_snapshot(tournament_id: int, session_factory: Callable[[], Session]) -> 
     """La foto vigente del torneo: la guardada si nada cambió desde que se armó; si no, se arma una sola vez aunque la
     pidan muchos a la vez. Es bloqueante (consulta la base): desde código async, correrla en un hilo."""
     version = current_version()
-    cached = _latest(tournament_id)
-    if cached and cached.version == version:
+    if cached := _cached(tournament_id, version):
         return cached
     if _missing.get(tournament_id) == version:
         return Snapshot(version, None, b"", "")
     with _build_lock:
-        cached = _latest(tournament_id)
-        if cached and cached.version == version:
+        if cached := _cached(tournament_id, version):
             return cached
         with session_factory() as db:
             board = build_board(db, tournament_id)
@@ -195,14 +193,15 @@ def get_snapshot(tournament_id: int, session_factory: Callable[[], Session]) -> 
 
 
 def is_fresh(tournament_id: int) -> bool:
-    cached = _latest(tournament_id)
-    return cached is not None and cached.version == current_version()
+    return _cached(tournament_id, current_version()) is not None
 
 
-def _latest(tournament_id: int) -> Snapshot | None:
+def _cached(tournament_id: int, version: int) -> Snapshot | None:
+    """La última foto guardada del torneo, si es de `version`."""
     with _lock:
         history = _history.get(tournament_id)
-        return next(reversed(history.values())) if history else None
+        latest = next(reversed(history.values())) if history else None
+    return latest if latest and latest.version == version else None
 
 
 def _remember(tournament_id: int, snapshot: Snapshot) -> None:
