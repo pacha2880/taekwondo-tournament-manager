@@ -1,18 +1,8 @@
-"""Las dos modalidades al azar (0.14.0): atletas que se inscriben en combate y/o poomsae de un mismo torneo.
-
-No importa `app`: el oráculo sale de las reglas del backlog (tablas de la 0.14.0). Invariantes:
-M1 inscribir da 201 solo donde encaja (género, edad y grado; el peso solo en combate), 409 si ya está en esa categoría o
-en otra de la misma modalidad, 422 si no encaja; M2 a lo sumo una inscripción por modalidad y atleta; M3 una inscripción
-de poomsae nace `not_required`, no se pesa (409) y no pasa a `no_show` ni a `not_weighed_in` al iniciar; M4 una categoría
-de poomsae no tiene llave y la cola de combates nunca tiene poomsae; M5 nunca un 5xx.
-"""
-
 import random
 
 TOURNAMENT_YEAR = 2026
-# Grupos de grado de la Copa Diamante (datos de la estructura inicial).
 GRADE_GROUPS = {"Principiantes": range(0, 5), "Novatos": range(5, 9), "Avanzados": range(9, 15)}
-GRADES = [f"kup_{n}" for n in range(10, 0, -1)] + ["dan"]  # de menor a mayor
+GRADES = [f"kup_{n}" for n in range(10, 0, -1)] + ["dan"]
 ATHLETES = 14
 
 

@@ -107,6 +107,10 @@ el atleta ya está inscrito en esa categoría o en otra de la misma modalidad de
 inscripción de combate y una de poomsae por torneo. En poomsae el peso no cuenta y la inscripción nace `not_required`
 (no se pesa; cargarle un peso da `409`); `PATCH /registrations/{id}` solo cambia dentro de la misma modalidad (`422`)
 y corregir un atleta solo mueve su inscripción a una categoría de su misma modalidad.
+Textos de los `409` que el frontend puede mostrar tal cual: «El atleta ya está inscrito en esta categoría», «El atleta ya
+está inscrito en otra categoría de combate de este torneo», «El atleta ya está inscrito en otra categoría de poomsae de
+este torneo» y, al cargar un peso a una inscripción que no se pesa, «Esta inscripción no necesita pesaje». El `422` de
+`PATCH /registrations/{id}` entre modalidades dice «El cambio de categoría es dentro de la misma modalidad».
 
 **El admin corrige hasta iniciar.** El admin inscribe (`POST`) y retira (`DELETE`) también con el torneo en `weigh_in`
 (la inscripción nace `pending`, `not_required` en Festival; se retira con pesos cargados o sin ellos). `PATCH

@@ -1,15 +1,17 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, Query
 from sqlalchemy import select
-from sqlalchemy.orm import Session, selectinload
+from sqlalchemy.orm import Session
 
+from app.api._common import commit_and_refresh, get_or_404
+from app.api.categories import CATEGORY_READ_OPTIONS
 from app.api.clubs import get_club_or_404
 from app.api.tournaments import get_tournament_or_404
 from app.api_docs import TAG_ATHLETES, errors
 from app.auth import ADMIN_ONLY
 from app.database import get_db
-from app.models import Athlete, Category
+from app.models import Account, Athlete, Category
 from app.schemas import AthleteCreate, AthleteRead, AthleteSavedRead, AthleteUpdate, CategoryRead, Int4
 from app.services.athlete_search import search_athletes
 from app.services.athlete_updates import CI_TAKEN_FOR_ADMIN, apply_athlete_update, ensure_ci_is_free, saved_athlete
@@ -19,10 +21,28 @@ router = APIRouter(prefix="/api/v1/athletes", tags=[TAG_ATHLETES])
 
 
 def get_athlete_or_404(db: Session, athlete_id: int) -> Athlete:
-    athlete = db.get(Athlete, athlete_id)
-    if not athlete:
-        raise HTTPException(status_code=404, detail="Atleta no encontrado")
-    return athlete
+    return get_or_404(db, Athlete, athlete_id, "Atleta no encontrado")
+
+
+def save_new_athlete(db: Session, payload: AthleteCreate, ci_taken_detail: str, **fields) -> AthleteSavedRead:
+    ensure_ci_is_free(db, payload.ci, None, ci_taken_detail)
+    athlete = Athlete(**payload.model_dump(), **fields)
+    db.add(athlete)
+    return saved_athlete(db, commit_and_refresh(db, athlete))
+
+
+def save_athlete_update(
+    db: Session,
+    athlete: Athlete,
+    payload: AthleteUpdate,
+    confirm_withdrawal: bool,
+    ci_taken_detail: str,
+    account: Account | None = None,
+) -> AthleteSavedRead:
+    if payload.club_id is not None:
+        get_club_or_404(db, payload.club_id)
+    outcome = apply_athlete_update(db, athlete, payload, confirm_withdrawal, ci_taken_detail, account=account)
+    return saved_athlete(db, athlete, outcome)
 
 
 @router.post(
@@ -31,21 +51,14 @@ def get_athlete_or_404(db: Session, athlete_id: int) -> Athlete:
     status_code=201,
     dependencies=ADMIN_ONLY,
     summary="Crear un atleta",
-    description=(
-        "Crea un atleta asignado a un club que ya existe. El CI es opcional; si se informa, no puede "
-        "repetirse y, si no cumple el formato, responde 422. `similar_athlete_ids` avisa de atletas con el mismo nombre "
-        "(sin tildes ni mayúsculas) y la misma fecha de nacimiento: es solo un aviso, el atleta se guardó. Requiere token."
-    ),
+    description="Crea un atleta asignado a un club que ya existe. El CI es opcional; si se informa, no puede "
+    "repetirse y, si no cumple el formato, responde 422. `similar_athlete_ids` avisa de atletas con el mismo nombre "
+    "(sin tildes ni mayúsculas) y la misma fecha de nacimiento: es solo un aviso, el atleta se guardó. Requiere token.",
     responses=errors({404: "El club no existe.", 409: "Ya existe un atleta con ese CI."}, auth=True),
 )
 def create_athlete(payload: AthleteCreate, db: Session = Depends(get_db)):
     get_club_or_404(db, payload.club_id)
-    ensure_ci_is_free(db, payload.ci, None, CI_TAKEN_FOR_ADMIN)
-    athlete = Athlete(**payload.model_dump())
-    db.add(athlete)
-    db.commit()
-    db.refresh(athlete)
-    return saved_athlete(db, athlete)
+    return save_new_athlete(db, payload, CI_TAKEN_FOR_ADMIN)
 
 
 @router.get(
@@ -53,11 +66,9 @@ def create_athlete(payload: AthleteCreate, db: Session = Depends(get_db)):
     response_model=list[AthleteRead],
     dependencies=ADMIN_ONLY,
     summary="Listar atletas",
-    description=(
-        "Devuelve los atletas con su club, ordenados por nombre. Con `q` solo devuelve los que contienen ese "
-        "texto en el nombre o en el CI, sin distinguir mayúsculas ni tildes (`perez` encuentra a `Pérez`). "
-        "Incluye fecha de nacimiento y peso, por eso requiere token."
-    ),
+    description="Devuelve los atletas con su club, ordenados por nombre. Con `q` solo devuelve los que contienen ese "
+    "texto en el nombre o en el CI, sin distinguir mayúsculas ni tildes (`perez` encuentra a `Pérez`). "
+    "Incluye fecha de nacimiento y peso, por eso requiere token.",
     responses=errors(auth=True),
 )
 def list_athletes(
@@ -102,7 +113,7 @@ def list_eligible_categories(
     get_tournament_or_404(db, tournament_id)
     categories = db.scalars(
         select(Category)
-        .options(selectinload(Category.bracket), selectinload(Category.grade_group))
+        .options(*CATEGORY_READ_OPTIONS)
         .where(Category.tournament_id == tournament_id)
         .order_by(Category.id)
     )
@@ -114,17 +125,15 @@ def list_eligible_categories(
     response_model=AthleteSavedRead,
     dependencies=ADMIN_ONLY,
     summary="Actualizar un atleta",
-    description=(
-        "Modifica solo los campos que se envían (un `null` en un campo que no sea `ci` ni `height_cm` se ignora). `ci` con "
-        "`null` o texto vacío lo borra; `height_cm` con `null` también. Si el cambio de **género, peso, grado o fecha de nacimiento** afecta inscripciones: en un torneo "
-        "en `in_progress` se rechaza (409) si el atleta deja de cumplir las reglas de su categoría; en un torneo en "
-        "`registration_open` o `weigh_in`, si deja de cumplirlas hay que confirmar con `confirm_withdrawal=true` (sin la "
-        "confirmación responde 409 con las categorías afectadas y no cambia nada) y entonces su inscripción pasa sola a la "
-        "categoría de la misma modalidad del mismo torneo donde ahora encaja (pesaje `pending` sin pesos; `moved_registrations`) o, si no "
-        "encaja en ninguna, se la retira (`withdrawn_category_ids`); en un torneo finalizado se permite y la inscripción "
-        "no se toca. La respuesta trae `similar_athlete_ids` (atletas parecidos, sin contarse a sí "
-        "mismo). Requiere token."
-    ),
+    description="Modifica solo los campos que se envían (un `null` en un campo que no sea `ci` ni `height_cm` se ignora). `ci` con "
+    "`null` o texto vacío lo borra; `height_cm` con `null` también. Si el cambio de **género, peso, grado o fecha de nacimiento** afecta inscripciones: en un torneo "
+    "en `in_progress` se rechaza (409) si el atleta deja de cumplir las reglas de su categoría; en un torneo en "
+    "`registration_open` o `weigh_in`, si deja de cumplirlas hay que confirmar con `confirm_withdrawal=true` (sin la "
+    "confirmación responde 409 con las categorías afectadas y no cambia nada) y entonces su inscripción pasa sola a la "
+    "categoría de la misma modalidad (combate o poomsae) del mismo torneo donde ahora encaja (en combate, pesaje `pending` sin pesos; `moved_registrations`) o, si no "
+    "encaja en ninguna, se la retira (`withdrawn_category_ids`); en un torneo finalizado se permite y la inscripción "
+    "no se toca. La respuesta trae `similar_athlete_ids` (atletas parecidos, sin contarse a sí "
+    "mismo). Requiere token.",
     responses=errors(
         {
             404: "El atleta o el club no existe.",
@@ -143,8 +152,4 @@ def update_athlete(
     ),
     db: Session = Depends(get_db),
 ):
-    athlete = get_athlete_or_404(db, athlete_id)
-    if payload.club_id is not None:
-        get_club_or_404(db, payload.club_id)
-    outcome = apply_athlete_update(db, athlete, payload, confirm_withdrawal, CI_TAKEN_FOR_ADMIN)
-    return saved_athlete(db, athlete, outcome)
+    return save_athlete_update(db, get_athlete_or_404(db, athlete_id), payload, confirm_withdrawal, CI_TAKEN_FOR_ADMIN)

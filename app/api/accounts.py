@@ -1,8 +1,7 @@
-"""El admin y las cuentas: listarlas, desactivarlas y vincular un atleta a una (tablas de la 0.13.0 en docs/BACKLOG.md)."""
-
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
+from app.api._common import commit_and_refresh, get_or_404
 from app.api.athletes import get_athlete_or_404
 from app.api_docs import TAG_ACCOUNT, errors
 from app.auth import ADMIN_ONLY
@@ -15,10 +14,7 @@ router = APIRouter(prefix="/api/v1", dependencies=ADMIN_ONLY, tags=[TAG_ACCOUNT]
 
 
 def get_account_or_404(db: Session, account_id: int) -> Account:
-    account = db.get(Account, account_id)
-    if not account:
-        raise HTTPException(status_code=404, detail="Cuenta no encontrada")
-    return account
+    return get_or_404(db, Account, account_id, "Cuenta no encontrada")
 
 
 @router.get(
@@ -48,9 +44,7 @@ def list_accounts(
 def update_account(account_id: Int4, payload: AccountUpdate, db: Session = Depends(get_db)):
     account = get_account_or_404(db, account_id)
     account.is_active = payload.is_active
-    db.commit()
-    db.refresh(account)
-    return account
+    return commit_and_refresh(db, account)
 
 
 @router.put(
@@ -64,9 +58,7 @@ def update_account(account_id: Int4, payload: AccountUpdate, db: Session = Depen
 def link_athlete_to_account(athlete_id: Int4, payload: AthleteAccountLink, db: Session = Depends(get_db)):
     athlete = get_athlete_or_404(db, athlete_id)
     link_athlete(db, athlete, get_account_or_404(db, payload.account_id))
-    db.commit()
-    db.refresh(athlete)
-    return athlete
+    return commit_and_refresh(db, athlete)
 
 
 @router.delete(
@@ -77,7 +69,4 @@ def link_athlete_to_account(athlete_id: Int4, payload: AthleteAccountLink, db: S
     responses=errors({404: "El atleta no existe."}, auth=True),
 )
 def unlink_athlete_from_account(athlete_id: Int4, db: Session = Depends(get_db)):
-    athlete = unlink_athlete(db, get_athlete_or_404(db, athlete_id))
-    db.commit()
-    db.refresh(athlete)
-    return athlete
+    return commit_and_refresh(db, unlink_athlete(db, get_athlete_or_404(db, athlete_id)))

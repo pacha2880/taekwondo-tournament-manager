@@ -1,10 +1,3 @@
-"""add category structure
-
-Revision ID: c3a8f1d27e94
-Revises: b7e2d9c41f05
-Create Date: 2026-11-16 10:00:00.000000
-
-"""
 from typing import Sequence, Union
 
 from alembic import op
@@ -12,7 +5,6 @@ import sqlalchemy as sa
 from sqlalchemy.dialects import postgresql
 
 
-# revision identifiers, used by Alembic.
 revision: str = 'c3a8f1d27e94'
 down_revision: Union[str, Sequence[str], None] = 'b7e2d9c41f05'
 branch_labels: Union[str, Sequence[str], None] = None
@@ -20,7 +12,6 @@ depends_on: Union[str, Sequence[str], None] = None
 
 
 def existing_enum(name: str, *values: str):
-    """Enum que ya existe en Postgres (lo crearon migraciones anteriores): no se vuelve a crear."""
     return sa.Enum(*values, name=name).with_variant(postgresql.ENUM(*values, name=name, create_type=False), 'postgresql')
 
 
@@ -29,7 +20,6 @@ GENDER = existing_enum('gender', 'MALE', 'FEMALE')
 
 
 def upgrade() -> None:
-    """Upgrade schema."""
     op.create_table(
         'grade_groups',
         sa.Column('id', sa.Integer(), nullable=False),
@@ -60,7 +50,6 @@ def upgrade() -> None:
         sa.ForeignKeyConstraint(['age_division_id'], ['age_divisions.id']),
         sa.PrimaryKeyConstraint('id'),
     )
-    # Columnas opcionales: las categorías que ya existen quedan como históricas (sin estructura).
     with op.batch_alter_table('categories') as batch:
         batch.add_column(sa.Column('grade_group_id', sa.Integer(), nullable=True))
         batch.add_column(sa.Column('age_division_id', sa.Integer(), nullable=True))
@@ -70,7 +59,6 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    """Downgrade schema."""
     with op.batch_alter_table('categories') as batch:
         batch.drop_constraint('fk_categories_age_division_id', type_='foreignkey')
         batch.drop_constraint('fk_categories_grade_group_id', type_='foreignkey')

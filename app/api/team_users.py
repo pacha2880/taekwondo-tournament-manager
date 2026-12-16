@@ -1,9 +1,8 @@
-"""Usuarios del equipo del evento: los crea y administra el admin."""
-
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.api._common import get_or_404
 from app.api_docs import TAG_TEAM, errors
 from app.auth import ADMIN_ONLY
 from app.database import get_db
@@ -12,8 +11,10 @@ from app.schemas import Int4, TeamUserCreate, TeamUserRead, TeamUserUpdate
 from app.services import team
 
 def as_read(user: TeamUser) -> TeamUserRead:
-    """Con los roles siempre ordenados: el orden de la base no es el mismo en SQLite y en Postgres."""
-    return TeamUserRead(id=user.id, username=user.username, roles=sorted(user.roles), is_active=user.is_active)
+    roles_in_same_order_on_any_database = sorted(user.roles)
+    return TeamUserRead(
+        id=user.id, username=user.username, roles=roles_in_same_order_on_any_database, is_active=user.is_active
+    )
 
 
 router = APIRouter(prefix="/api/v1", tags=[TAG_TEAM], dependencies=ADMIN_ONLY)
@@ -52,9 +53,7 @@ def list_team_users(db: Session = Depends(get_db)):
     responses=errors({404: "Usuario no encontrado."}, auth=True),
 )
 def update_team_user(user_id: Int4, payload: TeamUserUpdate, db: Session = Depends(get_db)):
-    user = db.get(TeamUser, user_id)
-    if not user:
-        raise HTTPException(status_code=404, detail="Usuario no encontrado")
+    user = get_or_404(db, TeamUser, user_id, "Usuario no encontrado")
     team.update_team_user(db, user, payload.password, payload.roles, payload.is_active)
     db.commit()
     return as_read(user)

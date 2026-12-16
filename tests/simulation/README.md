@@ -48,7 +48,8 @@ Cada aserción lleva su código en el mensaje de error. Los códigos viven en el
    Usá `self.api.post/get/call(..., expected=<status>)`: ya falla ante un 500 o un `detail` que no es texto.
 2. Lo que se decide al azar sale de `self.rng`, nunca de `random` a secas; así la semilla lo repite.
 3. Si la acción necesita datos nuevos (áreas, roles, cuentas), el generador los produce en `TournamentSpec`.
-4. Un caso de rechazo (409/422) se prueba con `expected=` y un comentario con el código del invariante.
+4. Un caso de rechazo (409/422) se prueba con `expected=` y el código del invariante en el mensaje del assert (el
+   código no lleva comentarios).
 
 ## Cómo sumar un invariante (lo que siempre se cumple)
 

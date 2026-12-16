@@ -1,11 +1,3 @@
-"""Modo caos, requests simultáneos: el mismo request disparado varias veces a la vez (doble clic, reintento con mala
-señal). Solo contra Postgres (`taekwondo_test`): SQLite en memoria comparte una sola conexión y no tiene carreras.
-
-    DATABASE_URL=postgresql+psycopg://taekwondo:taekwondo@localhost:5432/taekwondo_test .venv/bin/pytest -m chaos -q
-
-Lo esperado: ningún 5xx, exactamente un 2xx y el resto 4xx, y la base consistente.
-"""
-
 import threading
 
 import pytest
@@ -23,13 +15,10 @@ COPIES = 8
 
 
 def burst(client, method, url, **kwargs) -> list:
-    """Dispara `COPIES` veces el mismo request a la vez y devuelve los códigos (o la excepción) de cada uno."""
     return burst_mixed(client, [(method, url, kwargs)] * COPIES)
 
 
 def burst_mixed(client, requests) -> list:
-    """Dispara a la vez requests distintos, cada uno `(método, url, kwargs)`, y devuelve el código (o la excepción) de
-    cada uno en el mismo orden."""
     barrier = threading.Barrier(len(requests))
     results = [None] * len(requests)
 
@@ -38,8 +27,8 @@ def burst_mixed(client, requests) -> list:
         barrier.wait()
         try:
             results[i] = client.request(method, url, **kwargs).status_code
-        except Exception as exc:  # una excepción sin manejar en la app es un 500
-            results[i] = exc
+        except Exception as unhandled_in_the_app_counts_as_a_500:
+            results[i] = unhandled_in_the_app_counts_as_a_500
 
     threads = [threading.Thread(target=send, args=(i,)) for i in range(len(requests))]
     for thread in threads:
@@ -144,12 +133,13 @@ def test_delete_registration_at_once(client, db_session, tournament, category, c
     assert_consistent(db_session)
 
 
-def test_registering_while_the_date_moves_to_another_year(client, db_session, tournament, athlete, category):
+def test_registering_while_the_date_moves_to_another_year_never_leaves_a_registrant_whose_age_no_longer_fits(
+    client, db_session, tournament, athlete, category
+):
     url = f"/api/v1/tournaments/{tournament['id']}"
     register = ("POST", "/api/v1/registrations", {"json": {"athlete_id": athlete["id"], "category_id": category["id"]}})
     move = ("PATCH", url, {"json": {"date": "2027-01-10"}})
     assert_no_crash(burst_mixed(client, [register, move] * 4))
-    # Sea cual sea el orden, nunca queda un inscrito con la fecha en otro año (la edad ya no encajaría).
     assert_consistent(db_session)
     registered = client.get("/api/v1/registrations", params={"tournament_id": tournament["id"]}).json()
     assert not registered or client.get(url).json()["date"].startswith("2026")
@@ -233,11 +223,9 @@ def _semifinals_with_a_corrected_winner_and_a_final(client, category, club, regi
     return semifinals, final
 
 
-def test_correcting_a_winner_while_the_next_match_gets_its_first_round(
+def test_correcting_a_winner_while_the_next_match_gets_its_first_round_only_one_of_the_two_goes_through(
     client, db_session, category, club, register_n_athletes, generate_bracket, score_rounds
 ):
-    """Corregir el ganador de una semifinal a la vez que se carga el primer round de la final: o gana la corrección
-    (la final sigue sin rounds) o gana el round (la corrección da 409); nunca las dos."""
     semifinals, final = _semifinals_with_a_corrected_winner_and_a_final(
         client, category, club, register_n_athletes, generate_bracket, score_rounds
     )
@@ -254,7 +242,9 @@ def test_correcting_a_winner_while_the_next_match_gets_its_first_round(
     assert_consistent(db_session)
 
 
-def test_same_correction_at_once(client, db_session, category, club, register_n_athletes, generate_bracket, score_rounds):
+def test_same_correction_at_once_every_copy_replaces_the_whole_result_and_logs_its_own_row(
+    client, db_session, category, club, register_n_athletes, generate_bracket, score_rounds
+):
     semifinals, _ = _semifinals_with_a_corrected_winner_and_a_final(
         client, category, club, register_n_athletes, generate_bracket, score_rounds
     )
@@ -262,22 +252,22 @@ def test_same_correction_at_once(client, db_session, category, club, register_n_
 
     results = burst(client, "POST", url, json={"round_scores": [{"red_points": 1, "blue_points": 9}] * 2})
 
-    # Cada copia reemplaza el resultado entero con el mismo cuerpo: todas entran, y la bitácora tiene una fila por copia.
     assert_no_crash(results)
     assert set(results) == {200}
     assert len(client.get(url).json()) == COPIES
     assert_consistent(db_session)
 
 
-def test_category_change_at_once_with_a_weigh_in_of_the_same_athlete(client, db_session, athlete, category, find_category, tournament):
-    """El admin cambia de categoría mientras la mesa pesa al mismo atleta (0.13.0): el pesaje se juzga contra la
-    categoría en la que queda la inscripción, nunca contra la vieja."""
+def test_category_change_at_once_with_a_weigh_in_of_the_same_athlete_judges_the_weight_against_the_final_category(
+    client, db_session, athlete, category, find_category, tournament
+):
     from app.models import Athlete
 
     other = find_category(tournament["id"], "male", "Cadete", "41.1–45 kg")
     registration = client.post("/api/v1/registrations", json={"athlete_id": athlete["id"], "category_id": category["id"]}).json()
     assert client.post(f"/api/v1/tournaments/{tournament['id']}/close-registration").status_code == 200
-    db_session.get(Athlete, athlete["id"]).weight_kg = 43  # el PATCH no deja sacarlo de su categoría: se lo mueve en la base
+    athlete_row_because_the_patch_refuses_moving_it_out_of_its_category = db_session.get(Athlete, athlete["id"])
+    athlete_row_because_the_patch_refuses_moving_it_out_of_its_category.weight_kg = 43
     db_session.commit()
     base = f"/api/v1/registrations/{registration['id']}"
 

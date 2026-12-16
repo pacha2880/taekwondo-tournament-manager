@@ -1,5 +1,3 @@
-"""Las dos modalidades al azar por semilla (las mismas SIM_SEEDS / SIM_SEED del simulador de torneos)."""
-
 import pytest
 
 from tests.simulation.modality_actions import ModalitySimulation

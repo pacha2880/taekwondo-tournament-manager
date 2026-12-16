@@ -1,12 +1,3 @@
-"""Envío de correos y su bandeja (tabla «Correo al vencer la fecha límite» de la 0.13.0 en docs/BACKLOG.md).
-
-Todo correo pasa por la bandeja (`OutboxEmail`): se guarda en la misma transacción que lo genera y se envía después.
-Con `BREVO_API_KEY` sale por la API de Brevo (`httpx`); sin ella queda `held`, visible al admin y sin enviarse.
-`enqueue` hace flush y deja el commit a quien llama (va en la misma transacción que marca el torneo); `send_pending`
-reclama cada correo con `FOR UPDATE SKIP LOCKED` y hace commit tras cada envío: dos vueltas a la vez no mandan el
-mismo correo, y uno que ya salió no vuelve a `pending` si el proceso se cae a mitad de la vuelta.
-"""
-
 import datetime
 import html
 import logging
@@ -22,30 +13,26 @@ from app import config
 from app.models import OutboxEmail, OutboxStatus
 
 BREVO_SEND_URL = "https://api.brevo.com/v3/smtp/email"
-# Intentos con Brevo antes de dejar un correo `failed`.
 MAX_ATTEMPTS = 5
 logger = logging.getLogger(__name__)
-# Correos por día del plan gratuito de Brevo: los que sobran siguen `pending` para la vuelta del día siguiente.
 DAILY_LIMIT = 300
 SEND_TIMEOUT_SECONDS = 10
 
 
 class MailerError(Exception):
-    """Brevo no aceptó el correo (red, `4xx` o `5xx`); el mensaje va a `OutboxEmail.last_error`."""
+    pass
 
 
 class MailerAuthError(MailerError):
-    """Brevo rechazó la clave (`401`/`403`): reintentar no sirve hasta que el admin la arregle, así que no gasta intentos."""
+    pass
 
 
 class Mailer(Protocol):
     def send(self, to: str, subject: str, body: str) -> None:
-        """Envía un correo en texto plano; `MailerError` si no sale."""
+        ...
 
 
 class BrevoMailer:
-    """`Mailer` con la API transaccional de Brevo (`POST /v3/smtp/email`, cabecera `api-key`)."""
-
     def __init__(self, api_key: str, sender: str, client: httpx.Client | None = None):
         self._api_key = api_key
         self._sender_name, self._sender_email = parseaddr(sender)
@@ -79,8 +66,6 @@ def _brevo_message(response: httpx.Response) -> str:
 
 
 def mailer_from_env() -> Mailer | None:
-    """`BrevoMailer` con `BREVO_API_KEY` y `MAIL_FROM`; `None` sin clave (los correos quedan en la bandeja). Con clave y
-    sin `MAIL_FROM`, error al arrancar: fallar rápido antes que perder correos."""
     api_key = config.brevo_api_key()
     if api_key is None:
         return None
@@ -100,7 +85,6 @@ def enqueue(
     now: datetime.datetime,
     mailer_configured: bool,
 ) -> OutboxEmail:
-    """Guarda el correo en la bandeja: `pending` si hay Brevo, `held` si no."""
     email = OutboxEmail(
         tournament_id=tournament_id,
         account_id=account_id,
@@ -116,12 +100,6 @@ def enqueue(
 
 
 def send_pending(db: Session, mailer: Mailer, now: datetime.datetime) -> int:
-    """Intenta cada correo `pending`: si sale, `sent` y `sent_at`; si falla, `attempts` + 1 y `last_error`, y con
-    `MAX_ATTEMPTS` pasa a `failed`. Uno que falla no frena a los demás. Si Brevo rechaza la clave (`401`/`403`) el correo
-    queda `held` con el error, sin gastar intentos, y la vuelta se corta (los demás fallarían igual). Hoy salen como
-    mucho `DAILY_LIMIT` correos (contando los ya enviados desde las 00:00 UTC); el resto sigue `pending`. Cada correo se
-    reclama con `FOR UPDATE SKIP LOCKED` (en Postgres) antes de enviarlo: una vuelta simultánea lo salta. Devuelve
-    cuántos salieron."""
     now = now.replace(tzinfo=None)
     day_start = now.replace(hour=0, minute=0, second=0, microsecond=0)
     sent_today = db.scalar(select(func.count()).select_from(OutboxEmail).where(OutboxEmail.sent_at >= day_start))

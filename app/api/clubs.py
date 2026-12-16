@@ -2,6 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.api._common import commit_and_refresh, get_or_404
 from app.api_docs import TAG_CLUBS, errors
 from app.auth import ADMIN_ONLY
 from app.database import get_db
@@ -12,17 +13,11 @@ router = APIRouter(prefix="/api/v1/clubs", tags=[TAG_CLUBS])
 
 
 def get_club_or_404(db: Session, club_id: int) -> Club:
-    club = db.get(Club, club_id)
-    if not club:
-        raise HTTPException(status_code=404, detail="Club no encontrado")
-    return club
+    return get_or_404(db, Club, club_id, "Club no encontrado")
 
 
 def _ensure_name_is_free(db: Session, name: str, club_id: int | None = None) -> None:
-    query = select(Club).where(Club.name == name)
-    if club_id is not None:
-        query = query.where(Club.id != club_id)
-    if db.scalar(query):
+    if db.scalar(select(Club.id).where(Club.name == name, Club.id != club_id)) is not None:
         raise HTTPException(status_code=409, detail="Ya existe un club con ese nombre")
 
 
@@ -39,9 +34,7 @@ def create_club(payload: ClubCreate, db: Session = Depends(get_db)):
     _ensure_name_is_free(db, payload.name)
     club = Club(**payload.model_dump())
     db.add(club)
-    db.commit()
-    db.refresh(club)
-    return club
+    return commit_and_refresh(db, club)
 
 
 @router.get(
@@ -79,6 +72,4 @@ def update_club(club_id: Int4, payload: ClubUpdate, db: Session = Depends(get_db
     if payload.name is not None:
         _ensure_name_is_free(db, payload.name, club_id)
         club.name = payload.name
-    db.commit()
-    db.refresh(club)
-    return club
+    return commit_and_refresh(db, club)

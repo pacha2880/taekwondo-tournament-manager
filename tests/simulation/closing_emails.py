@@ -1,15 +1,3 @@
-"""Correos de cierre al azar (0.13.0): torneos con cuentas, atletas e inscripciones al azar; el reloj avanza más allá de
-las fechas límite (o el admin cierra) y el vigilante corre pasadas, a veces dos seguidas, con y sin clave de Brevo.
-
-No importa `app`: la cuenta, el vínculo con el atleta, la pasada del vigilante y el doble de Brevo los pone el test.
-Invariantes (códigos `E1`..`E6` del README):
-E1 (una cuenta desactivada no recibe el suyo, pero sus atletas van en la copia) cada torneo vencido (fecha límite pasada o cerrado por el admin) tiene sus correos exactamente una vez: uno por cuenta
-con atletas suyos inscritos y, con `ORGANIZER_EMAIL` y al menos una cuenta, una copia; un torneo sin vencer no tiene
-ninguno; E2 la lista de cada correo es exactamente la de sus atletas inscritos según el oráculo (nunca el de otra cuenta
-ni uno sin cuenta); E3 ningún correo lleva CI, fecha de nacimiento ni peso; E4 las pasadas siguientes no cambian la
-bandeja de un torneo ya armado; E5 un correo sale como mucho una vez; E6 nunca hay un 5xx.
-"""
-
 import datetime
 import random
 
@@ -22,16 +10,16 @@ class ClosingEmailsSimulation:
         self.rng = random.Random(f"closing-emails-{seed}")
         self.client = client
         self.clock = clock
-        self.make_account = make_account  # (email, name, active) → id de la cuenta
-        self.link_athlete = link_athlete  # (athlete_id, account_id) → None
-        self.run_lap = run_lap  # (mailer | None) → una pasada del vigilante
-        self.mailer = mailer  # doble de Brevo: `.sent` [(to, subject, body)], `.fail_probability`
+        self.make_account = make_account
+        self.link_athlete = link_athlete
+        self.run_lap = run_lap
+        self.mailer = mailer
         self.has_organizer = self.rng.random() < 0.7
         set_organizer(ORGANIZER if self.has_organizer else None)
-        self.accounts: dict[int, str] = {}  # id → correo
-        self.active: dict[str, bool] = {}  # correo → ¿cuenta activa?
-        self.athletes: dict[int, dict] = {}  # id → {name, ci, birth, weight, owner}
-        self.tournaments: dict[int, dict] = {}  # id → {deadline, due, registered: {athlete_id}, snapshot}
+        self.email_of_account: dict[int, str] = {}
+        self.active_by_email: dict[str, bool] = {}
+        self.athletes: dict[int, dict] = {}
+        self.tournaments: dict[int, dict] = {}
 
     def call(self, method: str, path: str, expected: int = 200, **kwargs):
         resp = self.client.request(method, f"/api/v1{path}", **kwargs)
@@ -46,8 +34,8 @@ class ClosingEmailsSimulation:
         for index in range(self.rng.randint(1, 4)):
             email = f"cuenta{index}@correo.test"
             active = self.rng.random() < 0.8
-            self.accounts[self.make_account(email, f"Instructor {index}", active)] = email
-            self.active[email] = active
+            self.email_of_account[self.make_account(email, f"Instructor {index}", active)] = email
+            self.active_by_email[email] = active
         for number in range(self.rng.randint(1, 3)):
             deadline = self.now() + datetime.timedelta(days=self.rng.randint(3, 20), hours=self.rng.randint(0, 23))
             created = self.call("POST", "/tournaments", 201, json={"name": f"Torneo Sim {number}", "date": "2026-11-15", "location": f"Sede {number}"})
@@ -69,7 +57,7 @@ class ClosingEmailsSimulation:
             "club_id": club_id,
         }
         athlete = self.call("POST", "/athletes", 201, json=profile)
-        owner = self.rng.choice([None, *self.accounts])
+        owner = self.rng.choice([None, *self.email_of_account])
         if owner is not None:
             self.link_athlete(athlete["id"], owner)
         self.athletes[athlete["id"]] = {"name": profile["name"], "ci": profile["ci"], "birth": profile["birth_date"], "weight": f"{profile['weight_kg']} kg", "owner": owner}
@@ -90,13 +78,12 @@ class ClosingEmailsSimulation:
         self.update_due()
         self.check_outboxes()
 
-    def expected_recipients(self, tournament_id: int) -> dict[str, set[int]]:
-        """Correo de cada cuenta con atletas suyos inscritos → ids de esos atletas."""
+    def expected_athlete_ids_by_recipient(self, tournament_id: int) -> dict[str, set[int]]:
         expected: dict[str, set[int]] = {}
         for athlete_id in self.tournaments[tournament_id]["registered"]:
             owner = self.athletes[athlete_id]["owner"]
             if owner is not None:
-                expected.setdefault(self.accounts[owner], set()).add(athlete_id)
+                expected.setdefault(self.email_of_account[owner], set()).add(athlete_id)
         return expected
 
     def check_outboxes(self) -> None:
@@ -105,14 +92,14 @@ class ClosingEmailsSimulation:
             if not tournament["due"]:
                 assert emails == [], f"E1: el torneo {tournament_id} no venció y ya tiene correos: {emails}"
                 continue
-            expected = self.expected_recipients(tournament_id)
+            expected = self.expected_athlete_ids_by_recipient(tournament_id)
             by_recipient = {}
             for email in emails:
                 assert email["to_email"] not in by_recipient, f"E1: el torneo {tournament_id} tiene dos correos para {email['to_email']}"
                 by_recipient[email["to_email"]] = email
                 assert email["status"] in {"pending", *FINAL_STATUSES}, f"estado inesperado {email['status']}"
             organizer = {ORGANIZER} if self.has_organizer and expected else set()
-            expected_accounts = {recipient: ids for recipient, ids in expected.items() if self.active[recipient]}
+            expected_accounts = {recipient: ids for recipient, ids in expected.items() if self.active_by_email[recipient]}
             assert set(by_recipient) == set(expected_accounts) | organizer, f"E1: torneo {tournament_id}: destinatarios {sorted(by_recipient)} ≠ {sorted(set(expected_accounts) | organizer)}"
             for recipient, athlete_ids in expected_accounts.items():
                 self.check_list(by_recipient[recipient], athlete_ids)

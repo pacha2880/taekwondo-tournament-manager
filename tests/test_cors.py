@@ -21,121 +21,57 @@ def _client(origins):
     return TestClient(app)
 
 
-@pytest.mark.parametrize(
-    "raw,expected",
-    [
-        ("", []),
-        ("   ", []),
-        ("https://a.example", ["https://a.example"]),
-        ("https://a.example, https://b.example ,,", ["https://a.example", "https://b.example"]),
-        ("https://a.example/", ["https://a.example"]),
-    ],
-)
-def test_parse_origins(raw, expected):
-    assert parse_origins(raw) == expected
+def test_parse_origins():
+    assert parse_origins("") == parse_origins("   ") == []
+    assert parse_origins("https://a.example") == ["https://a.example"]
+    assert parse_origins("https://a.example, https://b.example ,,") == ["https://a.example", "https://b.example"]
+    assert parse_origins("https://a.example/") == ["https://a.example"]
 
 
-def test_allowed_origin_gets_cors_headers():
-    resp = _client([ALLOWED]).get("/ping", headers={"Origin": ALLOWED})
+def test_only_a_configured_origin_gets_cors_headers():
+    allowed = _client([ALLOWED]).get("/ping", headers={"Origin": ALLOWED})
+    other = _client([ALLOWED]).get("/ping", headers={"Origin": OTHER})
+    without_configured_origins = _client([]).get("/ping", headers={"Origin": ALLOWED})
 
-    assert resp.headers["access-control-allow-origin"] == ALLOWED
-    assert "access-control-allow-credentials" not in resp.headers
-
-
-def test_other_origin_gets_no_cors_headers():
-    resp = _client([ALLOWED]).get("/ping", headers={"Origin": OTHER})
-
-    assert "access-control-allow-origin" not in resp.headers
-
-
-def test_without_configured_origins_cors_is_off():
-    resp = _client([]).get("/ping", headers={"Origin": ALLOWED})
-
-    assert "access-control-allow-origin" not in resp.headers
+    assert allowed.headers["access-control-allow-origin"] == ALLOWED
+    assert "access-control-allow-credentials" not in allowed.headers
+    assert "etag" in allowed.headers["access-control-expose-headers"].lower()
+    assert "access-control-allow-origin" not in other.headers
+    assert "access-control-allow-origin" not in without_configured_origins.headers
 
 
-def test_preflight_allows_authorization_header_and_patch():
-    resp = _client([ALLOWED]).options(
-        "/ping",
-        headers={
-            "Origin": ALLOWED,
-            "Access-Control-Request-Method": "PATCH",
-            "Access-Control-Request-Headers": "authorization,content-type",
-        },
-    )
-
-    assert resp.status_code == 200
-    assert resp.headers["access-control-allow-origin"] == ALLOWED
-    assert "PATCH" in resp.headers["access-control-allow-methods"]
-    assert "authorization" in resp.headers["access-control-allow-headers"].lower()
-
-
-@pytest.mark.parametrize("method", sorted({m.upper() for ops in app.openapi()["paths"].values() for m in ops}))
-def test_preflight_allows_every_method_the_api_uses(method):
-    resp = _client([ALLOWED]).options(
-        "/ping", headers={"Origin": ALLOWED, "Access-Control-Request-Method": method}
-    )
-
-    assert resp.status_code == 200
-    assert method in resp.headers["access-control-allow-methods"]
-
-
-def test_preflight_from_other_origin_is_rejected():
-    resp = _client([ALLOWED]).options(
-        "/ping", headers={"Origin": OTHER, "Access-Control-Request-Method": "POST"}
-    )
-
-    assert resp.status_code == 400
-    assert "access-control-allow-origin" not in resp.headers
-
-
-def test_production_refuses_wildcard_origin():
-    env = {
-        "APP_ENV": "production",
-        "SECRET_KEY": "clave-larga-aleatoria-de-32-bytes",
-        "ADMIN_PASSWORD": "otra-clave",
-        "CORS_ORIGINS": f"{ALLOWED}, *",
-    }
-
-    with pytest.raises(RuntimeError, match="CORS_ORIGINS"):
-        check_production_settings(env)
-
-
-def test_production_accepts_explicit_origins():
-    env = {
-        "APP_ENV": "production",
-        "SECRET_KEY": "clave-larga-aleatoria-de-32-bytes",
-        "ADMIN_PASSWORD": "otra-clave",
-        "CORS_ORIGINS": f"{ALLOWED},http://localhost:5173",
-    }
-
-    check_production_settings(env)
-
-
-def test_wildcard_is_allowed_outside_production():
-    check_production_settings({"CORS_ORIGINS": "*"})
-
-
-def test_staging_also_allows_wildcard_origin():
-    env = {
-        "APP_ENV": "staging",
-        "SECRET_KEY": "clave-larga-aleatoria-de-32-bytes",
-        "ADMIN_PASSWORD": "otra-clave",
-        "CORS_ORIGINS": "*",
-    }
-
-    check_production_settings(env)
-
-
-def test_preflight_allows_if_none_match_and_the_response_exposes_the_etag():
+def test_preflight_allows_the_api_methods_and_headers_only_from_the_configured_origin():
     client = _client([ALLOWED])
 
-    preflight = client.options(
-        "/ping",
-        headers={"Origin": ALLOWED, "Access-Control-Request-Method": "GET", "Access-Control-Request-Headers": "If-None-Match"},
-    )
-    response = client.get("/ping", headers={"Origin": ALLOWED})
+    def preflight(origin, method, request_headers=None):
+        headers = {"Origin": origin, "Access-Control-Request-Method": method}
+        if request_headers:
+            headers["Access-Control-Request-Headers"] = request_headers
+        return client.options("/ping", headers=headers)
 
-    assert preflight.status_code == 200
-    assert "if-none-match" in preflight.headers["access-control-allow-headers"].lower()
-    assert "etag" in response.headers["access-control-expose-headers"].lower()
+    allowed = preflight(ALLOWED, "PATCH", "authorization,content-type,If-None-Match")
+    api_methods = sorted({m.upper() for ops in app.openapi()["paths"].values() for m in ops})
+    refused_methods = [
+        m for m in api_methods
+        if (resp := preflight(ALLOWED, m)).status_code != 200 or m not in resp.headers["access-control-allow-methods"]
+    ]
+    other = preflight(OTHER, "POST")
+
+    assert allowed.status_code == 200
+    assert allowed.headers["access-control-allow-origin"] == ALLOWED
+    assert "PATCH" in allowed.headers["access-control-allow-methods"]
+    assert "authorization" in allowed.headers["access-control-allow-headers"].lower()
+    assert "if-none-match" in allowed.headers["access-control-allow-headers"].lower()
+    assert refused_methods == []
+    assert other.status_code == 400
+    assert "access-control-allow-origin" not in other.headers
+
+
+def test_only_production_refuses_a_wildcard_origin():
+    deployed = {"SECRET_KEY": "clave-larga-aleatoria-de-32-bytes", "ADMIN_PASSWORD": "otra-clave"}
+
+    with pytest.raises(RuntimeError, match="CORS_ORIGINS"):
+        check_production_settings({**deployed, "APP_ENV": "production", "CORS_ORIGINS": f"{ALLOWED}, *"})
+    check_production_settings({**deployed, "APP_ENV": "production", "CORS_ORIGINS": f"{ALLOWED},http://localhost:5173"})
+    check_production_settings({**deployed, "APP_ENV": "staging", "CORS_ORIGINS": "*"})
+    check_production_settings({"CORS_ORIGINS": "*"})

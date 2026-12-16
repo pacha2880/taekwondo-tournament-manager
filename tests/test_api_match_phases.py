@@ -1,21 +1,11 @@
-"""Fases del combate e inspección, y hora real de fin (tablas «Fases del combate e inspección» y «Hora estimada», caso
-11 y 12, de la 0.11.0 en docs/BACKLOG.md)."""
-
 import pytest
 
 from app.models import Match, MatchStatus, TournamentStatus
 
 
 @pytest.fixture()
-def started(client, club, category, register_n_athletes, generate_bracket):
-    """Inscribe `n` atletas, inicia el torneo y devuelve las rondas de la llave: `rounds[0]` es la primera."""
-
-    def _start(n):
-        register_n_athletes(client, club, category, n)
-        matches = generate_bracket(client, category).json()["matches"]
-        return [[m for m in matches if m["round_number"] == r] for r in range(1, max(m["round_number"] for m in matches) + 1)]
-
-    return _start
+def started(started_bracket):
+    return started_bracket
 
 
 def _url(match, suffix):
@@ -43,40 +33,81 @@ def _phase_of(client, match):
     return read["phase"], read["red_inspected"], read["blue_inspected"]
 
 
-def test_caso_1_match_read_has_phase_and_inspection_marks(client, started):
-    [semifinals, _] = started(4)
+def test_fases_casos_1_2_3_5_6_y_7_se_llama_un_combate_con_los_dos_atletas_y_la_inspeccion_lo_deja_listo(client, started):
+    [[first, second], [final]] = started(4)
 
-    read = _get(client, semifinals[0])
-
-    assert (read["phase"], read["red_inspected"], read["blue_inspected"], read["status"]) == (
-        "pending",
-        False,
-        False,
-        "pending",
-    )
-
-
-def test_caso_2_call_a_pending_match_with_both_athletes(client, started):
-    [semifinals, _] = started(4)
-
-    resp = _call(client, semifinals[0])
-    _call(client, semifinals[1])
-
-    assert resp.status_code == 200
-    assert resp.json()["phase"] == "called"
-    assert _phase_of(client, semifinals[1])[0] == "called"
-
-
-def test_caso_3_call_a_match_with_a_side_to_be_defined_is_409(client, started):
-    [_, [final]] = started(4)
-
+    assert _phase_of(client, first) == ("pending", False, False)
+    assert _get(client, first)["status"] == "pending"
+    assert None in (final["athlete_red_id"], final["athlete_blue_id"])
     assert _call(client, final).status_code == 409
     assert _get(client, final)["phase"] == "pending"
 
+    resp = _call(client, first)
+    _call(client, second)
+    assert resp.status_code == 200
+    assert resp.json()["phase"] == "called"
+    assert _phase_of(client, second)[0] == "called"
 
-def test_caso_4_call_an_already_called_ready_in_progress_or_finished_match_is_409(client, started, score_rounds):
-    [semifinals, *_] = started(8)
-    called, ready, in_progress, finished = semifinals
+    marked = _inspect(client, first, red_inspected=True)
+    assert marked.status_code == 200
+    assert (marked.json()["phase"], marked.json()["red_inspected"], marked.json()["blue_inspected"]) == ("called", True, False)
+    second_side_makes_it_ready = _inspect(client, first, blue_inspected=True).json()
+    assert (
+        second_side_makes_it_ready["phase"],
+        second_side_makes_it_ready["red_inspected"],
+        second_side_makes_it_ready["blue_inspected"],
+    ) == ("ready", True, True)
+    unmarking_goes_back_to_called = _inspect(client, first, red_inspected=False).json()
+    assert (
+        unmarking_goes_back_to_called["phase"],
+        unmarking_goes_back_to_called["red_inspected"],
+        unmarking_goes_back_to_called["blue_inspected"],
+    ) == ("called", False, True)
+    both_sides_in_one_request = _inspect(client, second, red_inspected=True, blue_inspected=True)
+    assert both_sides_in_one_request.json()["phase"] == "ready"
+
+
+def test_fases_casos_9_10_y_11_y_hora_estimada_caso_11_deshacer_el_llamado_y_el_primer_round_con_su_hora_real_de_fin(client, clock, started, score_rounds):
+    [[first, second], _] = started(4)
+    _call(client, first)
+    _call(client, second)
+    _inspect(client, second, red_inspected=True, blue_inspected=True)
+
+    for called_or_ready_without_rounds in (first, second):
+        resp = _undo_call(client, called_or_ready_without_rounds)
+        assert resp.status_code == 200
+        assert (resp.json()["phase"], resp.json()["red_inspected"], resp.json()["blue_inspected"]) == (
+            "pending",
+            False,
+            False,
+        )
+    not_called = _undo_call(client, second)
+    assert not_called.status_code == 409
+
+    _call(client, first)
+    score_rounds(client, first["id"], (10, 5))
+
+    read = _get(client, first)
+    assert (read["status"], read["phase"], len(read["round_scores"]), read["finished_at"]) == ("pending", "called", 1, None)
+    with_rounds = _undo_call(client, first)
+    assert with_rounds.status_code == 409
+    assert _get(client, first)["phase"] == "called"
+    [uncalled] = score_rounds(client, second["id"], (10, 5))
+    assert uncalled.status_code == 201
+
+    clock.advance(minutes=7)
+    last = client.post(_url(first, "rounds"), json={"round_number": 2, "red_points": 10, "blue_points": 5})
+    assert last.status_code == 201
+    assert _get(client, first)["finished_at"].startswith("2025-11-01T12:07:00")
+
+
+def test_fases_casos_4_y_8_no_se_llama_ni_se_inspecciona_fuera_de_su_fase(client, started, score_rounds):
+    [quarterfinals, *_] = started(8)
+    called, ready, in_progress, finished = quarterfinals
+
+    inspect_while_pending = _inspect(client, called, red_inspected=True)
+    assert inspect_while_pending.status_code == 409
+    assert _phase_of(client, called) == ("pending", False, False)
     _call(client, called)
     _call(client, ready)
     _inspect(client, ready, red_inspected=True, blue_inspected=True)
@@ -87,215 +118,71 @@ def test_caso_4_call_an_already_called_ready_in_progress_or_finished_match_is_40
         assert _call(client, match).status_code == 409, match["id"]
     assert _phase_of(client, ready)[0] == "ready"
 
-
-def test_caso_5_mark_red_in_a_called_match(client, started):
-    [semifinals, _] = started(4)
-    _call(client, semifinals[0])
-
-    resp = _inspect(client, semifinals[0], red_inspected=True)
-
-    assert resp.status_code == 200
-    assert (resp.json()["phase"], resp.json()["red_inspected"], resp.json()["blue_inspected"]) == ("called", True, False)
+    score_rounds(client, called["id"], (10, 5))
+    for called_with_rounds_or_finished in (called, finished):
+        resp = _inspect(client, called_with_rounds_or_finished, red_inspected=True)
+        assert resp.status_code == 409, called_with_rounds_or_finished["id"]
+    assert _phase_of(client, called)[1] is False
 
 
-def test_caso_6_marking_the_second_side_makes_it_ready(client, started):
-    [semifinals, _] = started(4)
-    _call(client, semifinals[0])
-    _inspect(client, semifinals[0], red_inspected=True)
-
-    resp = _inspect(client, semifinals[0], blue_inspected=True)
-
-    assert (resp.json()["phase"], resp.json()["red_inspected"], resp.json()["blue_inspected"]) == ("ready", True, True)
-
-
-def test_caso_6_both_sides_in_one_request_make_it_ready(client, started):
-    [semifinals, _] = started(4)
-    _call(client, semifinals[0])
-
-    resp = _inspect(client, semifinals[0], red_inspected=True, blue_inspected=True)
-
-    assert resp.json()["phase"] == "ready"
-
-
-def test_caso_7_unmarking_a_side_of_a_ready_match_goes_back_to_called(client, started):
-    [semifinals, _] = started(4)
-    _call(client, semifinals[0])
-    _inspect(client, semifinals[0], red_inspected=True, blue_inspected=True)
-
-    resp = _inspect(client, semifinals[0], red_inspected=False)
-
-    assert (resp.json()["phase"], resp.json()["red_inspected"], resp.json()["blue_inspected"]) == ("called", False, True)
-
-
-def test_caso_8_mark_in_a_pending_in_progress_or_finished_match_is_409(client, started, score_rounds):
-    [semifinals, *_] = started(8)
-    pending, called_with_rounds, finished, _ = semifinals
-    _call(client, called_with_rounds)
-    score_rounds(client, called_with_rounds["id"], (10, 5))
-    score_rounds(client, finished["id"], (10, 5), (10, 5))
-
-    for match in (pending, called_with_rounds, finished):
-        assert _inspect(client, match, red_inspected=True).status_code == 409, match["id"]
-    assert _phase_of(client, pending) == ("pending", False, False)
-    assert _phase_of(client, called_with_rounds)[1] is False
-
-
-def test_caso_9_undo_call_of_a_called_or_ready_match_without_rounds(client, started):
-    [semifinals, _] = started(4)
-    _call(client, semifinals[0])
-    _call(client, semifinals[1])
-    _inspect(client, semifinals[1], red_inspected=True, blue_inspected=True)
-
-    for match in semifinals:
-        resp = _undo_call(client, match)
-        assert resp.status_code == 200
-        assert (resp.json()["phase"], resp.json()["red_inspected"], resp.json()["blue_inspected"]) == (
-            "pending",
-            False,
-            False,
-        )
-
-
-def test_caso_9_undo_call_with_rounds_or_without_call_is_409(client, started, score_rounds):
-    [semifinals, _] = started(4)
-    _call(client, semifinals[0])
-    score_rounds(client, semifinals[0]["id"], (10, 5))
-
-    assert _undo_call(client, semifinals[0]).status_code == 409
-    assert _undo_call(client, semifinals[1]).status_code == 409
-    assert _get(client, semifinals[0])["phase"] == "called"
-
-
-def test_caso_10_first_round_keeps_the_phase_and_puts_the_match_in_progress(client, started, score_rounds):
-    [semifinals, _] = started(4)
-    _call(client, semifinals[0])
-
-    score_rounds(client, semifinals[0]["id"], (10, 5))
-
-    read = _get(client, semifinals[0])
-    assert (read["status"], read["phase"], len(read["round_scores"])) == ("pending", "called", 1)
-
-
-def test_caso_11_a_round_is_accepted_in_a_match_that_was_not_called(client, started, score_rounds):
-    [semifinals, _] = started(4)
-
-    [resp] = score_rounds(client, semifinals[0]["id"], (10, 5))
-
-    assert resp.status_code == 201
-
-
-def test_caso_12_forfeit_of_a_called_match_is_a_walkover_for_the_rival(client, started):
-    [semifinals, _] = started(4)
-    match = semifinals[0]
-    _call(client, match)
-
-    resp = client.post(_url(match, "forfeit"), json={"athlete_id": match["athlete_red_id"]})
-
-    assert resp.status_code == 200
-    assert (resp.json()["status"], resp.json()["winner_id"]) == ("walkover", match["athlete_blue_id"])
-
-
-@pytest.mark.parametrize("final_status", [MatchStatus.FINISHED, MatchStatus.WALKOVER, MatchStatus.BYE, MatchStatus.NO_CONTEST])
-def test_caso_13_a_finished_match_has_no_phase(client, db_session, started, final_status):
-    [semifinals, _] = started(4)
-    match = semifinals[0]
-    _call(client, match)
-    row = db_session.get(Match, match["id"])
-    row.status = final_status
-    db_session.commit()
-
-    assert _get(client, match)["phase"] is None
-
-
-def test_caso_13_undoing_a_forfeit_brings_back_the_stored_phase(client, started):
-    [semifinals, _] = started(4)
-    match = semifinals[0]
-    _call(client, match)
-    client.post(_url(match, "forfeit"), json={"athlete_id": match["athlete_red_id"]})
-    assert _get(client, match)["phase"] is None
-
-    client.delete(_url(match, "forfeit"))
-
-    assert _get(client, match)["phase"] == "called"
-
-
-def test_phases_need_an_admin_token_and_an_existing_match(client, anon_client, started):
-    [semifinals, _] = started(4)
-
-    assert anon_client.post(_url(semifinals[0], "call")).status_code == 401
-    assert anon_client.delete(_url(semifinals[0], "call")).status_code == 401
-    assert anon_client.put(_url(semifinals[0], "inspection"), json={}).status_code == 401
-    assert client.post("/api/v1/matches/999999/call").status_code == 404
-    assert client.delete("/api/v1/matches/999999/call").status_code == 404
-    assert client.put("/api/v1/matches/999999/inspection", json={}).status_code == 404
-
-
-def test_phases_only_work_with_the_tournament_in_progress(client, db_session, started):
-    [semifinals, _] = started(4)
-    _call(client, semifinals[0])
-    tournament = db_session.get(Match, semifinals[0]["id"]).bracket.tournament
-    tournament.stored_status = TournamentStatus.FINISHED
-    db_session.commit()
-
-    assert _call(client, semifinals[1]).status_code == 409
-    assert _inspect(client, semifinals[0], red_inspected=True).status_code == 409
-    assert _undo_call(client, semifinals[0]).status_code == 409
-
-
-def test_caso_11_hora_real_de_fin_finishing_round_sets_it_and_a_partial_round_does_not(client, clock, started, score_rounds):
-    [semifinals, _] = started(4)
-    match = semifinals[0]
-
-    score_rounds(client, match["id"], (10, 5))
-    assert _get(client, match)["finished_at"] is None
-    clock.advance(minutes=7)
-    score_rounds_second = client.post(
-        _url(match, "rounds"), json={"round_number": 2, "red_points": 10, "blue_points": 5}
-    )
-
-    assert score_rounds_second.status_code == 201
-    assert _get(client, match)["finished_at"].startswith("2025-11-01T12:07:00")
-
-
-def test_caso_11_hora_real_de_fin_forfeit_sets_it(client, clock, started):
-    [semifinals, _] = started(4)
-    match = semifinals[0]
+def test_fases_casos_12_y_13_y_hora_estimada_casos_11_y_12_el_retiro_de_un_llamado_es_walkover_fija_la_hora_y_deshacerlo_devuelve_fase_y_hora(
+    client, clock, started
+):
+    [[first, second], [final]] = started(4)
+    _call(client, first)
     clock.advance(minutes=3)
 
-    client.post(_url(match, "forfeit"), json={"athlete_id": match["athlete_red_id"]})
+    resp = client.post(_url(first, "forfeit"), json={"athlete_id": first["athlete_red_id"]})
 
-    assert _get(client, match)["finished_at"].startswith("2025-11-01T12:03:00")
+    assert resp.status_code == 200
+    assert (resp.json()["status"], resp.json()["winner_id"]) == ("walkover", first["athlete_blue_id"])
+    assert _get(client, first)["phase"] is None
+    assert _get(client, first)["finished_at"].startswith("2025-11-01T12:03:00")
 
-
-def test_caso_11_hora_real_de_fin_automatic_walkovers_and_byes_have_none(client, started):
-    rounds = started(3)
-
-    assert all(match["finished_at"] is None for round_matches in rounds for match in round_matches)
-    for round_matches in rounds:
-        for match in round_matches:
-            assert _get(client, match)["finished_at"] is None
-
-
-def test_caso_12_undoing_a_forfeit_clears_finished_at(client, started):
-    [semifinals, _] = started(4)
-    match = semifinals[0]
-    client.post(_url(match, "forfeit"), json={"athlete_id": match["athlete_red_id"]})
-    assert _get(client, match)["finished_at"] is not None
-
-    client.delete(_url(match, "forfeit"))
-
-    assert _get(client, match)["finished_at"] is None
-
-
-def test_undoing_a_forfeit_resets_the_phase_of_the_next_match(client, started):
-    [semifinals, [final]] = started(4)
-    client.post(_url(semifinals[0], "forfeit"), json={"athlete_id": semifinals[0]["athlete_red_id"]})
-    client.post(_url(semifinals[1], "forfeit"), json={"athlete_id": semifinals[1]["athlete_red_id"]})
+    client.post(_url(second, "forfeit"), json={"athlete_id": second["athlete_red_id"]})
     _call(client, final)
     _inspect(client, final, red_inspected=True, blue_inspected=True)
     assert _phase_of(client, final)[0] == "ready"
 
-    # El siguiente combate tiene rounds vacíos: el retiro se puede deshacer y la final pierde un lado.
-    assert client.delete(_url(semifinals[0], "forfeit")).status_code == 200
+    assert _get(client, final)["round_scores"] == []
+    undo_while_the_final_has_no_rounds = client.delete(_url(first, "forfeit"))
+    assert undo_while_the_final_has_no_rounds.status_code == 200
 
+    assert _get(client, first)["phase"] == "called"
+    assert _get(client, first)["finished_at"] is None
     assert _phase_of(client, final) == ("pending", False, False)
+
+
+def test_fases_caso_13_un_terminado_no_tiene_fase_y_las_fases_solo_van_con_el_torneo_en_curso(client, db_session, started):
+    [[first, second], _] = started(4)
+    _call(client, first)
+    row = db_session.get(Match, first["id"])
+    row.bracket.tournament.stored_status = TournamentStatus.FINISHED
+    db_session.commit()
+
+    assert _call(client, second).status_code == 409
+    assert _inspect(client, first, red_inspected=True).status_code == 409
+    assert _undo_call(client, first).status_code == 409
+
+    for final_status in (MatchStatus.FINISHED, MatchStatus.WALKOVER, MatchStatus.BYE, MatchStatus.NO_CONTEST):
+        row.status = final_status
+        db_session.commit()
+        assert _get(client, first)["phase"] is None, final_status
+
+
+def test_hora_estimada_caso_11_las_fases_piden_token_y_combate_existente_y_los_walkover_y_pases_automaticos_no_tienen_hora_de_fin(
+    client, anon_client, started
+):
+    rounds = started(3)
+    [match] = [m for m in rounds[0] if m["status"] == "pending"]
+
+    assert anon_client.post(_url(match, "call")).status_code == 401
+    assert anon_client.delete(_url(match, "call")).status_code == 401
+    assert anon_client.put(_url(match, "inspection"), json={}).status_code == 401
+    assert client.post("/api/v1/matches/999999/call").status_code == 404
+    assert client.delete("/api/v1/matches/999999/call").status_code == 404
+    assert client.put("/api/v1/matches/999999/inspection", json={}).status_code == 404
+    assert all(match["finished_at"] is None for round_matches in rounds for match in round_matches)
+    for round_matches in rounds:
+        for match in round_matches:
+            assert _get(client, match)["finished_at"] is None

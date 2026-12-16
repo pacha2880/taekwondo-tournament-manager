@@ -1,10 +1,3 @@
-"""Oráculo de las correcciones, abandonos y descalificaciones de la mesa (0.12.0), como funciones puras sobre el JSON
-de la API. No importa `app`: las reglas salen de la tabla «Corregir un combate» del backlog (códigos `C`).
-
-El orden de las comprobaciones es el de la API: resultado corregible y plazo (409), cuerpo (422), combate siguiente
-ya peleado (409).
-"""
-
 from datetime import datetime, timedelta, timezone
 
 ROUNDS_TO_WIN = 2
@@ -27,8 +20,7 @@ def within_window(match: dict, now: datetime, window_minutes: int) -> bool:
     return now - moment <= timedelta(minutes=window_minutes)
 
 
-def expected_winner(match: dict, body: dict) -> int | None:
-    """El ganador que debe resultar, o `None` si el cuerpo es un 422."""
+def expected_winner_or_none_if_422(match: dict, body: dict) -> int | None:
     sides = _sides(match)
     wins = {side: 0 for side in sides}
     decided_at = None
@@ -54,16 +46,15 @@ def expected_winner(match: dict, body: dict) -> int | None:
 def expected_status_code(match: dict, next_match: dict | None, body: dict, now: datetime, window_minutes: int) -> int:
     if not is_correctable(match) or not within_window(match, now, window_minutes):
         return 409
-    winner = expected_winner(match, body)
+    winner = expected_winner_or_none_if_422(match, body)
     if winner is None:
         return 422
     next_fought = next_match is not None and (bool(next_match["round_scores"]) or next_match["status"] != "pending")
     return 409 if winner != match["winner_id"] and next_fought else 200
 
 
-def expected_result(match: dict, body: dict) -> dict:
-    """Lo que queda en el combate tras una corrección aceptada."""
-    winner = expected_winner(match, body)
+def expected_result_after_accepted_correction(match: dict, body: dict) -> dict:
+    winner = expected_winner_or_none_if_422(match, body)
     method = body.get("win_method", "points")
     loser = next(a for a in _sides(match) if a != winner)
     return {
@@ -75,8 +66,7 @@ def expected_result(match: dict, body: dict) -> dict:
     }
 
 
-def snapshot(match: dict) -> dict:
-    """El resultado de un combate como lo guarda la bitácora en `previous`."""
+def snapshot_as_log_previous(match: dict) -> dict:
     return {
         "status": match["status"],
         "winner_id": match["winner_id"],
@@ -97,7 +87,6 @@ def check_result(match: dict, expected: dict, previous_finished_at: str) -> None
 
 
 def check_log(log: list[dict], before: list[dict], previous: dict | None, match_id: int) -> None:
-    """C2: una corrección aceptada suma una fila con el valor de justo antes; una rechazada no suma nada."""
     stamps = [entry["corrected_at"] for entry in log]
     assert stamps == sorted(stamps), f"C3: la bitácora del combate {match_id} no viene de la más vieja a la más nueva"
     assert all(entry["corrected_by"] == "admin" for entry in log), f"C2: bitácora del combate {match_id} con otro usuario"

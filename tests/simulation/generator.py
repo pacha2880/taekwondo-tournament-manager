@@ -1,9 +1,3 @@
-"""Genera un torneo falso a partir de una semilla, sin tocar la base: la misma semilla da siempre el mismo torneo.
-
-El torneo es una estructura de categorías (la Copa Diamante o una al azar) y atletas pensados para caer en una
-categoría elegida («celda»), con su plan de pesaje. Lo que pasa en los combates lo decide el driver con su propio `rng`.
-"""
-
 import random
 from dataclasses import dataclass, field
 from datetime import date
@@ -13,25 +7,22 @@ from app.services.category_structure import COPA_DIAMANTE_AGE_DIVISIONS, COPA_DI
 GRADES = ["kup_10", "kup_9", "kup_8", "kup_7", "kup_6", "kup_5", "kup_4", "kup_3", "kup_2", "kup_1", "dan"]
 GENDERS = ["male", "female"]
 TOURNAMENT_DATE = date(2026, 11, 15)
+FESTIVAL_DIVISION = 0
 
-# Plan de pesaje de cada atleta que no es de Festival, con su peso relativo.
 WEIGH_IN_PLANS = {
     "cleared": 80,
-    "fail_then_clear": 4,  # no entra, segundo pesaje, entra
-    "fail_then_disqualify": 4,  # no entra, segundo pesaje, tampoco entra
-    "fail_disqualified": 4,  # no entra y el admin lo descalifica
-    "fail_undecided": 2,  # no entra y nadie decide: `start` lo descalifica
-    "second_undecided": 2,  # segundo pesaje habilitado y nunca se pesa: `start` lo descalifica
-    "no_show": 4,  # nunca se pesa: `start` lo deja `no_show`
+    "fail_then_clear": 4,
+    "fail_then_disqualify": 4,
+    "fail_disqualified": 4,
+    "fail_undecided": 2,
+    "second_undecided": 2,
+    "no_show": 4,
 }
-# Inscritos por celda: sobre todo pocos, a veces una llave grande.
 CELL_SIZES = [(1, 20), (2, 20), (3, 15), (4, 10), (5, 8), (6, 5), (7, 4), (8, 5), (9, 3), (12, 3), (16, 4), (17, 2), (24, 1)]
 
 
 @dataclass(frozen=True)
 class Cell:
-    """Categoría a la que apunta un atleta. Festival es la división 0, sin grupo de grado ni posición de peso."""
-
     group: int | None
     division: int
     gender: str
@@ -46,17 +37,14 @@ class AthleteSpec:
     gender: str
     grade: str
     weight_kg: float
-    club: int  # índice en `TournamentSpec.clubs`
+    club: int
     cell: Cell
-    weigh_in_plan: str  # clave de WEIGH_IN_PLANS, o "festival"
-    weigh_in_weights: list[float] = field(default_factory=list)  # pesos que se cargan, en orden
+    weigh_in_plan: str
+    weigh_in_weights: list[float] = field(default_factory=list)
 
 
 @dataclass
 class Structure:
-    """Grupos de grado [(nombre, desde)] y divisiones de edad [(nombre, desde, límites masculinos, femeninos)],
-    Festival primero."""
-
     grade_groups: list[tuple[str, str]]
     age_divisions: list[tuple[str, int, list[float], list[float]]]
     is_default: bool
@@ -65,10 +53,9 @@ class Structure:
         _, _, male, female = self.age_divisions[division]
         return male if gender == "male" else female
 
-    def put_payload(self, last_group_id: int) -> dict:
-        """Cuerpo del `PUT /category-structure`: sin Festival, y el último grupo conserva su id (lo exige la API)."""
+    def put_payload_without_festival(self, last_group_id_the_api_requires_kept: int) -> dict:
         groups = [{"name": name, "from_grade": grade} for name, grade in self.grade_groups]
-        groups[-1]["id"] = last_group_id
+        groups[-1]["id"] = last_group_id_the_api_requires_kept
         divisions = [
             {"name": name, "from_age": from_age, "weight_limits": {"male": male, "female": female}}
             for name, from_age, male, female in self.age_divisions[1:]
@@ -133,14 +120,13 @@ def weight_bounds(limits: list[float], position: int) -> tuple[float | None, flo
 def _random_cell(rng: random.Random, structure: Structure) -> Cell:
     gender = rng.choice(GENDERS)
     if rng.random() < 0.12:
-        return Cell(None, 0, gender, None)
+        return Cell(None, FESTIVAL_DIVISION, gender, None)
     division = rng.randrange(1, len(structure.age_divisions))
     group = rng.randrange(len(structure.grade_groups))
     return Cell(group, division, gender, rng.randrange(len(structure.limits(division, gender)) + 1))
 
 
 def _weight_inside(rng: random.Random, lower: float | None, upper: float | None) -> float:
-    """Un peso que entra en la división, con los bordes exactos a propósito una de cada tantas veces."""
     edge = rng.random()
     if lower is not None and edge < 0.15:
         return lower
@@ -152,7 +138,6 @@ def _weight_inside(rng: random.Random, lower: float | None, upper: float | None)
 
 
 def _weight_outside(rng: random.Random, lower: float | None, upper: float | None) -> float | None:
-    """Un peso que no entra en la división, o `None` si entra cualquiera."""
     miss = rng.choice([0.1, round(rng.uniform(0.2, 4), 1)])
     if upper is not None and (lower is None or lower <= 1 or rng.random() < 0.7):
         return round(upper + miss, 1)
@@ -162,7 +147,7 @@ def _weight_outside(rng: random.Random, lower: float | None, upper: float | None
 
 
 def _age_and_grade(rng: random.Random, structure: Structure, cell: Cell) -> tuple[int, str]:
-    if cell.division == 0:
+    if cell.division == FESTIVAL_DIVISION:
         return rng.randint(4, FESTIVAL_MAX_AGE), rng.choice(GRADES[:4])
     divisions = structure.age_divisions
     from_age = divisions[cell.division][1]
@@ -174,14 +159,14 @@ def _age_and_grade(rng: random.Random, structure: Structure, cell: Cell) -> tupl
 
 
 def _weigh_in(rng: random.Random, structure: Structure, cell: Cell) -> tuple[float, str, list[float]]:
-    """Peso declarado, plan de pesaje y pesos que se cargan."""
-    if cell.division == 0:
+    if cell.division == FESTIVAL_DIVISION:
         return round(rng.uniform(15, 40), 1), "festival", []
     lower, upper = weight_bounds(structure.limits(cell.division, cell.gender), cell.weight_position)
     plan = _weighted(rng, WEIGH_IN_PLANS.items())
     outside = _weight_outside(rng, lower, upper)
-    if outside is None and plan not in ("cleared", "no_show"):
-        plan = "cleared"  # en una división sin límites nadie queda fuera de peso
+    division_without_limits_nobody_misses_weight = outside is None
+    if division_without_limits_nobody_misses_weight and plan not in ("cleared", "no_show"):
+        plan = "cleared"
     weights = {
         "cleared": lambda: [_weight_inside(rng, lower, upper)],
         "fail_then_clear": lambda: [outside, _weight_inside(rng, lower, upper)],
@@ -191,21 +176,22 @@ def _weigh_in(rng: random.Random, structure: Structure, cell: Cell) -> tuple[flo
         "second_undecided": lambda: [outside],
         "no_show": lambda: [],
     }[plan]()
-    return _weight_inside(rng, lower, upper), plan, weights
+    declared_weight = _weight_inside(rng, lower, upper)
+    return declared_weight, plan, weights
 
 
 def _athlete(rng: random.Random, structure: Structure, cell: Cell, index: int, club: int) -> AthleteSpec:
     age, grade = _age_and_grade(rng, structure, cell)
-    weight, plan, weights = _weigh_in(rng, structure, cell)
+    declared_weight, plan, weights = _weigh_in(rng, structure, cell)
     birth_date = date(TOURNAMENT_DATE.year - age, rng.randint(1, 12), rng.randint(1, 28))
-    with_ci = cell.division != 0 and rng.random() < 0.8
+    with_ci = cell.division != FESTIVAL_DIVISION and rng.random() < 0.8
     return AthleteSpec(
         name=f"Atleta {index:03d}",
         ci=str(1_000_000 + index) if with_ci else None,
         birth_date=birth_date,
         gender=cell.gender,
         grade=grade,
-        weight_kg=weight,
+        weight_kg=declared_weight,
         club=club,
         cell=cell,
         weigh_in_plan=plan,
@@ -217,11 +203,13 @@ def generate_tournament(seed: int) -> TournamentSpec:
     rng = random.Random(seed)
     structure = random_structure(rng) if rng.random() < 1 / 3 else default_structure()
     clubs = [f"Club {i + 1}" for i in range(rng.randint(1, 6))]
-    club_weights = [rng.choice([1, 1, 2, 6]) for _ in clubs]  # a veces un club domina y fuerza choques en el sorteo
+    club_weights_sometimes_one_dominates_to_force_same_club_draws = [rng.choice([1, 1, 2, 6]) for _ in clubs]
     cells = {_random_cell(rng, structure): _weighted(rng, CELL_SIZES) for _ in range(rng.randint(2, 8))}
     athletes = []
     for cell, size in cells.items():
         for _ in range(size):
-            club = rng.choices(range(len(clubs)), weights=club_weights)[0]
+            club = rng.choices(
+                range(len(clubs)), weights=club_weights_sometimes_one_dominates_to_force_same_club_draws
+            )[0]
             athletes.append(_athlete(rng, structure, cell, len(athletes), club))
     return TournamentSpec(seed, structure, clubs, athletes)

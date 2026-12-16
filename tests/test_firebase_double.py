@@ -4,7 +4,7 @@ from app.services.firebase_auth import ISSUER_PREFIX, get_signing_key, google_si
 from tests.firebase_double import FirebaseDouble
 
 
-def test_the_double_signs_tokens_with_firebase_claims():
+def test_the_double_signs_tokens_with_firebase_claims_and_without_it_the_key_is_googles():
     firebase = FirebaseDouble()
     token = firebase.id_token(uid="uid-7", email="ana@example.com", name="Ana")
 
@@ -16,13 +16,6 @@ def test_the_double_signs_tokens_with_firebase_claims():
 
     assert header["alg"] == "RS256"
     assert (claims["sub"], claims["email"], claims["email_verified"], claims["name"]) == ("uid-7", "ana@example.com", True, "Ana")
-
-
-def test_the_double_drops_claims_set_to_none():
-    claims = jwt.decode(FirebaseDouble().id_token(sub=None), options={"verify_signature": False})
-
-    assert "sub" not in claims
-
-
-def test_without_an_override_the_signing_key_is_googles():
+    none_drops_the_claim = firebase.id_token(sub=None)
+    assert "sub" not in jwt.decode(none_drops_the_claim, options={"verify_signature": False})
     assert get_signing_key() is google_signing_key

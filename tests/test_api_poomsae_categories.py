@@ -1,5 +1,3 @@
-"""Categorías de poomsae e inscripción por modalidad (tablas de la 0.14.0 en docs/BACKLOG.md)."""
-
 import pytest
 
 API = "/api/v1"
@@ -11,7 +9,6 @@ def _categories(client, tournament, **params):
 
 @pytest.fixture()
 def poomsae(client, tournament):
-    """Las de poomsae del torneo, por (grupo, edad, género)."""
     return {(c["grade_group_name"], c["age_label"], c["gender"]): c for c in _categories(client, tournament, discipline="poomsae")}
 
 
@@ -27,9 +24,6 @@ def _register(client, athlete, category):
 def _athlete(client, club, ci, **fields):
     body = {"name": f"Atleta {ci}", "ci": ci, "birth_date": "2012-05-01", "gender": "male", "grade": "kup_6", "weight_kg": 40.5, "club_id": club["id"]}
     return client.post(f"{API}/athletes", json={**body, **fields}).json()
-
-
-# --- Categorías de poomsae ---
 
 
 def test_caso_1_new_tournament_has_30_poomsae_categories_besides_212(client, tournament, poomsae):
@@ -60,12 +54,10 @@ def test_caso_5_structure_put_recalculates_poomsae(client, draft_tournament):
     structure = client.get(f"{API}/tournaments/{draft_tournament['id']}/category-structure").json()
     body = {"grade_groups": structure["grade_groups"], "age_divisions": structure["age_divisions"][1:]}
 
-    # Solo pesos: no toca las de poomsae.
     body["age_divisions"][0]["weight_limits"]["male"] = [30, 40]
     assert client.put(f"{API}/tournaments/{draft_tournament['id']}/category-structure", json=body).status_code == 200
     assert {c["id"] for c in _categories(client, draft_tournament, discipline="poomsae")} == before
 
-    # Un grupo menos: quedan 2 × 5 × 2 = 20, las que siguen conservan su id.
     del body["grade_groups"][1]
     assert client.put(f"{API}/tournaments/{draft_tournament['id']}/category-structure", json=body).status_code == 200
     after = {c["id"] for c in _categories(client, draft_tournament, discipline="poomsae")}
@@ -87,9 +79,6 @@ def test_caso_7_discipline_filter(client, tournament):
     assert client.get(f"{API}/categories", params={"discipline": "otra"}).status_code == 422
 
 
-# --- Inscripción en las dos modalidades ---
-
-
 def test_caso_1_register_in_sparring_and_poomsae(client, athlete, category, poomsae_category):
     assert _register(client, athlete, category).status_code == 201
     assert _register(client, athlete, poomsae_category).status_code == 201
@@ -99,7 +88,7 @@ def test_caso_2_second_sparring_category_rejected(client, db_session, athlete, c
     from app.models import Athlete
 
     _register(client, athlete, category)
-    db_session.get(Athlete, athlete["id"]).weight_kg = 43  # el PATCH no deja una inscripción que ya no encaja
+    db_session.get(Athlete, athlete["id"]).weight_kg = 43
     db_session.commit()
     other = find_category(tournament["id"], "male", "Cadete", "41.1–45 kg")
     resp = _register(client, athlete, other)
@@ -178,7 +167,7 @@ def test_caso_10_weight_change_keeps_poomsae_but_grade_change_withdraws(client, 
     moved = resp.json()["moved_registrations"]
     assert [m["registration_id"] for m in moved] == [registration["id"]]
     new_category = client.get(f"{API}/categories/{moved[0]['category_id']}").json()
-    assert new_category["discipline"] == "poomsae"  # solo se mira la misma modalidad
+    assert new_category["discipline"] == "poomsae"
 
 
 def test_caso_10b_move_never_crosses_modality(client, athlete, poomsae_category, db_session):
@@ -195,12 +184,9 @@ def test_caso_11_change_category_only_within_the_modality(client, athlete, categ
     resp = client.patch(f"{API}/registrations/{registration['id']}", json={"category_id": category["id"]})
     assert resp.status_code == 422
     other = poomsae[("Principiantes", "Infantil", "male")]
-    assert client.patch(f"{API}/registrations/{registration['id']}", json={"category_id": other["id"]}).status_code == 422  # no encaja por edad
+    assert client.patch(f"{API}/registrations/{registration['id']}", json={"category_id": other["id"]}).status_code == 422
     client.patch(f"{API}/athletes/{athlete['id']}", params={"confirm_withdrawal": True}, json={"grade": "kup_5"})
     assert client.get(f"{API}/registrations").json()[0]["category"]["grade_group_name"] == "Novatos"
-
-
-# --- Área ---
 
 
 def test_area_caso_1_and_4_poomsae_category_gets_an_area(client, tournament, poomsae_category):
@@ -271,7 +257,7 @@ def test_poomsae_with_one_registrant_is_not_in_podiums_ranking_candidates_or_awa
     assert all(row["club_id"] != club["id"] or row["gold"] == 0 for row in client.get(f"{base}/ranking").json())
     assert client.get(f"{base}/exhibition-candidates").json() == []
     awards = client.get(f"{base}/awards")
-    assert awards.status_code == 200  # sin medalla de combate: sus filas (como Festival) no traen lugar
+    assert awards.status_code == 200
     assert [a["place_min"] for a in awards.json() if a["category_id"] == poomsae_category["id"]] == [None]
 
 

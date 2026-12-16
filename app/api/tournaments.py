@@ -5,17 +5,17 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app import clock
+from app.api._common import commit_and_refresh, reject_emptied
 from app.api.lifecycle import (
     VISIBLE_TO_PUBLIC,
-    is_hidden_from_public,
     require_all_matches_played,
     require_draft_for_correction_window,
     require_draft_for_match_duration,
     require_draft_for_ranking_points,
     require_not_started_for_matches_start,
     require_registration_deadline_in_the_future,
-    require_results_known,
     require_tournament_status,
+    tournament_with_results_or_404,
 )
 from app.api_docs import TAG_TOURNAMENTS, errors
 from app.auth import ADMIN_ONLY, OPTIONAL_TOKEN, is_admin_request
@@ -35,7 +35,7 @@ from app.services.category_structure import add_default_structure, sync_categori
 from app.services.queue import add_default_areas, distribute_matches
 from app.services.registrants import close_weigh_in
 from app.services.results import club_ranking, list_podiums
-from app.services.tournament_access import (  # noqa: F401 (los routers los importan de acá)
+from app.services.tournament_access import (  # noqa: F401
     get_tournament_or_404,
     get_visible_tournament_or_404,
     lock_tournament_or_404,
@@ -62,9 +62,7 @@ def create_tournament(payload: TournamentCreate, db: Session = Depends(get_db)):
     add_default_structure(tournament)
     add_default_areas(tournament)
     sync_categories(db, tournament)
-    db.commit()
-    db.refresh(tournament)
-    return tournament
+    return commit_and_refresh(db, tournament)
 
 
 @router.get(
@@ -109,9 +107,7 @@ def get_tournament(tournament_id: Int4, is_admin: bool = Depends(is_admin_reques
     responses=errors({404: "El torneo no existe (o está en preparación).", 409: "El torneo todavía no empezó."}),
 )
 def list_tournament_podiums(tournament_id: Int4, db: Session = Depends(get_db)):
-    tournament = get_visible_tournament_or_404(db, tournament_id, is_admin=False)
-    require_results_known(tournament)
-    return list_podiums(db, tournament)
+    return list_podiums(db, tournament_with_results_or_404(db, tournament_id, is_admin=False))
 
 
 @router.get(
@@ -129,9 +125,7 @@ def list_tournament_podiums(tournament_id: Int4, db: Session = Depends(get_db)):
     responses=errors({404: "El torneo no existe (o está en preparación).", 409: "El torneo todavía no empezó."}),
 )
 def get_tournament_ranking(tournament_id: Int4, db: Session = Depends(get_db)):
-    tournament = get_visible_tournament_or_404(db, tournament_id, is_admin=False)
-    require_results_known(tournament)
-    return club_ranking(db, tournament)
+    return club_ranking(db, tournament_with_results_or_404(db, tournament_id, is_admin=False))
 
 
 @router.patch(
@@ -165,10 +159,7 @@ def get_tournament_ranking(tournament_id: Int4, db: Session = Depends(get_db)):
 def update_tournament(tournament_id: Int4, payload: TournamentUpdate, db: Session = Depends(get_db)):
     tournament = lock_tournament_or_404(db, tournament_id)
     changes = payload.model_dump(exclude_unset=True)
-    nullable = ("registration_deadline", "matches_start_at")
-    emptied = [field for field, value in changes.items() if value is None and field not in nullable]
-    if emptied:
-        raise HTTPException(status_code=422, detail=f"Estos campos no pueden quedar vacíos: {', '.join(emptied)}")
+    reject_emptied(changes, nullable=("registration_deadline", "matches_start_at"))
     if any(field.startswith("points_") for field in changes):
         require_draft_for_ranking_points(tournament)
     if "date" in changes:
@@ -180,20 +171,17 @@ def update_tournament(tournament_id: Int4, payload: TournamentUpdate, db: Sessio
     if "matches_start_at" in changes:
         require_not_started_for_matches_start(tournament)
         if changes["matches_start_at"] is not None:
-            changes["matches_start_at"] = changes["matches_start_at"].astimezone(timezone.utc).replace(tzinfo=None)
+            changes["matches_start_at"] = _naive_utc(changes["matches_start_at"])
     if "registration_deadline" in changes:
-        changes["registration_deadline"] = _checked_deadline(tournament, changes["registration_deadline"])
+        changes["registration_deadline"] = _checked_deadline_as_stored(tournament, changes["registration_deadline"])
     if changes.keys() & {"date", "registration_deadline"}:
         _require_deadline_before_tournament_day(tournament, changes)
     for field, value in changes.items():
         setattr(tournament, field, value)
-    db.commit()
-    db.refresh(tournament)
-    return tournament
+    return commit_and_refresh(db, tournament)
 
 
-def _checked_deadline(tournament: Tournament, deadline: datetime | None) -> datetime | None:
-    """Valida la fecha límite nueva y la devuelve como se guarda: UTC sin zona."""
+def _checked_deadline_as_stored(tournament: Tournament, deadline: datetime | None) -> datetime | None:
     require_tournament_status(
         tournament,
         (TournamentStatus.DRAFT, TournamentStatus.REGISTRATION_OPEN),
@@ -207,12 +195,18 @@ def _checked_deadline(tournament: Tournament, deadline: datetime | None) -> date
         return None
     if deadline <= clock.utc_now():
         raise HTTPException(status_code=422, detail="La fecha límite de inscripción debe ser futura")
-    return deadline.astimezone(timezone.utc).replace(tzinfo=None)
+    return _naive_utc(deadline)
+
+
+def _naive_utc(moment: datetime) -> datetime:
+    return moment.astimezone(timezone.utc).replace(tzinfo=None)
+
+
+def _write_weigh_in_statuses_the_draw_reads(db: Session) -> None:
+    db.flush()
 
 
 def _require_same_year_if_there_are_registrations(db: Session, tournament: Tournament, new_date) -> None:
-    # Ages are counted by the tournament's year (Art. 4 WT): another year would move every registered athlete out of
-    # (or into) their age division without anyone checking.
     if new_date.year == tournament.date.year:
         return
     has_registrations = db.scalar(
@@ -227,8 +221,8 @@ def _require_same_year_if_there_are_registrations(db: Session, tournament: Tourn
 
 
 def _require_deadline_before_tournament_day(tournament: Tournament, changes: dict) -> None:
-    # Once registration closed the deadline is history: a postponed tournament can still change its date.
-    if tournament.status not in (TournamentStatus.DRAFT, TournamentStatus.REGISTRATION_OPEN):
+    registration_already_closed = tournament.status not in (TournamentStatus.DRAFT, TournamentStatus.REGISTRATION_OPEN)
+    if registration_already_closed:
         return
     deadline = changes.get("registration_deadline", tournament.registration_deadline)
     day = changes.get("date", tournament.date)
@@ -260,9 +254,7 @@ def open_registration(tournament_id: Int4, db: Session = Depends(get_db)):
     )
     require_registration_deadline_in_the_future(tournament)
     tournament.stored_status = TournamentStatus.REGISTRATION_OPEN
-    db.commit()
-    db.refresh(tournament)
-    return tournament
+    return commit_and_refresh(db, tournament)
 
 
 @router.post(
@@ -279,10 +271,8 @@ def open_registration(tournament_id: Int4, db: Session = Depends(get_db)):
 def close_registration(tournament_id: Int4, db: Session = Depends(get_db)):
     tournament = lock_tournament_or_404(db, tournament_id)
     require_tournament_status(tournament, TournamentStatus.REGISTRATION_OPEN, "Las inscripciones no están abiertas")
-    tournament.registration_deadline = clock.utc_now().replace(tzinfo=None)
-    db.commit()
-    db.refresh(tournament)
-    return tournament
+    tournament.registration_deadline = clock.utc_now_naive()
+    return commit_and_refresh(db, tournament)
 
 
 @router.post(
@@ -308,8 +298,7 @@ def start_tournament(tournament_id: Int4, db: Session = Depends(get_db)):
     require_tournament_status(tournament, TournamentStatus.WEIGH_IN, "El torneo solo se inicia desde el pesaje")
     tournament.stored_status = TournamentStatus.IN_PROGRESS
     not_weighed_in = close_weigh_in(db, tournament_id)
-    db.flush()  # el sorteo lee los estados de pesaje desde la base
-    # Un solo conteo: un torneo tiene ~200 categorías y la mayoría quedan con 0 o 1 inscrito.
+    _write_weigh_in_statuses_the_draw_reads(db)
     registrations_per_category = dict(
         db.execute(
             select(Registration.category_id, func.count())
@@ -322,9 +311,7 @@ def start_tournament(tournament_id: Int4, db: Session = Depends(get_db)):
         if not category.is_festival and not category.is_poomsae and registrations_per_category.get(category.id, 0) >= 2:
             generate_bracket(db, category)
     distribute_matches(db, tournament)
-    db.commit()
-    db.refresh(tournament)
-    started = TournamentRead.model_validate(tournament).model_dump()
+    started = TournamentRead.model_validate(commit_and_refresh(db, tournament)).model_dump()
     return TournamentStartRead(**started, not_weighed_in=not_weighed_in)
 
 
@@ -344,6 +331,4 @@ def finish_tournament(tournament_id: Int4, db: Session = Depends(get_db)):
     require_tournament_status(tournament, TournamentStatus.IN_PROGRESS, "Solo se puede finalizar un torneo en curso")
     require_all_matches_played(tournament)
     tournament.stored_status = TournamentStatus.FINISHED
-    db.commit()
-    db.refresh(tournament)
-    return tournament
+    return commit_and_refresh(db, tournament)

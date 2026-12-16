@@ -6,23 +6,8 @@ from fastapi import FastAPI
 from fastapi.responses import RedirectResponse
 
 from app.api import (
-    account,
-    accounts,
-    areas,
-    athletes,
-    auth,
-    awards,
-    brackets,
-    categories,
-    category_structure,
-    clubs,
-    exhibition,
-    live,
-    matches,
-    outbox,
-    registrations,
-    team_users,
-    tournaments,
+    account, accounts, areas, athletes, auth, awards, brackets, categories, category_structure, clubs, exhibition, live,
+    matches, outbox, registrations, team_users, tournaments,
 )
 from app.api_docs import API_DESCRIPTION, TAG_SYSTEM, TAGS_METADATA
 from app.config import check_production_settings, closing_emails_watcher_enabled, cors_origins
@@ -38,12 +23,11 @@ check_production_settings()
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
-    """Arranca el vigilante de los correos de cierre y lo para al apagar (DECISIONS 2026-12-04, correos con Brevo)."""
     if not closing_emails_watcher_enabled():
         yield
         return
-    mailer = mailer_from_env()  # una clave sin remitente impide el arranque; un solo mailer (y su conexión) para todo el proceso
-    task = asyncio.create_task(watch(get_session_factory(), lambda: mailer))
+    process_wide_mailer = mailer_from_env()
+    task = asyncio.create_task(watch(get_session_factory(), lambda: process_wide_mailer))
     yield
     task.cancel()
     with contextlib.suppress(asyncio.CancelledError):
@@ -61,23 +45,12 @@ app = FastAPI(
 add_cors(app, cors_origins())
 add_error_handlers(app)
 
-app.include_router(auth.router)
-app.include_router(clubs.router)
-app.include_router(athletes.router)
-app.include_router(tournaments.router)
-app.include_router(categories.router)
-app.include_router(category_structure.router)
-app.include_router(registrations.router)
-app.include_router(brackets.router)
-app.include_router(exhibition.router)
-app.include_router(matches.router)
-app.include_router(areas.router)
-app.include_router(live.router)
-app.include_router(team_users.router)
-app.include_router(awards.router)
-app.include_router(account.router)
-app.include_router(accounts.router)
-app.include_router(outbox.router)
+ROUTERS_IN_DOCS_ORDER = (
+    auth, clubs, athletes, tournaments, categories, category_structure, registrations, brackets, exhibition, matches,
+    areas, live, team_users, awards, account, accounts, outbox,
+)
+for module in ROUTERS_IN_DOCS_ORDER:
+    app.include_router(module.router)
 
 
 @app.get("/", include_in_schema=False)

@@ -1,10 +1,3 @@
-"""drop legacy columns
-
-Revision ID: e5c7a3f90b18
-Revises: d9b4e6a1c207
-Create Date: 2026-11-26 10:00:00.000000
-
-"""
 from typing import Sequence, Union
 
 from alembic import op
@@ -12,7 +5,6 @@ import sqlalchemy as sa
 from sqlalchemy.dialects import postgresql
 
 
-# revision identifiers, used by Alembic.
 revision: str = 'e5c7a3f90b18'
 down_revision: Union[str, Sequence[str], None] = 'd9b4e6a1c207'
 branch_labels: Union[str, Sequence[str], None] = None
@@ -20,7 +12,6 @@ depends_on: Union[str, Sequence[str], None] = None
 
 
 def existing_enum(name: str, *values: str):
-    """Enum que ya existe en Postgres (lo crearon migraciones anteriores): no se vuelve a crear."""
     return sa.Enum(*values, name=name).with_variant(postgresql.ENUM(*values, name=name, create_type=False), 'postgresql')
 
 
@@ -28,8 +19,6 @@ GRADE = existing_enum('grade', 'KUP_10', 'KUP_9', 'KUP_8', 'KUP_7', 'KUP_6', 'KU
 
 
 def upgrade() -> None:
-    """Upgrade schema."""
-    # Las bases se vaciaron el 2026-11-26: ya no hay datos de versiones anteriores, así que se puede borrar.
     with op.batch_alter_table('athletes') as batch:
         batch.drop_column('belt_rank')
         batch.alter_column('grade', existing_type=GRADE, nullable=False)
@@ -41,7 +30,6 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    """Downgrade schema."""
     belt_group = sa.Enum('COLOR', 'BLACK', name='beltgroup')
     belt_group.create(op.get_bind(), checkfirst=True)
     with op.batch_alter_table('categories') as batch:

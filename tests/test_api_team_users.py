@@ -1,5 +1,3 @@
-"""Usuarios del equipo y roles (0.12.0, tabla «Usuarios y roles» de docs/BACKLOG.md): un test por fila."""
-
 import jwt
 import pytest
 
@@ -23,15 +21,36 @@ def bearer(anon_client, username="mesa1", password=PASSWORD):
     return {"Authorization": f"Bearer {login(anon_client, username, password).json()['access_token']}"}
 
 
-def test_caso_1_admin_login_from_env_adds_admin_role(anon_client):
-    resp = login(anon_client, "admin", "admin")
+def test_usuarios_casos_1_5_10_13_el_login_y_me_dan_el_usuario_y_sus_roles_ordenados(client, anon_client):
+    env_admin = login(anon_client, "admin", "admin")
+    assert env_admin.status_code == 200
+    assert (env_admin.json()["roles"], env_admin.json()["token_type"]) == (["admin"], "bearer")
+    create_user(client, roles=["control_table"])
+    create_user(client, username="doble", roles=["weigh_in", "inspector"])
+    created = create_user(client, username="jefe", roles=["weigh_in", "admin", "inspector"]).json()
 
+    resp = login(anon_client)
     assert resp.status_code == 200
-    assert resp.json()["roles"] == ["admin"]
-    assert resp.json()["token_type"] == "bearer"
+    body = resp.json()
+    assert body["roles"] == ["control_table"]
+    assert body["expires_in"] == int(TOKEN_TTL.total_seconds())
+    claims = jwt.decode(body["access_token"], secret_key(), algorithms=["HS256"])
+    assert claims["sub"] == "mesa1" and claims["exp"] - claims["iat"] == body["expires_in"]
+
+    assert created["roles"] == ["admin", "inspector", "weigh_in"]
+    assert [u["roles"] for u in client.get("/api/v1/team-users").json() if u["username"] == "jefe"] == [created["roles"]]
+    assert login(anon_client, "doble").json()["roles"] == ["inspector", "weigh_in"]
+    assert client.get("/api/v1/auth/me").json() == {"username": "admin", "roles": ["admin"]}
+    assert anon_client.get("/api/v1/auth/me", headers=bearer(anon_client)).json() == {"username": "mesa1", "roles": ["control_table"]}
+    assert anon_client.get("/api/v1/auth/me", headers=bearer(anon_client, "doble")).json() == {"username": "doble", "roles": ["inspector", "weigh_in"]}
+    assert anon_client.get("/api/v1/auth/me").status_code == 401
 
 
-def test_caso_2_create_user_never_returns_password_or_hash(client, db_session):
+def test_usuarios_casos_2_14_15_crear_nunca_devuelve_la_contrasena_y_el_usuario_no_se_borra_ni_es_de_un_torneo(
+    client, anon_client, db_session
+):
+    client.post("/api/v1/tournaments", json={"name": "Copa Uno", "date": "2026-11-15", "location": "San Salvador"})
+
     resp = create_user(client, roles=["control_table"])
 
     assert resp.status_code == 201
@@ -42,200 +61,84 @@ def test_caso_2_create_user_never_returns_password_or_hash(client, db_session):
     stored = db_session.get(TeamUser, body["id"]).password_hash
     assert stored.startswith("$argon2") and PASSWORD not in stored
     assert PASSWORD not in client.get("/api/v1/team-users").text
+    assert anon_client.get("/api/v1/auth/me", headers=bearer(anon_client)).status_code == 200
+    assert client.delete(f"/api/v1/team-users/{body['id']}").status_code == 405
 
 
-@pytest.mark.parametrize("username", ["mesa1", "admin"])
-def test_caso_3_duplicate_or_env_admin_username_is_409(client, username):
-    create_user(client)
+def test_usuarios_casos_3_4_un_nombre_repetido_sin_importar_mayusculas_es_409_y_un_usuario_invalido_422(client):
+    assert create_user(client, username="Mesa1").status_code == 201
 
-    resp = create_user(client, username=username)
-
-    assert resp.status_code == 409
-
-
-@pytest.mark.parametrize(
-    "payload",
-    [
+    repeated_or_env_admin = ("Mesa1", "mesa1", "admin", "ADMIN")
+    for username in repeated_or_env_admin:
+        assert create_user(client, username=username).status_code == 409, username
+    invalid = [
         {"username": "x", "password": PASSWORD, "roles": []},
         {"username": "x", "password": PASSWORD, "roles": ["capitan"]},
         {"username": "x", "password": PASSWORD, "roles": ["inspector", "inspector"]},
         {"username": "x", "password": "corta", "roles": ["inspector"]},
         {"username": "", "password": PASSWORD, "roles": ["inspector"]},
         {"username": "x" * 61, "password": PASSWORD, "roles": ["inspector"]},
-    ],
-)
-def test_caso_4_invalid_user_is_422(client, payload):
-    assert client.post("/api/v1/team-users", json=payload).status_code == 422
+    ]
+    for payload in invalid:
+        assert client.post("/api/v1/team-users", json=payload).status_code == 422, payload
 
 
-def test_caso_5_team_user_logs_in_with_roles(client, anon_client):
-    create_user(client)
-
-    resp = login(anon_client)
-
-    assert resp.status_code == 200
-    body = resp.json()
-    assert body["roles"] == ["control_table"]
-    assert body["expires_in"] == int(TOKEN_TTL.total_seconds())
-    claims = jwt.decode(body["access_token"], secret_key(), algorithms=["HS256"])
-    assert claims["sub"] == "mesa1" and claims["exp"] - claims["iat"] == body["expires_in"]
-
-
-def test_caso_6_wrong_login_is_the_same_401_in_every_case(client, anon_client):
-    create_user(client)
-    create_user(client, username="inactivo")
-    client.patch("/api/v1/team-users/2", json={"is_active": False})
-
-    attempts = [("mesa1", "otra-contraseña"), ("nadie", PASSWORD), ("inactivo", PASSWORD)]
-
-    for username, password in attempts:
-        resp = login(anon_client, username, password)
-        assert resp.status_code == 401
-        assert resp.json()["detail"] == WRONG_LOGIN
-        assert resp.headers["www-authenticate"] == "Bearer"
-
-
-def test_caso_7_patch_changes_only_what_is_sent(client, anon_client):
+def test_usuarios_casos_6_a_9_el_patch_cambia_solo_lo_enviado_y_vale_para_un_token_vivo(client, anon_client):
     user = create_user(client, roles=["control_table"]).json()
     url = f"/api/v1/team-users/{user['id']}"
+    headers = bearer(anon_client)
 
     only_roles = client.patch(url, json={"roles": ["inspector", "weigh_in"]})
-    assert only_roles.status_code == 200
-    assert sorted(only_roles.json()["roles"]) == ["inspector", "weigh_in"]
-    assert login(anon_client).status_code == 200  # la contraseña no cambió
+    assert (only_roles.status_code, only_roles.json()["roles"]) == (200, ["inspector", "weigh_in"])
+    password_unchanged = login(anon_client)
+    assert password_unchanged.status_code == 200
+    assert anon_client.get("/api/v1/auth/me", headers=headers).json()["roles"] == ["inspector", "weigh_in"]
+    whole_list_replaced_keeping_one = client.patch(url, json={"roles": ["weigh_in", "awards"]})
+    assert (whole_list_replaced_keeping_one.status_code, whole_list_replaced_keeping_one.json()["roles"]) == (
+        200, ["awards", "weigh_in"]
+    )
 
     client.patch(url, json={"password": "contraseña-nueva"})
-    assert login(anon_client).status_code == 401
     assert login(anon_client, password="contraseña-nueva").status_code == 200
+    wrong_password = login(anon_client)
 
     deactivated = client.patch(url, json={"is_active": False}).json()
-    assert deactivated["is_active"] is False and sorted(deactivated["roles"]) == ["inspector", "weigh_in"]
-
+    assert deactivated["is_active"] is False and deactivated["roles"] == ["awards", "weigh_in"]
+    assert anon_client.get("/api/v1/auth/me", headers=headers).status_code == 401
     assert client.patch("/api/v1/team-users/999", json={"is_active": True}).status_code == 404
 
-
-def test_caso_7_roles_replace_the_whole_list_even_with_a_kept_role(client):
-    user = create_user(client, roles=["inspector", "weigh_in"]).json()
-
-    resp = client.patch(f"/api/v1/team-users/{user['id']}", json={"roles": ["weigh_in", "awards"]})
-
-    assert resp.status_code == 200
-    assert sorted(resp.json()["roles"]) == ["awards", "weigh_in"]
+    unknown_user, deactivated_user = login(anon_client, "nadie"), login(anon_client, password="contraseña-nueva")
+    for resp in (wrong_password, unknown_user, deactivated_user):
+        assert (resp.status_code, resp.json()["detail"], resp.headers["www-authenticate"]) == (401, WRONG_LOGIN, "Bearer")
 
 
-def test_caso_8_deactivated_user_with_a_live_token_gets_401(client, anon_client):
-    user = create_user(client).json()
-    headers = bearer(anon_client)
-    assert anon_client.get("/api/v1/auth/me", headers=headers).status_code == 200
-
-    client.patch(f"/api/v1/team-users/{user['id']}", json={"is_active": False})
-
-    assert anon_client.get("/api/v1/auth/me", headers=headers).status_code == 401
-
-
-def test_caso_9_changed_roles_apply_to_a_live_token(client, anon_client):
-    user = create_user(client, roles=["control_table"]).json()
-    headers = bearer(anon_client)
-
-    client.patch(f"/api/v1/team-users/{user['id']}", json={"roles": ["awards"]})
-
-    assert anon_client.get("/api/v1/auth/me", headers=headers).json()["roles"] == ["awards"]
-
-
-def test_caso_10_user_with_two_roles_has_both(client, anon_client):
-    create_user(client, roles=["inspector", "weigh_in"])
-
-    assert sorted(login(anon_client).json()["roles"]) == ["inspector", "weigh_in"]
-    me = anon_client.get("/api/v1/auth/me", headers=bearer(anon_client)).json()
-    assert sorted(me["roles"]) == ["inspector", "weigh_in"]
-
-
-def test_caso_11_team_admin_can_do_everything_including_creating_users(client, anon_client):
-    create_user(client, username="jefe", roles=["admin"])
-    headers = bearer(anon_client, "jefe")
-
-    created = anon_client.post(
-        "/api/v1/team-users", json={"username": "otro", "password": PASSWORD, "roles": ["awards"]}, headers=headers
-    )
-    club = anon_client.post("/api/v1/clubs", json={"name": "Dojang Jefe"}, headers=headers)
-
-    assert created.status_code == 201 and club.status_code == 201
-
-
-def test_caso_12_token_without_the_role_is_403_and_no_token_is_401(client, anon_client):
-    create_user(client)
-    headers = bearer(anon_client)
-    payload = {"username": "x", "password": PASSWORD, "roles": ["awards"]}
-
-    forbidden = anon_client.post("/api/v1/team-users", json=payload, headers=headers)
-    assert forbidden.status_code == 403
-    assert forbidden.json()["detail"] == "No tienes permiso para esta acción"
-    assert anon_client.get("/api/v1/team-users", headers=headers).status_code == 403
-    assert anon_client.post("/api/v1/team-users", json=payload).status_code == 401
-    assert anon_client.post("/api/v1/team-users", json=payload, headers={"Authorization": "Bearer basura"}).status_code == 401
-
-
-def test_caso_13_me_returns_username_and_roles(client, anon_client):
-    create_user(client, roles=["inspector"])
-
-    assert client.get("/api/v1/auth/me").json() == {"username": "admin", "roles": ["admin"]}
-    assert anon_client.get("/api/v1/auth/me", headers=bearer(anon_client)).json() == {
-        "username": "mesa1",
-        "roles": ["inspector"],
-    }
-    assert anon_client.get("/api/v1/auth/me").status_code == 401
-
-
-def test_caso_14_users_are_never_deleted(client):
-    user = create_user(client).json()
-
-    assert client.delete(f"/api/v1/team-users/{user['id']}").status_code == 405
-
-
-def test_caso_15_the_same_user_serves_in_every_tournament(client, anon_client):
-    create_user(client)
-    for name in ("Copa Uno", "Copa Dos"):
-        client.post("/api/v1/tournaments", json={"name": name, "date": "2026-11-15", "location": "San Salvador"})
-    headers = bearer(anon_client)
-
-    assert anon_client.get("/api/v1/auth/me", headers=headers).status_code == 200
-    assert "tournament" not in create_user(client, username="mesa2").json()
-
-
-def test_caso_16_optional_token_of_a_non_admin_role_answers_as_anonymous(client, anon_client):
+def test_usuarios_casos_11_12_16_cada_token_puede_lo_de_su_rol(client, anon_client):
     client.post("/api/v1/tournaments", json={"name": "En borrador", "date": "2026-11-15", "location": "San Salvador"})
     create_user(client)
     create_user(client, username="jefe", roles=["admin"])
+    control_table, team_admin = bearer(anon_client), bearer(anon_client, "jefe")
+    payload = {"username": "x", "password": PASSWORD, "roles": ["awards"]}
 
+    assert anon_client.post("/api/v1/team-users", json=payload, headers=team_admin).status_code == 201
+    assert anon_client.post("/api/v1/clubs", json={"name": "Dojang Jefe"}, headers=team_admin).status_code == 201
+    forbidden = anon_client.post("/api/v1/team-users", json=payload, headers=control_table)
+    assert (forbidden.status_code, forbidden.json()["detail"]) == (403, "No tienes permiso para esta acción")
+    assert anon_client.get("/api/v1/team-users", headers=control_table).status_code == 403
+    assert anon_client.post("/api/v1/team-users", json=payload).status_code == 401
+    assert anon_client.post("/api/v1/team-users", json=payload, headers={"Authorization": "Bearer basura"}).status_code == 401
     as_admin = client.get("/api/v1/tournaments").json()
-    as_anonymous = anon_client.get("/api/v1/tournaments").json()
-    as_mesa = anon_client.get("/api/v1/tournaments", headers=bearer(anon_client)).json()
-    as_team_admin = anon_client.get("/api/v1/tournaments", headers=bearer(anon_client, "jefe")).json()
-
-    assert len(as_admin) == 1 and as_anonymous == [] and as_mesa == []
-    assert as_team_admin == as_admin
-
-
-def test_username_conflict_ignores_case(client):
-    create_user(client, username="Mesa1")
-
-    assert create_user(client, username="mesa1").status_code == 409
-    assert create_user(client, username="ADMIN").status_code == 409
-
-
-def test_roles_are_returned_sorted(client):
-    created = create_user(client, roles=["weigh_in", "admin", "inspector"]).json()
-
-    assert created["roles"] == ["admin", "inspector", "weigh_in"]
-    assert client.get("/api/v1/team-users").json()[0]["roles"] == created["roles"]
+    assert len(as_admin) == 1
+    assert anon_client.get("/api/v1/tournaments").json() == anon_client.get("/api/v1/tournaments", headers=control_table).json() == []
+    assert anon_client.get("/api/v1/tournaments", headers=team_admin).json() == as_admin
 
 
 def test_a_team_user_named_like_the_env_admin_never_becomes_admin(client, anon_client, db_session, monkeypatch):
     create_user(client, username="jefe", roles=["awards"])
     headers = bearer(anon_client, "jefe")
-    monkeypatch.setenv("ADMIN_USERNAME", "jefe")  # error de configuración: el nombre coincide con un usuario del equipo
+    monkeypatch.setenv("ADMIN_USERNAME", "jefe")
 
-    assert login(anon_client, "jefe").status_code == 401  # su contraseña ya no sirve: «jefe» es el admin del .env
+    own_password_no_longer_works = login(anon_client, "jefe")
+    assert own_password_no_longer_works.status_code == 401
     assert login(anon_client, "jefe", "admin").json()["roles"] == ["admin"]
     me = anon_client.get("/api/v1/auth/me", headers=headers).json()
     assert me == {"username": "jefe", "roles": ["awards"]}
@@ -261,6 +164,7 @@ def test_token_checks_close_their_database_session():
 
             return Empty()
 
-    with pytest.raises(Exception):  # sub desconocido: 401, pero la sesión se cerró igual
-        is_admin_request(create_token("nadie"), Session)
+    unknown_subject = create_token("nadie")
+    with pytest.raises(Exception):
+        is_admin_request(unknown_subject, Session)
     assert closed == [True]

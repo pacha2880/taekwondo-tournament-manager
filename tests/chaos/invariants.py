@@ -1,10 +1,3 @@
-"""Invariantes que la base tiene que cumplir después de cualquier secuencia de requests.
-
-Leen la base directamente (no la API) para no depender de lo que la API elige mostrar. Cada función devuelve la lista
-de violaciones en texto, vacía si todo está bien: así un test unitario puede armar datos rotos a mano y ver que se
-detectan.
-"""
-
 from collections import Counter
 
 from sqlalchemy import select
@@ -114,11 +107,11 @@ def bracket_violations(db: Session, tournament: Tournament) -> list[str]:
     registrations_by_category = {}
     for registration in _registrations(db, tournament):
         registrations_by_category.setdefault(registration.category_id, []).append(registration)
-    # Solo hace falta mirar las categorías con llave o con 2 o más inscritos: ~200 categorías, casi todas vacías.
     for category in sorted(tournament.categories, key=lambda c: c.id):
         bracket = brackets.get(category.id)
         registrations = registrations_by_category.get(category.id, [])
-        if bracket is None and len(registrations) < 2:
+        nothing_to_check_in_an_empty_category_without_bracket = bracket is None and len(registrations) < 2
+        if nothing_to_check_in_an_empty_category_without_bracket:
             continue
         should_have_bracket = (
             tournament.status in STARTED and not category.is_festival and not category.is_poomsae and len(registrations) >= 2
@@ -192,10 +185,11 @@ def _match_problems(db: Session, match: Match, by_id: dict, disqualified: set[in
             problems.append(f"round {r.round_number} {r.red_points}-{r.blue_points} con ganador {r.round_winner_id}")
     wins = Counter(r.round_winner_id for r in rounds)
 
+    abandoned_with_rounds = match.status == MatchStatus.FINISHED and match.forfeited_athlete_id is not None
     if match.status == MatchStatus.PENDING:
         if winner is not None or any(count >= rounds_to_win for count in wins.values()):
             problems.append("pendiente con ganador")
-    elif match.status == MatchStatus.FINISHED and match.forfeited_athlete_id is not None:  # abandono con rounds
+    elif abandoned_with_rounds:
         if len(sides) != 2 or winner is None or not rounds or wins[_other(match, winner)] >= rounds_to_win:
             problems.append(f"abandono mal registrado ({dict(wins)})")
     elif match.status == MatchStatus.FINISHED:

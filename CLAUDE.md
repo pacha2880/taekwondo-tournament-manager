@@ -3,7 +3,29 @@
 Sistema de torneos de taekwondo: solo una API JSON en FastAPI (`/api/v1`); la interfaz es un frontend externo. El porqué de
 cada decisión no obvia está en `docs/DECISIONS.md`, el roadmap en `docs/BACKLOG.md`, la guía para quien
 consume la API en `docs/API.md`, y la instalación y el versionado en `README.md`. Las reglas de cada área
-están en `.claude/rules/` y se cargan solas al tocar esos archivos.
+están en `.claude/rules/` y se cargan solas al tocar esos archivos. Críticas a reglas y riesgos pendientes de
+decidir (revisión del 2026-12-16): `docs/REVISION.md`; leerlo antes de la 0.14.0.
+
+## Mapa del código
+
+El código no tiene comentarios ni docstrings: para ubicarse, leer los nombres (`grep -n '^def \|^class ' app/**/*.py`)
+y este mapa.
+
+- `app/api/`: un router por recurso. Solo HTTP: valida, bloquea el torneo, llama al servicio y traduce errores a
+  códigos. Ayudas comunes en `_common.py`; reglas de estado del torneo en `lifecycle.py`.
+- `app/services/`: las reglas de negocio (varias lanzan `HTTPException` directo; `accounts.py` también define
+  dependencias). Las tablas de casos que implementan están en `docs/BACKLOG.md`.
+- `app/models.py` (tablas y enums), `app/schemas.py` (entrada y salida de la API, y textos de `/docs`),
+  `app/api_docs.py` (portada de `/docs`), `alembic/` (migraciones).
+- `tests/`: uno por área, `test_api_*` contra la API con SQLite en memoria; el nombre del test (`..._caso_N`) apunta a la
+  fila de la tabla de casos del BACKLOG. Fixtures compartidos en `conftest.py`; escenarios armados en `*_scene.py` y
+  `schedule_fixtures.py`. `tests/simulation` (simulador con semillas) y `tests/chaos` (Hypothesis, solo Postgres)
+  tienen sus reglas en `.claude/rules/tests-aleatorios.md`.
+- `scripts/`: datos de demo (`seed_demo_api.py`), borrar todo (`reset_data.py`) y carga del stream en vivo.
+- Sin comentarios ni docstrings en `app/`, `tests/`, `alembic/` ni `scripts/` (decisión del 2026-12-16): lo que dirían
+  va en nombres, constantes y funciones con nombre, y en el nombre del test; el porqué que no cabe en código, en
+  `docs/DECISIONS.md`. Solo quedan las directivas (`# noqa`) y `__doc__ = "..."` en enums y modelos que describen
+  `/docs` (es contrato).
 
 ## Verificación de cada cambio
 
@@ -37,8 +59,11 @@ Cada pedido de cambio del usuario se dimensiona primero (S, M o L) con la skill 
   `.../close-registration`, `.../start` y `.../finish`, nunca con `PATCH`. `weigh_in` no se guarda: lo calcula
   `current_status` (`app/models.py`) al vencer la fecha límite; leer `tournament.status` ya lo aplica, escribir va a
   `stored_status`. En los tests, la hora se controla con el fixture `clock`.
-- Escritura que revisa el estado del torneo antes de cambiar algo: `lock_tournament_or_404` (`app/api/tournaments.py`), que bloquea la fila hasta el commit; sin eso, dos requests a la vez pasan los dos la revisión.
+- Escritura que revisa el estado del torneo antes de cambiar algo: `lock_tournament_or_404` (`app/services/tournament_access.py`), que bloquea la fila hasta el commit; sin eso, dos requests a la vez pasan los dos la revisión.
 - Formato de CI: solo `CI_REGEX` de `app/schemas.py`.
+- En los routers, `app/api/_common.py`: `get_or_404`, `lock_and_reread_or_404` (bloquea el torneo y relee la fila),
+  `commit_and_refresh`, `reject_emptied` (422 de `PATCH` a `null`) y `errors_as_http` (excepción del servicio → código).
+- Hora UTC sin zona, como se guardan las columnas `DateTime`: `clock.utc_now_naive()`.
 
 ## Idioma
 

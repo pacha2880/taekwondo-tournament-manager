@@ -1,19 +1,11 @@
-"""Permisos por rol al azar (0.12.0): sobre un torneo chico, cada acción la hace un usuario al azar (sin token, un rol,
-dos roles, admin del equipo o admin del `.env`) contra un endpoint al azar, en cada etapa del torneo.
-
-No importa `app`: el oráculo es `tests/permissions.py`, la tabla del backlog. Invariantes (códigos `G1`..`G3` del README):
-G1 una acción permitida al rol nunca da 401 ni 403; G2 una no permitida siempre da 403 (401 sin token); G3 nunca un 5xx;
-G4 una lectura pública responde lo mismo (código y cuerpo) con el token de un rol que no es admin que sin token (una lectura pública puede
-dar 403 por una regla de negocio, como la lista de inscritos antes del pesaje, pero igual para todos).
-"""
-
 import random
 
 from tests.permissions import ADMIN, ANYONE, PERMISSIONS, TEAM_ROLES, can
 
 LIFECYCLE_ACTIONS = ("open-registration", "close-registration", "start", "finish")
-# El stream no termina nunca; el login y las acciones de ciclo de vida las maneja la simulación misma.
-NOT_RANDOM = {("GET", "/api/v1/tournaments/{tournament_id}/live/stream"), ("POST", "/api/v1/auth/login")}
+ENDLESS_STREAM = ("GET", "/api/v1/tournaments/{tournament_id}/live/stream")
+LOGIN_DONE_BY_THE_SIMULATION = ("POST", "/api/v1/auth/login")
+NOT_RANDOM = {ENDLESS_STREAM, LOGIN_DONE_BY_THE_SIMULATION}
 ACTIONS_PER_STAGE = 25
 UNKNOWN_ID = 999_999
 
@@ -23,7 +15,7 @@ class RoleSimulation:
         self.rng = random.Random(f"roles-{seed}")
         self.admin = client
         self.anon = anon_client
-        self.viewers: list[tuple[frozenset[str] | None, dict]] = [(None, {})]  # (roles, headers)
+        self.viewers: list[tuple[frozenset[str] | None, dict]] = [(None, {})]
         self.ids: dict[str, list[int]] = {}
         self.actions = sorted(set(PERMISSIONS) - NOT_RANDOM - {("POST", f"/api/v1/tournaments/{{tournament_id}}/{a}") for a in LIFECYCLE_ACTIONS})
         self.checked = 0
@@ -46,7 +38,8 @@ class RoleSimulation:
             username, password = f"rol{index}", f"clave-{self.rng.randrange(10**8)}"
             self.api("POST", "/team-users", 201, json={"username": username, "password": password, "roles": sorted(roles)})
             self.viewers.append((frozenset(roles), self.login(username, password)))
-        self.viewers.append((frozenset({ADMIN}), dict(self.admin.headers)))  # el admin del `.env`
+        env_admin_headers = dict(self.admin.headers)
+        self.viewers.append((frozenset({ADMIN}), env_admin_headers))
 
     def create_scene(self) -> None:
         club = self.api("POST", "/clubs", 201, json={"name": "Dojang Roles"})

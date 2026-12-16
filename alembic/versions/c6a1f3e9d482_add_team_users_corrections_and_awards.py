@@ -1,30 +1,19 @@
-"""add team users and roles, match corrections, win method, who did each action, award delivery, correction window
-
-Revision ID: c6a1f3e9d482
-Revises: b2d7f4a91c38
-Create Date: 2026-12-04 18:00:00.000000
-
-"""
 from typing import Sequence, Union
 
 from alembic import op
 import sqlalchemy as sa
 
 
-# revision identifiers, used by Alembic.
 revision: str = 'c6a1f3e9d482'
 down_revision: Union[str, Sequence[str], None] = 'b2d7f4a91c38'
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
-# SQLAlchemy guarda los NOMBRES del enum (en mayúscula).
 win_method = sa.Enum('POINTS', 'WITHDRAWAL', 'DISQUALIFICATION', name='winmethod')
 team_role = sa.Enum('ADMIN', 'CONTROL_TABLE', 'INSPECTOR', 'WEIGH_IN', 'AWARDS', name='teamrole')
 
 
 def upgrade() -> None:
-    """Upgrade schema. Todo aditivo: tablas nuevas, columnas opcionales o con valor por defecto, y el backfill de
-    `win_method`."""
     op.create_table(
         'team_users',
         sa.Column('id', sa.Integer(), nullable=False),
@@ -63,7 +52,6 @@ def upgrade() -> None:
     with op.batch_alter_table('matches') as batch:
         batch.add_column(sa.Column('win_method', win_method, nullable=True))
         batch.add_column(sa.Column('result_recorded_by', sa.String(length=60), nullable=True))
-    # Lo que ya está cargado: un `finished` se ganó por puntos; un `walkover` con retiro, por retiro.
     op.execute("UPDATE matches SET win_method = 'POINTS' WHERE status = 'FINISHED'")
     op.execute(
         "UPDATE matches SET win_method = 'WITHDRAWAL' WHERE status = 'WALKOVER' AND forfeited_athlete_id IS NOT NULL"
@@ -71,7 +59,6 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    """Downgrade schema."""
     with op.batch_alter_table('matches') as batch:
         batch.drop_column('result_recorded_by')
         batch.drop_column('win_method')

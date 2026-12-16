@@ -1,9 +1,3 @@
-"""Corre un `TournamentSpec` de punta a punta por la API y verifica los invariantes en cada etapa.
-
-Recibe clientes HTTP (hoy `TestClient`; mañana httpx contra un servidor) y una función para mover la hora de la app.
-Todo lo que decide al azar sale de `random.Random(spec.seed)`, así que la misma semilla repite el mismo torneo.
-"""
-
 import random
 from collections import Counter
 from datetime import timedelta
@@ -17,15 +11,12 @@ from tests.simulation.queue_actions import QueueActions
 FORFEIT_RATE = 0.06
 UNDO_FORFEIT_RATE = 0.3
 TIED_ROUND_RATE = 0.05
-# Los chequeos que cuestan un request extra se hacen en una muestra: cada request son ~50 ms.
 ELIGIBLE_CHECK_RATE = 0.3
 FINISHED_RESEND_RATE = 0.1
 PRIVATE_FIELDS = ("ci", "birth_date", "weight_kg", "first_weight_kg", "second_weight_kg")
 
 
 class Api:
-    """Llama a la API y falla si la respuesta no es la esperada. Ningún request puede dar 500 (L3)."""
-
     def __init__(self, client):
         self.client = client
 
@@ -46,14 +37,13 @@ class Api:
 
 class Simulation:
     def __init__(self, spec: TournamentSpec, client, anon_client, clock):
-        """`clock` es la hora de la app: `.now` (datetime con zona) y `.advance(**timedelta)`."""
         self.spec = spec
         self.api = Api(client)
         self.anon = Api(anon_client)
         self.clock = clock
         self.rng = random.Random(f"driver-{spec.seed}")
         self.tournament_id: int | None = None
-        self.registrations: dict[int, dict] = {}  # por athlete_id, con la categoría esperada en "category"
+        self.registrations: dict[int, dict] = {}
         self.athletes: dict[int, AthleteSpec] = {}
         self.seen_phase: dict[int, int] = {}
         self.queue = QueueActions(self)
@@ -74,8 +64,6 @@ class Simulation:
         self.finish()
         self.awards.after_finish()
 
-    # --- Preparación e inscripción --------------------------------------------------------------------------------
-
     def create_tournament(self) -> None:
         clubs = [self.api.post("/clubs", {"name": name}, expected=201)["id"] for name in self.spec.clubs]
         self.club_ids = clubs
@@ -86,10 +74,10 @@ class Simulation:
         )
         self.tournament_id = tournament["id"]
         url = f"/tournaments/{self.tournament_id}"
-        self.api.post(f"{url}/start", expected=409)  # L1
+        self.api.post(f"{url}/start", expected=409)
         if not self.spec.structure.is_default:
             last_group_id = self.api.get(f"{url}/category-structure")["grade_groups"][-1]["id"]
-            self.api.call("PUT", f"{url}/category-structure", json=self.spec.structure.put_payload(last_group_id))
+            self.api.call("PUT", f"{url}/category-structure", json=self.spec.structure.put_payload_without_festival(last_group_id))
         self.structure = self.api.get(f"{url}/category-structure")
         self.categories = self.api.get("/categories", params={"tournament_id": self.tournament_id})
         self.points = {
@@ -103,7 +91,7 @@ class Simulation:
     def register_athletes(self) -> None:
         url = f"/tournaments/{self.tournament_id}"
         assert self.api.get(url)["status"] == "draft", "L1: un torneo nuevo no nace en draft"
-        self.api.post(f"{url}/open-registration", expected=409)  # L1: sin fecha límite
+        self.api.post(f"{url}/open-registration", expected=409)
         deadline = self.clock.now + timedelta(days=30)
         self.api.call("PATCH", url, json={"registration_deadline": deadline.isoformat()})
         self.api.post(f"{url}/open-registration")
@@ -119,29 +107,27 @@ class Simulation:
             }
             athlete = self.api.post("/athletes", body, expected=201)
             category = inv.expected_category(athlete, self.structure, self.categories, TOURNAMENT_DATE.year)
-            if self.rng.random() < ELIGIBLE_CHECK_RATE:  # la inscripción ya confirma que encaja; esto, que encaja en una sola
+            if self.rng.random() < ELIGIBLE_CHECK_RATE:
                 eligible = self.api.get(f"/athletes/{athlete['id']}/eligible-categories", params={"tournament_id": self.tournament_id})
                 assert [c["id"] for c in eligible if c["discipline"] == "sparring"] == [category["id"]], f"I1: {spec.name} encaja en {[c['name'] for c in eligible]}, debería ser {category['name']}"
             if self.rng.random() < 0.1:
                 wrong = self.rng.choice([c for c in self.categories if c["id"] != category["id"]])
-                self.api.post("/registrations", {"athlete_id": athlete["id"], "category_id": wrong["id"]}, expected=422)  # I2
+                self.api.post("/registrations", {"athlete_id": athlete["id"], "category_id": wrong["id"]}, expected=422)
             registration = self.api.post("/registrations", {"athlete_id": athlete["id"], "category_id": category["id"]}, expected=201)
             if self.rng.random() < 0.05:
-                self.api.post("/registrations", {"athlete_id": athlete["id"], "category_id": category["id"]}, expected=409)  # I2
+                self.api.post("/registrations", {"athlete_id": athlete["id"], "category_id": category["id"]}, expected=409)
             registration["category"] = category
             self.registrations[athlete["id"]] = registration
             self.athletes[athlete["id"]] = spec
 
-    # --- Pesaje ---------------------------------------------------------------------------------------------------
-
     def weigh_in(self) -> None:
         url = f"/tournaments/{self.tournament_id}"
         some = next(iter(self.registrations.values()))
-        self.api.post(f"/registrations/{some['id']}/weigh-in", {"weight_kg": 40}, expected=409)  # L2: aún no es pesaje
+        self.api.post(f"/registrations/{some['id']}/weigh-in", {"weight_kg": 40}, expected=409)
         if self.rng.random() < 0.5:
             self.api.post(f"{url}/close-registration")
         else:
-            self.clock.advance(days=31)  # L1: `weigh_in` llega solo al vencer la fecha límite
+            self.clock.advance(days=31)
         assert self.api.get(url)["status"] == "weigh_in", "L1: el torneo no pasó a pesaje"
 
         for athlete_id, registration in self.rng.sample(list(self.registrations.items()), len(self.registrations)):
@@ -165,14 +151,12 @@ class Simulation:
                 status = self.api.post(f"{path}/disqualify")["weigh_in_status"]
                 assert status == "disqualified", f"W1: descalificar da {status}"
             if status in ("cleared", "disqualified"):
-                self.api.post(f"{path}/weigh-in", {"weight_kg": spec.weight_kg}, expected=409)  # W1: ya decidido
+                self.api.post(f"{path}/weigh-in", {"weight_kg": spec.weight_kg}, expected=409)
             registration["weigh_in_status"] = status
-
-    # --- Inicio y llaves ------------------------------------------------------------------------------------------
 
     def start(self) -> None:
         url = f"/tournaments/{self.tournament_id}"
-        self.api.get(f"{url}/podiums", expected=409)  # L2: resultados antes de empezar
+        self.api.get(f"{url}/podiums", expected=409)
         started = self.api.post(f"{url}/start")
         assert started["status"] == "in_progress"
         expected_no_show = {a for a, r in self.registrations.items() if r["weigh_in_status"] == "pending" and self.athletes[a].weigh_in_plan != "festival"}
@@ -197,7 +181,7 @@ class Simulation:
             has_bracket = category["age_label"] != "Festival" and by_category[category["id"]] >= 2
             if not has_bracket:
                 if by_category[category["id"]]:
-                    self.api.get(f"/categories/{category['id']}/bracket", expected=404)  # B1
+                    self.api.get(f"/categories/{category['id']}/bracket", expected=404)
                 continue
             bracket = self.api.get(f"/categories/{category['id']}/bracket")
             registrations = [r for r in self.registrations.values() if r["category"]["id"] == category["id"]]
@@ -207,13 +191,10 @@ class Simulation:
         self.check_privacy()
 
     def check_privacy(self) -> None:
-        """L4: sin token, inscritos y llaves no muestran datos personales."""
         for category_id in list(self.brackets)[:3]:
             for path in (f"/categories/{category_id}/registrants", f"/categories/{category_id}/bracket"):
                 text = str(self.anon.get(path))
                 assert not any(f"'{field}'" in text for field in PRIVATE_FIELDS), f"L4: {path} muestra datos personales"
-
-    # --- Combates -------------------------------------------------------------------------------------------------
 
     def refresh(self, category_id: int) -> dict:
         bracket = self.api.get(f"/categories/{category_id}/bracket")
@@ -230,7 +211,7 @@ class Simulation:
             if not open_categories:
                 break
             if self.rng.random() < 0.05:
-                self.api.post(f"{url}/finish", expected=409)  # T1: quedan combates
+                self.api.post(f"{url}/finish", expected=409)
             category_id = self.rng.choice(open_categories)
             match = self.rng.choice(inv.ready_matches(self.brackets[category_id]))
             phases.exercise(self.api, self.rng, match)
@@ -250,17 +231,17 @@ class Simulation:
         order = [red_wins, red_wins] if self.rng.random() < 0.6 else self.rng.choice([[red_wins, not red_wins, red_wins], [not red_wins, red_wins, red_wins]])
         if self.rng.random() < TIED_ROUND_RATE:
             points = self.rng.randint(0, 15)
-            self.api.post(path, {"round_number": 1, "red_points": points, "blue_points": points}, expected=422)  # P3
+            self.api.post(path, {"round_number": 1, "red_points": points, "blue_points": points}, expected=422)
         for number, red in enumerate(order, start=1):
             loser = self.rng.randint(0, 15)
             winner = loser + self.rng.randint(1, 12)
             red_points, blue_points = (winner, loser) if red else (loser, winner)
             self.api.post(path, {"round_number": number, "red_points": red_points, "blue_points": blue_points}, expected=201)
         if self.rng.random() < FINISHED_RESEND_RATE:
-            self.api.post(path, {"round_number": len(order) + 1, "red_points": 1, "blue_points": 0}, expected=409)  # terminado
+            self.api.post(path, {"round_number": len(order) + 1, "red_points": 1, "blue_points": 0}, expected=409)
 
     def after_undo(self, undone: dict) -> None:
-        """Hook: un retiro deshecho vuelve a `pending`; el simulador base lo deja para que `play` lo pelee."""
+        ...
 
     def forfeit_payload(self, athlete_id: int) -> dict:
         return {"athlete_id": athlete_id}
@@ -276,9 +257,10 @@ class Simulation:
             return
         bracket = self.refresh(category_id)
         following = next((m for m in bracket["matches"] if m["id"] == match["next_match_id"]), None)
-        can_undo = inv.is_undoable_forfeit(self.api.get(f"/matches/{match['id']}"), following)  # K4: una corrección pudo cambiarlo
+        current_match_maybe_corrected = self.api.get(f"/matches/{match['id']}")
+        can_undo = inv.is_undoable_forfeit(current_match_maybe_corrected, following)
         if can_undo and following and following["athlete_red_id"] and following["athlete_blue_id"] and following["phase"] == "pending":
-            phases.exercise(self.api, self.rng, following)  # F13: el siguiente puede quedar llamado o inspeccionado
+            phases.exercise(self.api, self.rng, following)
         undone = self.api.call("DELETE", path, expected=200 if can_undo else 409)
         if can_undo:
             assert undone["status"] == "pending" and undone["winner_id"] is None, "P5: deshacer el retiro no volvió el combate a pendiente"
@@ -287,19 +269,17 @@ class Simulation:
                 after = self.api.get(f"/matches/{following['id']}")
                 assert (after["phase"], after["red_inspected"], after["blue_inspected"]) == ("pending", False, False), "F13: deshacer el retiro dejó al combate siguiente con fase"
 
-    # --- Fin, podio y ranking -------------------------------------------------------------------------------------
-
     def finish(self) -> None:
         url = f"/tournaments/{self.tournament_id}"
         self.api.post(f"{url}/finish")
         some_match = next((m for b in self.brackets.values() for m in b["matches"] if m["status"] == "finished"), None)
         if some_match:
-            self.api.post(f"/matches/{some_match['id']}/rounds", {"round_number": 9, "red_points": 1, "blue_points": 0}, expected=409)  # L2
-        self.api.post(f"{url}/start", expected=409)  # L1: no vuelve atrás
+            self.api.post(f"/matches/{some_match['id']}/rounds", {"round_number": 9, "red_points": 1, "blue_points": 0}, expected=409)
+        self.api.post(f"{url}/start", expected=409)
 
         podiums = {p["category_id"]: p for p in self.anon.get(f"{url}/podiums")}
         festival_ids = {c["id"] for c in self.categories if c["age_label"] == "Festival"}
-        poomsae_ids = {c["id"] for c in self.categories if c["discipline"] == "poomsae"}  # sus medallas salen del puntaje
+        poomsae_ids = {c["id"] for c in self.categories if c["discipline"] == "poomsae"}
         assert set(podiums) == {c["id"] for c in self.categories} - festival_ids - poomsae_ids, "T3: el podio no trae una entrada por categoría de combate no Festival"
         for category_id, podium in podiums.items():
             registrations = [r for r in self.registrations.values() if r["category"]["id"] == category_id]

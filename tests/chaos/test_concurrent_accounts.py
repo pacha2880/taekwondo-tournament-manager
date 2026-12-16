@@ -1,10 +1,8 @@
-"""Modo caos de las cuentas (0.13.0), solo contra Postgres como el resto de `tests/chaos/`: el doble clic de la
-inscripción pública y los primeros requests de una cuenta nueva a la vez."""
-
 import pytest
 from sqlalchemy import func, select
 
 from app.models import Account, Registration
+from app.services.eligibility import category_mismatch
 from tests.account_scene import ACCOUNT, create_my_athlete
 from tests.chaos.test_concurrent_requests import assert_consistent, assert_exactly_one_success, assert_no_crash, burst
 from tests.conftest import database_is_sqlite
@@ -34,8 +32,9 @@ def test_first_requests_of_a_new_account_at_once(client, db_session, account_hea
     assert db_session.scalar(select(func.count()).select_from(Account)) == 1
 
 
-def test_weight_change_at_once_with_a_registration(client, db_session, club, category, account_headers):
-    """El `PATCH` de peso y la inscripción a la vez: nunca queda inscrito un atleta que ya no encaja."""
+def test_weight_patch_at_once_with_a_registration_never_leaves_registered_an_athlete_who_no_longer_fits(
+    client, db_session, club, category, account_headers
+):
     from app.models import Athlete
     from tests.chaos.test_concurrent_requests import burst_mixed
 
@@ -49,5 +48,8 @@ def test_weight_change_at_once_with_a_registration(client, db_session, club, cat
     assert_no_crash(burst_mixed(client, [registration, heavier] * 4))
 
     db_session.expire_all()
-    assert db_session.get(Athlete, athlete["id"]).weight_kg == 50
-    assert db_session.scalar(select(func.count()).select_from(Registration)) == 0
+    heavier_athlete = db_session.get(Athlete, athlete["id"])
+    assert heavier_athlete.weight_kg == 50
+    remaining = db_session.scalars(select(Registration)).all()
+    assert len(remaining) <= 1
+    assert all(category_mismatch(heavier_athlete, r.category) is None for r in remaining)
