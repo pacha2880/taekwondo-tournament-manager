@@ -243,4 +243,3 @@ def test_caso_15_an_exhibition_bracket_is_corrected_like_a_category(client, db_s
 
     assert resp.status_code == 200
     assert resp.json()["winner_id"] == first.athlete_blue_id
-
