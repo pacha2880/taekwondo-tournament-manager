@@ -145,6 +145,12 @@ Prioridad: **A** alta (afecta resultados o bloquea un torneo real), **M** media,
 
 ## Riesgos de código
 
+- **Carrera intermitente peso ↔ inscripción** (Postgres): `tests/chaos/test_concurrent_accounts.py`
+  (`test_weight_patch_at_once_with_a_registration_...`) a veces deja una inscripción (`assert 1 == 0`). Falló el
+  2026-12-10 en `0.13.0/admin-corrige` y el 2026-12-16 en el PR #40, sin cambio de lógica entre medio. Sospecha:
+  `apply_athlete_update` decide qué torneos bloquear con las inscripciones leídas antes de bloquear al atleta (si la
+  inscripción entra justo antes, su torneo queda sin bloquear), o el atleta con 50 kg encaja en otra categoría y la
+  inscripción se mueve en vez de retirarse. Falta reproducirla y arreglarla.
 - **500 en vez de 409 con altas simultáneas**: `api/clubs.py` y `ensure_ci_is_free` (`services/athlete_updates.py`)
   revisan «libre» antes de insertar sin capturar `IntegrityError` (`team.py` y `accounts.py` sí lo hacen).
 - **Tope de 200 atletas por cuenta** (`api/account.py`) se cuenta sin bloqueo: dos altas a la vez lo pasan por uno.
