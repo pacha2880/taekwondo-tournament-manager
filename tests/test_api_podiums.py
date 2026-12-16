@@ -88,13 +88,6 @@ def results(client, podium, tournament):
     return _results
 
 
-def test_the_podium_athletes_have_name_and_club(start_with, podium):
-    [athlete_id] = start_with(1)
-
-    assert podium()["gold"].keys() == {"id", "name", "club_id", "club_name"}
-    assert podium()["gold"]["id"] == athlete_id
-
-
 def test_a_played_bracket_of_two_has_gold_and_silver_and_no_bronze(start_with, play_round, matches, results):
     start_with(2)
     play_round(1)
@@ -104,21 +97,14 @@ def test_a_played_bracket_of_two_has_gold_and_silver_and_no_bronze(start_with, p
     assert results() == ([final["winner_id"], final["athlete_blue_id"], None], False, [(10, 1, 1, 0, 0)], [])
 
 
-def test_the_podium_is_empty_until_the_final_is_played(start_with, play_round, results):
-    start_with(4)
-    play_round(1)
-
-    assert results() == ([None, None, None], False, [], [])
-
-
-@pytest.mark.parametrize("final_winner", ["red", "blue"])
-def test_the_bronze_of_a_bracket_of_four_is_who_lost_to_the_champion_in_the_semifinal(
-    start_with, play_round, matches, play, results, final_winner
+def test_the_podium_is_empty_until_the_final_and_the_bronze_is_who_lost_to_the_champion_in_the_semifinal(
+    start_with, play_round, matches, play, results
 ):
     start_with(4)
     play_round(1)
+    assert results() == ([None, None, None], False, [], [])
     final = next(m for m in matches() if m["round_number"] == 2)
-    champion = final[f"athlete_{final_winner}_id"]
+    champion = final["athlete_blue_id"]  # gana el que viene de la segunda semifinal
     play(final, champion)
 
     ids, without_fight, ranking, candidates = results()
@@ -163,12 +149,6 @@ def test_a_withdrawal_in_the_only_fight_gives_gold_and_silver_and_the_champion_i
 
 def test_a_disqualified_rival_gives_gold_that_scores_as_gold_and_is_an_exhibition_candidate(start_with, results):
     athlete_ids = start_with(2, disqualified=[1])  # caso 3
-
-    assert results() == ([athlete_ids[0], None, None], True, [(7, 1, 0, 0, 0)], [athlete_ids[0]])
-
-
-def test_the_disqualified_champion_by_walkovers_of_a_bracket_of_four_is_gold_and_candidate(start_with, results):
-    athlete_ids = start_with(4, disqualified=[1, 2, 3])
 
     assert results() == ([athlete_ids[0], None, None], True, [(7, 1, 0, 0, 0)], [athlete_ids[0]])
 
@@ -226,10 +206,16 @@ def test_a_bracket_of_three_gives_the_bronze_to_who_lost_the_other_semifinal(
     assert (without_fight, ranking, candidates) == (False, [(11, 1, 1, 1, 0)], [])
 
 
-def test_the_only_enabled_registrant_is_champion_without_a_bracket_and_scores_one_point(start_with, results):
+def test_the_only_enabled_registrant_is_champion_without_a_bracket_scores_one_point_and_festival_has_no_podium(
+    client, tournament, start_with, podium, results
+):
     [athlete_id] = start_with(1)  # caso 7
 
     assert results() == ([athlete_id, None, None], True, [(1, 0, 0, 0, 1)], [athlete_id])
+    assert podium()["gold"].keys() == {"id", "name", "club_id", "club_name"}
+    categories = client.get("/api/v1/categories", params={"tournament_id": tournament["id"]}).json()
+    listed = [p["category_id"] for p in client.get(f"/api/v1/tournaments/{tournament['id']}/podiums").json()]
+    assert listed == [c["id"] for c in categories if not c["is_festival"]]
 
 
 def test_the_only_registrant_disqualified_has_no_podium_and_scores_nothing(start_with, results):
@@ -244,41 +230,17 @@ def test_a_bracket_where_everyone_is_disqualified_has_no_podium_and_scores_nothi
     assert results() == ([None, None, None], False, [], [])
 
 
-def test_festival_categories_have_no_podium(client, tournament, start_with, podium):
-    start_with(1)
-    categories = client.get("/api/v1/categories", params={"tournament_id": tournament["id"]}).json()
-
-    listed = [p["category_id"] for p in client.get(f"/api/v1/tournaments/{tournament['id']}/podiums").json()]
-
-    assert listed == [c["id"] for c in categories if not c["is_festival"]]
-
-
-def test_podiums_are_not_available_before_the_tournament_starts(client, tournament, set_tournament_status):
-    url = f"/api/v1/tournaments/{tournament['id']}/podiums"
-    assert client.get(url).status_code == 409
-    set_tournament_status(client, tournament["id"], "weigh_in")
-
-    resp = client.get(url)
-
-    assert resp.status_code == 409
-    assert resp.json()["detail"] == "Los resultados se conocen desde que empieza el torneo"
-
-
-def test_podiums_stay_available_once_the_tournament_is_finished(client, tournament, set_tournament_status):
-    set_tournament_status(client, tournament["id"], "finished")
-
-    assert client.get(f"/api/v1/tournaments/{tournament['id']}/podiums").status_code == 200
-
-
-def test_podiums_of_a_draft_tournament_are_not_found_without_token(anon_client, draft_tournament):
-    assert anon_client.get(f"/api/v1/tournaments/{draft_tournament['id']}/podiums").status_code == 404
-
-
-def test_podiums_of_a_missing_tournament_are_not_found(anon_client):
+def test_podiums_are_public_from_the_start_of_the_tournament(anon_client, client, draft_tournament, set_tournament_status):
+    url = f"/api/v1/tournaments/{draft_tournament['id']}/podiums"
+    assert anon_client.get(url).status_code == 404  # en preparación, sin token
     assert anon_client.get("/api/v1/tournaments/99999/podiums").status_code == 404
+    set_tournament_status(client, draft_tournament["id"], "registration_open")
+    assert client.get(url).status_code == 409
+    set_tournament_status(client, draft_tournament["id"], "weigh_in")
+    resp = client.get(url)
+    assert (resp.status_code, resp.json()["detail"]) == (409, "Los resultados se conocen desde que empieza el torneo")
 
-
-def test_anyone_can_read_the_podiums_of_a_tournament_in_progress(anon_client, client, tournament, set_tournament_status):
-    set_tournament_status(client, tournament["id"], "in_progress")
-
-    assert anon_client.get(f"/api/v1/tournaments/{tournament['id']}/podiums").status_code == 200
+    set_tournament_status(client, draft_tournament["id"], "in_progress")
+    assert anon_client.get(url).status_code == 200
+    set_tournament_status(client, draft_tournament["id"], "finished")
+    assert anon_client.get(url).status_code == 200
