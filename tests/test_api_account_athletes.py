@@ -88,7 +88,9 @@ def test_casos_5_7_con_inscripciones_abiertas_el_retiro_se_confirma_y_la_inscrip
     by_gender = create_my_athlete(anon_client, ana, club, name="Otro", ci="4455668")
     eligible = f"{ACCOUNT}/athletes/{by_weight['id']}/eligible-categories"
     resp = anon_client.get(eligible, headers=ana, params={"tournament_id": tournament["id"]})
-    assert (resp.status_code, [c["id"] for c in resp.json()]) == (200, [category["id"]])
+    assert resp.status_code == 200
+    assert [c["id"] for c in resp.json() if c["discipline"] == "sparring"] == [category["id"]]
+    assert [c["discipline"] for c in resp.json()].count("poomsae") == 1
     assert anon_client.get(eligible, headers=ana, params={"tournament_id": 999}).status_code == 404
 
     for mine, change in ((by_weight, {"weight_kg": 50}), (by_gender, {"gender": "female"})):

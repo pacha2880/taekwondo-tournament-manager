@@ -54,7 +54,7 @@ Cada pedido de cambio del usuario se dimensiona primero (S, M o L) con la skill 
 - Nombres de atletas de una llave o combate, y si cada lado está descalificado: `fill_athlete_details` (`app/services/brackets.py`).
 - Una llave de exhibición tiene `category_id` nulo: usar `bracket.tournament_id`/`bracket.tournament` y `bracket.rounds_to_win`, nunca `bracket.category.tournament`.
 - Regla de encaje de un atleta en una categoría (género, peso, edad, grado): `category_mismatch` (`app/services/eligibility.py`).
-- Medallas de cada categoría que no es Festival (`category`, `medals` con los ids de oro, plata y bronce, y `without_fight`): `category_medals` (`app/services/results.py`); `list_podiums` y `club_ranking` parten de ahí.
+- Medallas de cada categoría de combate que no es Festival (`category`, `medals` con los ids de oro, plata y bronce, y `without_fight`): `category_medals` (`app/services/results.py`); `list_podiums` y `club_ranking` parten de ahí.
 - Reglas de estado del torneo: `app/api/lifecycle.py`. El estado cambia solo con las acciones `POST .../open-registration`,
   `.../close-registration`, `.../start` y `.../finish`, nunca con `PATCH`. `weigh_in` no se guarda: lo calcula
   `current_status` (`app/models.py`) al vencer la fecha límite; leer `tournament.status` ya lo aplica, escribir va a

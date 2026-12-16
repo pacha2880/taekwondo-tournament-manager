@@ -50,7 +50,7 @@ todos los torneos, así que conviene pedirlas filtradas: `GET /categories?tourna
 `GET /registrations?tournament_id=` o `?category_id=` (con token). Más adelante el filtro va a ser obligatorio;
 se avisará antes en el CHANGELOG.
 
-`GET /categories` admite además `grade_group_id`, `gender` (`male` / `female`) y `has_registrants`, todos opcionales y
+`GET /categories` admite además `grade_group_id`, `gender` (`male` / `female`), `discipline` (`sparring` / `poomsae`; otro valor `422`) y `has_registrants`, todos opcionales y
 combinables con `tournament_id`. Con `has_registrants=true` solo salen las categorías con al menos un inscrito (para no
 mostrar las vacías); con `false`, las que no tienen ninguno. Sin token, `has_registrants` solo se acepta desde el
 Pesaje (ver «Qué se ve sin token»).
@@ -80,7 +80,10 @@ bronce, `422`).
 Cada combinación de grupo × género × edad × peso es una categoría, salvo **Festival**: la primera división de
 edad, siempre presente y fija (hasta 9 años, contados por año de nacimiento: en un torneo de 2026 entra quien nació
 en 2017 o después). Festival no tiene grupos de grado ni pesos: es una lista general por género, 2 categorías. Un
-torneo nuevo nace con la estructura de la Copa Diamante (212 categorías).
+torneo nuevo nace con la estructura de la Copa Diamante (242 categorías: 212 de combate y 30 de poomsae).
+Las de **poomsae** (`discipline: "poomsae"`) son una por grupo de grado × división de edad × género, sin Festival y
+sin peso (`min_weight` y `max_weight` nulos, `weight_label` «Todos los pesos»); su `name` empieza con «Poomsae». Se
+recalculan con la estructura igual que las de combate, y nunca tienen llave (`has_bracket` siempre `false`).
 Cada categoría dice a qué grupo pertenece con `grade_group_id` y `grade_group_name` (por ejemplo `Novatos`), y
 `name` incluye el grupo: sin él, dos categorías de la misma edad, género y peso se verían iguales. Ambos campos son
 nulos en Festival.
@@ -100,7 +103,14 @@ sirve para una vista previa. Lo que el usuario todavía no guardó puede quedar 
 distinto; peso fuera de `min_weight`/`max_weight` (si los tiene); edad fuera de
 `min_age`–`max_age` (edad = año del torneo menos año de nacimiento) o grado fuera del grupo de grado de la categoría.
 Festival no tiene grupo ni pesos: solo revisa género y edad. Además: `409` si el torneo no está en `registration_open` o si
-el atleta ya está inscrito en esa categoría o en otra del mismo torneo.
+el atleta ya está inscrito en esa categoría o en otra de la misma modalidad del mismo torneo. Un atleta tiene a lo sumo una
+inscripción de combate y una de poomsae por torneo. En poomsae el peso no cuenta y la inscripción nace `not_required`
+(no se pesa; cargarle un peso da `409`); `PATCH /registrations/{id}` solo cambia dentro de la misma modalidad (`422`)
+y corregir un atleta solo mueve su inscripción a una categoría de su misma modalidad.
+Textos de los `409` que el frontend puede mostrar tal cual: «El atleta ya está inscrito en esta categoría», «El atleta ya
+está inscrito en otra categoría de combate de este torneo», «El atleta ya está inscrito en otra categoría de poomsae de
+este torneo» y, al cargar un peso a una inscripción que no se pesa, «Esta inscripción no necesita pesaje». El `422` de
+`PATCH /registrations/{id}` entre modalidades dice «El cambio de categoría es dentro de la misma modalidad».
 
 **El admin corrige hasta iniciar.** El admin inscribe (`POST`) y retira (`DELETE`) también con el torneo en `weigh_in`
 (la inscripción nace `pending`, `not_required` en Festival; se retira con pesos cargados o sin ellos). `PATCH
@@ -121,7 +131,7 @@ los atletas que cumplen esa regla, ordenados por nombre, e incluye a los ya insc
 
 La consulta inversa es `GET /api/v1/athletes/{id}/eligible-categories?tournament_id=` (requiere token; `tournament_id`
 es obligatorio): devuelve las categorías de ese torneo en las que encaja el atleta, ordenadas por id, sin mirar si ya
-está inscrito ni el estado del torneo. Con la estructura de la Copa Diamante normalmente es una sola. `404` si el atleta o el torneo no existen.
+está inscrito ni el estado del torneo. Con la estructura de la Copa Diamante encaja en una de combate y en una de poomsae (una por modalidad). `404` si el atleta o el torneo no existen.
 
 Cada inscripción trae `registered_by_account_id`: la cuenta que la hizo, o `null` si la hizo el organizador. Hasta que
 lleguen las cuentas (0.13.0, en construcción) siempre es `null`.
@@ -308,7 +318,8 @@ cola y su reparto (más abajo); la inspección, la hora estimada y la pantalla e
   conserva su fase y sus marcas. Los terminados quedan sin área. `409` si es la única área o si tiene un combate en
   combate (con rounds y sin terminar).
 - `PUT /tournaments/{id}/category-areas` `{"area_id": 3 | null, ...selector}`: el selector es `category_ids`, o
-  `age_division_id` y/o `gender` (se combinan con «y»). Sin selector, o `category_ids` con un filtro, `422`; un id
+  `age_division_id`, `gender` y/o `discipline` (`sparring` o `poomsae`; se combinan con «y»). Las categorías de poomsae
+  se asignan a un área entera, pero nunca entran a la cola de combates. Sin selector, o `category_ids` con un filtro, `422`; un id
   inexistente o de otro torneo, `422`. Responde con las categorías que cambiaron. Con el torneo en curso, los combates
   pendientes de esas categorías pasan al final de la cola de la nueva área, en el mismo orden (los que están en combate
   o terminados se quedan). `null` deja a las categorías sin área.
@@ -483,9 +494,9 @@ cuentas». En las lecturas públicas con token opcional, un token de cuenta se t
 | `GET /account` | `id`, `email`, `name`, `is_active`; crea la cuenta al primer login y actualiza correo y nombre desde el token. |
 | `GET` y `POST /account/athletes` | Sus atletas (solo los suyos, con CI, fecha de nacimiento y peso) y crear uno (mismo body que `POST /athletes`; el `club_id` es de `GET /clubs`). Responde con `account_id` y `similar_athlete_ids`. |
 | `GET` y `PATCH /account/athletes/{id}` | Ver y editar uno suyo, con la misma regla que `PATCH /athletes/{id}` (incluido `confirm_withdrawal`). |
-| `GET /account/athletes/{id}/eligible-categories?tournament_id=` | Las categorías donde encaja (normalmente una). |
+| `GET /account/athletes/{id}/eligible-categories?tournament_id=` | Las categorías donde encaja (una por modalidad: combate y poomsae). |
 | `GET /account/registrations` (`tournament_id` opcional) | Las inscripciones de sus atletas, con pesos. |
-| `POST /account/registrations` | `{"athlete_id", "category_id"}`: inscribe al instante, sin aprobación, solo con el torneo en `registration_open` (`409` si no), si encaja (`422`) y no está ya inscrito en el torneo (`409`). |
+| `POST /account/registrations` | `{"athlete_id", "category_id"}`: inscribe al instante, sin aprobación, solo con el torneo en `registration_open` (`409` si no), si encaja (`422`) y no está ya inscrito en esa categoría ni en otra de la misma modalidad del torneo (`409`). |
 | `DELETE /account/registrations/{id}` | Retira la inscripción, aunque la haya hecho el organizador, mientras sigan abiertas (`409` después: desde el pesaje retira solo el admin). |
 
 - Un atleta o una inscripción que no es de la cuenta responde `404`, igual que si no existiera.
@@ -525,7 +536,7 @@ está inscrito:
 
 - En un torneo **con inscripciones abiertas**, y para el admin también **en pesaje**, responde `409` y no cambia nada;
   `detail` nombra las categorías afectadas. Para aceptarlo, repetir la misma petición con `?confirm_withdrawal=true`:
-  el atleta se guarda y su inscripción **pasa sola** a la categoría del mismo torneo donde ahora encaja (pesaje
+  el atleta se guarda y su inscripción **pasa sola** a la categoría de la misma modalidad del mismo torneo donde ahora encaja (pesaje
   `pending` sin pesos, `not_required` en Festival; si hay varias, la que no es Festival de menor id), y se informa en
   `moved_registrations` (`registration_id`, `category_id`). Solo si no encaja en ninguna se la retira
   (`withdrawn_category_ids`). Atención: antes confirmar siempre borraba la inscripción; ya no.
@@ -638,7 +649,7 @@ Los errores responden `{"detail": "mensaje en español"}`, pensado para mostrarl
 | `401` | Falta el token, es inválido o venció | volver a iniciar sesión |
 | `403` | Lectura que sin token no se ve | lista de inscritos y filtro `has_registrants` antes del Pesaje, sin token |
 | `404` | No existe | id inexistente; llave todavía no sorteada |
-| `409` | Choca con datos existentes o con el estado actual | nombre de club o CI repetido; atleta ya inscrito en esa u otra categoría del torneo; combate ya terminado, o `bye`, `walkover` o `no_contest` (no admiten rounds); retiro de un combate que no está pendiente o sin sus dos atletas; corrección de un combate sin resultado corregible, fuera del plazo, con el torneo terminado o cuyo combate siguiente ya se peleó; deshacer un retiro cuyo combate siguiente ya avanzó; round que no es el siguiente; torneo que ya empezó o que todavía tiene combates por jugar; edición de atleta (ver arriba) |
+| `409` | Choca con datos existentes o con el estado actual | nombre de club o CI repetido; atleta ya inscrito en esa u otra categoría de su modalidad del torneo; combate ya terminado, o `bye`, `walkover` o `no_contest` (no admiten rounds); retiro de un combate que no está pendiente o sin sus dos atletas; corrección de un combate sin resultado corregible, fuera del plazo, con el torneo terminado o cuyo combate siguiente ya se peleó; deshacer un retiro cuyo combate siguiente ya avanzó; round que no es el siguiente; torneo que ya empezó o que todavía tiene combates por jugar; edición de atleta (ver arriba) |
 | `422` | No cumple una regla, o el cuerpo no tiene el formato esperado | atleta que no encaja en la categoría; round empatado; retiro de un atleta que no es lado del combate; fecha inválida |
 
 En los `422` de formato (campo faltante, tipo incorrecto), `detail` no es un texto sino una **lista** con

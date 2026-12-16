@@ -265,7 +265,9 @@ def test_eligible_categories_are_the_ones_of_the_requested_tournament_where_the_
 
     in_other = _eligible_categories(client, athlete, other)
 
-    assert [c["id"] for c in _eligible_categories(client, athlete, tournament).json()] == [category["id"]]
+    here = _eligible_categories(client, athlete, tournament).json()
+    assert [c["id"] for c in here if c["discipline"] == "sparring"] == [category["id"]]
+    assert [c["discipline"] for c in here].count("poomsae") == 1
     assert in_other.status_code == 200
     assert category["id"] not in [c["id"] for c in in_other.json()]
     assert all(c["tournament_id"] == other["id"] for c in in_other.json())

@@ -69,10 +69,11 @@ def withdraw_registrations_that_no_longer_fit(
         raise HTTPException(
             status_code=409,
             detail=f"Este cambio retira al atleta de: {names}. Hay que confirmar para continuar: pasa a la categoría "
-            "del torneo donde encaje o, si no encaja en ninguna, se lo retira",
+            "de la misma modalidad del torneo donde encaje o, si no encaja en ninguna, se lo retira",
         )
     for registration in no_longer_fit:
-        fitting = [c for c in registration.category.tournament.categories if category_mismatch(proposed, c) is None]
+        same_modality = [c for c in registration.category.tournament.categories if c.discipline == registration.category.discipline]
+        fitting = [c for c in same_modality if category_mismatch(proposed, c) is None]
         new_category = min(fitting, key=_non_festival_first_then_by_id, default=None)
         if new_category is None:
             outcome["withdrawn"].append(registration.category_id)

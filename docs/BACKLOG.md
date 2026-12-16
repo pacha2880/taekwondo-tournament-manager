@@ -642,7 +642,7 @@ Parecido = mismo nombre normalizado (sin tildes, sin mayúsculas y sin espacios 
   - No entra a la cola de combates: la categoría entera se hace de una vez, en el área que le asigne el admin.
   - [x] Puntaje, corrección y clasificación (tablas «Puntaje», «Corregir» y «Clasificación»), con la guarda de `finish`.
   - [Notion](https://app.notion.com/p/415fae3be03b81a9b769d4ac7a91532d)
-- [ ] **Inscribirse en kyorugi y en poomsae** del mismo torneo: la regla «un atleta, una categoría por torneo» pasa
+- [x] **Inscribirse en kyorugi y en poomsae** del mismo torneo: la regla «un atleta, una categoría por torneo» pasa
       a ser por modalidad.
 
 ### Tablas de casos de la 0.14.0
@@ -655,10 +655,8 @@ propuesta para los carriles. Las reglas que el backlog no decía se confirmaron 
 
 #### Categorías de poomsae
 
-El esqueleto **no** las genera: un torneo sigue naciendo con 212 categorías. Las genera el carril A (categorías e
-inscripción), que también suma el filtro `discipline` de `GET /categories`, la entrada del CHANGELOG para el frontend
-(242 categorías en un torneo nuevo, el campo `discipline` y el filtro) y actualiza los números de `docs/API.md`
-(«212 categorías») y de los tests.
+Un torneo nuevo nace con 242 categorías (212 de combate y 30 de poomsae). `GET /categories` tiene el filtro
+`discipline`; el CHANGELOG y `docs/API.md` ya lo cuentan.
 
 | # | Situación | Resultado esperado |
 |---|---|---|

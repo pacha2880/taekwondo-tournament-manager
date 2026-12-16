@@ -51,7 +51,7 @@ class AdminCorrectionSimulation:
         self.call("PATCH", url, 200, json={"registration_deadline": "2026-06-01T00:00:00+00:00"})
         self.call("POST", f"{url}/open-registration", 200)
         self.structure = self.call("GET", f"{url}/category-structure", 200)
-        self.categories = self.call("GET", f"/categories?tournament_id={self.tournament_id}", 200)
+        self.categories = self.call("GET", f"/categories?tournament_id={self.tournament_id}&discipline=sparring", 200)
         for _ in range(8):
             body = self.new_athlete_body()
             created = self.call("POST", "/athletes", 201, json=body)

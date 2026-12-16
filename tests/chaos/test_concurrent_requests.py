@@ -56,7 +56,40 @@ def assert_consistent(db_session):
 
 def test_same_registration_at_once(client, db_session, athlete, category):
     results = burst(client, "POST", "/api/v1/registrations", json={"athlete_id": athlete["id"], "category_id": category["id"]})
+
     assert_exactly_one_success(results, 201)
+    assert_consistent(db_session)
+
+def test_same_poomsae_registration_at_once(client, db_session, tournament, athlete):
+    poomsae = next(c for c in client.get("/api/v1/categories", params={"tournament_id": tournament["id"], "discipline": "poomsae"}).json() if c["name"] == "Poomsae · Principiantes · Cadete · Masculino")
+    results = burst(client, "POST", "/api/v1/registrations", json={"athlete_id": athlete["id"], "category_id": poomsae["id"]})
+    assert_exactly_one_success(results, 201)
+    assert_consistent(db_session)
+
+
+def test_sparring_and_poomsae_registration_at_once_both_succeed(client, db_session, tournament, athlete, category):
+    poomsae = next(c for c in client.get("/api/v1/categories", params={"tournament_id": tournament["id"], "discipline": "poomsae"}).json() if c["name"] == "Poomsae · Principiantes · Cadete · Masculino")
+    requests = [("POST", "/api/v1/registrations", {"json": {"athlete_id": athlete["id"], "category_id": c["id"]}}) for c in (category, poomsae)] * 4
+    results = burst_mixed(client, requests)
+    assert_no_crash(results)
+    assert sorted(results).count(201) == 2, results
+    assert_consistent(db_session)
+
+
+def test_two_different_poomsae_categories_at_once_leave_one_registration(client, db_session, tournament, athlete):
+    from app.models import Category
+
+    poomsae = {c["name"]: c["id"] for c in client.get("/api/v1/categories", params={"tournament_id": tournament["id"], "discipline": "poomsae"}).json()}
+    first = db_session.get(Category, poomsae["Poomsae · Principiantes · Cadete · Masculino"])
+    second = db_session.get(Category, poomsae["Poomsae · Novatos · Cadete · Masculino"])
+    second.grade_group_id = first.grade_group_id
+    db_session.commit()
+    requests = [("POST", "/api/v1/registrations", {"json": {"athlete_id": athlete["id"], "category_id": c.id}}) for c in (first, second)] * 4
+
+    results = burst_mixed(client, requests)
+
+    assert_exactly_one_success(results, 201)
+    assert sorted(results).count(409) == len(requests) - 1, results
     assert_consistent(db_session)
 
 

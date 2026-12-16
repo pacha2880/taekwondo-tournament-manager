@@ -77,7 +77,7 @@ class AwardActions:
         inv.check_rows_shape(rows, [c["id"] for c in self.sim.categories])
         registered = {r["id"] for r in self.sim.registrations.values()}
         assert {r["registration_id"] for r in rows} == registered and len(rows) == len(registered), "A1: la premiación no tiene una fila por inscripción"
-        for category in self.sim.categories:
+        for category in [c for c in self.sim.categories if c["discipline"] == "sparring"]:
             mine = self.check_category(category["id"], rows)
             if mine:
                 sheet = self.api.get(f"/categories/{category['id']}/scoresheet")

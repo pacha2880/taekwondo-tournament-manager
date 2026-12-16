@@ -26,7 +26,8 @@ def expected_category(athlete: dict, structure: dict, categories: list[dict], to
     matches = [
         c
         for c in categories
-        if c["gender"] == athlete["gender"]
+        if c["discipline"] == "sparring"
+        and c["gender"] == athlete["gender"]
         and c["min_age"] == division["from_age"]
         and c["max_age"] == division["to_age"]
         and c["grade_group_id"] == (group["id"] if group else None)

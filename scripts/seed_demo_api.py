@@ -245,7 +245,8 @@ def call(base_url: str, method: str, path: str, token: str | None = None, body=N
 
 
 def structure_category_the_athlete_fits(api, tournament_id: int, athlete_id: int) -> int:
-    [category] = api("GET", f"/api/v1/athletes/{athlete_id}/eligible-categories?tournament_id={tournament_id}")
+    eligible = api("GET", f"/api/v1/athletes/{athlete_id}/eligible-categories?tournament_id={tournament_id}")
+    [category] = [c for c in eligible if c["discipline"] == "sparring"]
     return category["id"]
 
 

@@ -309,7 +309,7 @@ def start_tournament(tournament_id: Int4, db: Session = Depends(get_db)):
         ).all()
     )
     for category in sorted(tournament.categories, key=lambda c: c.id):
-        if not category.is_festival and registrations_per_category.get(category.id, 0) >= 2:
+        if not category.is_festival and not category.is_poomsae and registrations_per_category.get(category.id, 0) >= 2:
             generate_bracket(db, category)
     distribute_matches(db, tournament)
     started = TournamentRead.model_validate(commit_and_refresh(db, tournament)).model_dump()

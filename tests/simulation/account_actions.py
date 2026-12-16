@@ -239,7 +239,7 @@ class AccountSimulation:
         if mine:
             athlete = self.rng.choice(mine)
             eligible = self.act(who, "GET", f"/athletes/{athlete['id']}/eligible-categories", 200, params={"tournament_id": self.tournament_id})
-            assert [c["id"] for c in eligible] == [self.expected_category(athlete)["id"]], f"N3: elegibles de {athlete['name']}: {[c['name'] for c in eligible]}"
+            assert [c["id"] for c in eligible if c["discipline"] == "sparring"] == [self.expected_category(athlete)["id"]], f"N3: elegibles de {athlete['name']}: {[c['name'] for c in eligible]}"
 
     def toggle_active(self, who: int) -> None:
         account = self.accounts[who]

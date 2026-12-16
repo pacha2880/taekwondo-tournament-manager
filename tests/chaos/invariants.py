@@ -46,10 +46,10 @@ def find_violations(db: Session) -> list[str]:
 def registration_violations(db: Session, tournament: Tournament) -> list[str]:
     registrations = _registrations(db, tournament)
     violations = []
-    per_athlete = Counter(r.athlete_id for r in registrations)
+    per_athlete = Counter((r.athlete_id, r.category.discipline) for r in registrations)
     violations += [
-        f"torneo {tournament.id}: el atleta {athlete_id} tiene {count} inscripciones"
-        for athlete_id, count in per_athlete.items()
+        f"torneo {tournament.id}: el atleta {athlete_id} tiene {count} inscripciones de {discipline.value}"
+        for (athlete_id, discipline), count in per_athlete.items()
         if count > 1
     ]
     if tournament.status != TournamentStatus.FINISHED:
@@ -82,8 +82,8 @@ def _weigh_in_problem(registration: Registration, tournament_status: TournamentS
     def fits(weight):
         return weight is not None and weight_fits(weight, registration.category)
 
-    if registration.category.is_festival != (status == WeighInStatus.NOT_REQUIRED):
-        return "Festival y solo Festival no se pesa"
+    if (registration.category.is_festival or registration.category.is_poomsae) != (status == WeighInStatus.NOT_REQUIRED):
+        return "Festival y poomsae, y solo ellos, no se pesan"
     if tournament_status in BEFORE_WEIGH_IN and status not in (WeighInStatus.PENDING, WeighInStatus.NOT_REQUIRED):
         return "se pesó antes del Pesaje"
     if tournament_status in STARTED and status in UNDECIDED_WEIGH_IN:
@@ -114,7 +114,7 @@ def bracket_violations(db: Session, tournament: Tournament) -> list[str]:
         if nothing_to_check_in_an_empty_category_without_bracket:
             continue
         should_have_bracket = (
-            tournament.status in STARTED and not category.is_festival and len(registrations) >= 2
+            tournament.status in STARTED and not category.is_festival and not category.is_poomsae and len(registrations) >= 2
         )
         where = f"torneo {tournament.id} ({tournament.status.value}), categoría {category.id}"
         if bracket is None:

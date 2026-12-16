@@ -36,7 +36,7 @@ def _require_fit(athlete, category: Category) -> None:
 
 
 def initial_weigh_in_status(category: Category) -> WeighInStatus:
-    return WeighInStatus.NOT_REQUIRED if category.is_festival else WeighInStatus.PENDING
+    return WeighInStatus.NOT_REQUIRED if category.is_festival or category.is_poomsae else WeighInStatus.PENDING
 
 
 def move_registration(registration: Registration, category: Category) -> None:
@@ -71,13 +71,18 @@ def register_athlete(db: Session, athlete: Athlete, category_id: int, by_account
     )
     if existing:
         raise HTTPException(status_code=409, detail="El atleta ya está inscrito en esta categoría")
-    other_tournament_registration = db.scalar(
+    other_in_same_modality = db.scalar(
         select(Registration)
         .join(Category, Registration.category_id == Category.id)
-        .where(Registration.athlete_id == athlete.id, Category.tournament_id == category.tournament_id)
+        .where(
+            Registration.athlete_id == athlete.id,
+            Category.tournament_id == category.tournament_id,
+            Category.discipline == category.discipline,
+        )
     )
-    if other_tournament_registration:
-        raise HTTPException(status_code=409, detail="El atleta ya está inscrito en otra categoría de este torneo")
+    if other_in_same_modality:
+        modality = "poomsae" if category.is_poomsae else "combate"
+        raise HTTPException(status_code=409, detail=f"El atleta ya está inscrito en otra categoría de {modality} de este torneo")
 
     registration = Registration(
         athlete_id=athlete.id,
@@ -123,6 +128,8 @@ def change_registration_category(db: Session, registration_id: int, category_id:
         raise HTTPException(status_code=422, detail="La categoría es de otro torneo")
     if category.id == registration.category_id:
         return registration
+    if category.discipline != registration.category.discipline:
+        raise HTTPException(status_code=422, detail="El cambio de categoría es dentro de la misma modalidad")
     db.refresh(registration.athlete, with_for_update=True)
     _require_fit(registration.athlete, category)
     move_registration(registration, category)

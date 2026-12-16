@@ -5,7 +5,7 @@ from fastapi import HTTPException
 from sqlalchemy.orm import Session
 
 from app.schemas import CategoryStructureUpdate
-from app.models import AgeDivision, Category, Gender, Grade, GradeGroup, Tournament, WeightLimit
+from app.models import AgeDivision, Category, Discipline, Gender, Grade, GradeGroup, Tournament, WeightLimit
 
 GRADES = list(Grade)
 POOMSAE_MEDAL_MINIMUMS = ("poomsae_min_gold", "poomsae_min_silver", "poomsae_min_bronze")
@@ -129,7 +129,8 @@ def _desired_categories(tournament: Tournament) -> dict[tuple, dict]:
                 limits = weight_limits(division, gender)
                 for position in range(len(limits) + 1):
                     min_weight, max_weight = weight_range(limits, position)
-                    desired[(group.id if group else None, gender, division.id, position)] = {
+                    desired[(group.id if group else None, gender, division.id, position, Discipline.SPARRING)] = {
+                        "discipline": Discipline.SPARRING,
                         "age_label": division.name,
                         "min_age": min_age,
                         "max_age": max_age,
@@ -137,6 +138,21 @@ def _desired_categories(tournament: Tournament) -> dict[tuple, dict]:
                         "min_weight": min_weight,
                         "max_weight": max_weight,
                     }
+    for d, division in enumerate(divisions):
+        if division.is_festival:
+            continue
+        min_age, max_age = age_range(divisions, d)
+        for group in groups:
+            for gender in Gender:
+                desired[(group.id, gender, division.id, None, Discipline.POOMSAE)] = {
+                    "discipline": Discipline.POOMSAE,
+                    "age_label": division.name,
+                    "min_age": min_age,
+                    "max_age": max_age,
+                    "weight_label": "Todos los pesos",
+                    "min_weight": None,
+                    "max_weight": None,
+                }
     return desired
 
 
@@ -261,14 +277,14 @@ def sync_categories(db: Session, tournament: Tournament) -> None:
     _give_new_groups_and_divisions_their_ids(db)
     desired = _desired_categories(tournament)
     for category in list(tournament.categories):
-        key = (category.grade_group_id, category.gender, category.age_division_id, category.weight_position)
+        key = (category.grade_group_id, category.gender, category.age_division_id, category.weight_position, category.discipline)
         values = desired.pop(key, None)
         if values is None:
             tournament.categories.remove(category)
         else:
             for field, value in values.items():
                 setattr(category, field, value)
-    for (group_id, gender, division_id, position), values in desired.items():
+    for (group_id, gender, division_id, position, _), values in desired.items():
         tournament.categories.append(
             Category(
                 grade_group_id=group_id,

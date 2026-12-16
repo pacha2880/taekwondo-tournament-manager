@@ -7,7 +7,7 @@ from app.api.lifecycle import VISIBLE_TO_PUBLIC, is_hidden_from_public, registra
 from app.api_docs import TAG_CATEGORIES, errors
 from app.auth import ADMIN_ONLY, OPTIONAL_TOKEN, is_admin_request
 from app.database import get_db
-from app.models import Category, Gender, Registration, Tournament
+from app.models import Category, Discipline, Gender, Registration, Tournament
 from app.schemas import AthleteRead, CategoryRead, Int4, RegistrantRead
 from app.services.athlete_search import search_athletes
 from app.services.eligibility import category_mismatch
@@ -33,12 +33,14 @@ def get_visible_category_or_404(db: Session, category_id: int, is_admin: bool) -
     "",
     response_model=list[CategoryRead],
     summary="Listar categorías",
-    description="Devuelve las categorías en el orden en que se crearon. Filtros opcionales, combinables entre sí: "
-    "`tournament_id` (solo las de ese torneo), `grade_group_id` (solo las de ese grupo de grado), `gender` "
-    "(`male` o `female`) y `has_registrants` (`true`: con al menos un inscrito; `false`: sin ninguno). "
-    "Es público, pero sin token no incluye las categorías de torneos en preparación (`draft`), y el filtro "
-    "`has_registrants` solo se acepta junto con un `tournament_id` cuyo torneo ya cerró las inscripciones "
-    "(`weigh_in`, `in_progress` o `finished`); en otro caso responde 403. Con token no hay estas restricciones.",
+    description=(
+        "Devuelve las categorías en el orden en que se crearon. Filtros opcionales, combinables entre sí: "
+        "`tournament_id` (solo las de ese torneo), `grade_group_id` (solo las de ese grupo de grado), `gender` "
+        "(`male` o `female`), `discipline` (`sparring` o `poomsae`) y `has_registrants` (`true`: con al menos un inscrito; `false`: sin ninguno). "
+        "Es público, pero sin token no incluye las categorías de torneos en preparación (`draft`), y el filtro "
+        "`has_registrants` solo se acepta junto con un `tournament_id` cuyo torneo ya cerró las inscripciones "
+        "(`weigh_in`, `in_progress` o `finished`); en otro caso responde 403. Con token no hay estas restricciones."
+    ),
     responses=errors(
         {403: "Sin token, `has_registrants` sin un `tournament_id` cuya lista de inscritos ya sea pública."},
         auth=True,
@@ -49,6 +51,7 @@ def list_categories(
     tournament_id: Int4 | None = None,
     grade_group_id: Int4 | None = None,
     gender: Gender | None = None,
+    discipline: Discipline | None = None,
     has_registrants: bool | None = None,
     is_admin: bool = Depends(is_admin_request),
     db: Session = Depends(get_db),
@@ -66,6 +69,8 @@ def list_categories(
         query = query.where(Category.grade_group_id == grade_group_id)
     if gender is not None:
         query = query.where(Category.gender == gender)
+    if discipline is not None:
+        query = query.where(Category.discipline == discipline)
     if has_registrants is not None:
         has_any = exists().where(Registration.category_id == Category.id)
         query = query.where(has_any if has_registrants else ~has_any)

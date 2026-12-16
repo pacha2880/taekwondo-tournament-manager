@@ -9,8 +9,8 @@ def _structure(client, tournament):
     return client.get(f"/api/v1/tournaments/{tournament['id']}/category-structure")
 
 
-def _categories(client, tournament):
-    return client.get("/api/v1/categories", params={"tournament_id": tournament["id"]}).json()
+def _categories(client, tournament, discipline="sparring"):
+    return client.get("/api/v1/categories", params={"tournament_id": tournament["id"], "discipline": discipline}).json()
 
 
 POOMSAE_MEDAL_MINIMUMS = ("poomsae_min_gold", "poomsae_min_silver", "poomsae_min_bronze")
@@ -126,7 +126,9 @@ def test_validate_only_does_not_save_and_removing_a_group_and_adding_an_age_reca
     validated = _put(client, draft_tournament, body, validate_only="true")
 
     assert validated.status_code == 200
-    assert len(validated.json()["categories"]) == 212 - 3 * 2 * 4
+    preview = validated.json()["categories"]
+    assert len([c for c in preview if c["discipline"] == "sparring"]) == 212 - 3 * 2 * 4
+    assert len([c for c in preview if c["discipline"] == "poomsae"]) == 30 - 3 * 2
     assert _structure(client, draft_tournament).json() == before
     assert len(_categories(client, draft_tournament)) == 212
 
@@ -141,7 +143,9 @@ def test_validate_only_does_not_save_and_removing_a_group_and_adding_an_age_reca
     weight_classes_both_genders = {"Infantil": 24, "Cadete": 20, "Junior": 10, "Mayores": 8, "Senior": 8, "Master": 2 + 1}
     expected = festival_one_per_gender + grade_groups_left * sum(weight_classes_both_genders.values())
     assert len(_categories(client, draft_tournament)) == expected
-    assert len(resp.json()["categories"]) == expected
+    poomsae = grade_groups_left * 6 * 2
+    assert len(resp.json()["categories"]) == expected + poomsae
+    assert len(_categories(client, draft_tournament, discipline="poomsae")) == poomsae
     assert resp.json()["age_divisions"][-2]["to_age"] == 39
     assert resp.json()["age_divisions"][-1]["to_age"] is None
 

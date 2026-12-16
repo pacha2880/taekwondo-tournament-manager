@@ -85,7 +85,7 @@ def load_categories(db: Session, tournament: Tournament) -> list[Category]:
 
 
 def category_medals(categories: list[Category]) -> list[CategoryMedals]:
-    return [CategoryMedals(c, *_category_medals(c)) for c in categories if not c.is_festival]
+    return [CategoryMedals(c, *_category_medals(c)) for c in categories if not c.is_festival and not c.is_poomsae]
 
 
 def podium_athletes(db: Session, athlete_ids: set[int]) -> dict[int, PodiumAthleteRead]:

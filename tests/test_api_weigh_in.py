@@ -131,7 +131,7 @@ def test_festival_needs_no_weigh_in(client, festival_registration):
     assert festival_registration["weigh_in_status"] == "not_required"
     for resp in _all_actions(client, festival_registration, 25):
         assert resp.status_code == 409
-        assert resp.json()["detail"] == "Festival no necesita pesaje"
+        assert resp.json()["detail"] == "Esta inscripción no necesita pesaje"
 
 
 def test_category_mismatch_keeps_its_weight_messages(category, db_session):

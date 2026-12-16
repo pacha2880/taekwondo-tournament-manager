@@ -48,7 +48,7 @@ def test_caso_2_las_reglas_de_post_registrations_valen_igual_para_la_cuenta_y_pa
     expected = {
         "mismatch": (422, "El peso del atleta es mayor al máximo de la categoría"),
         "same_category": (409, "El atleta ya está inscrito en esta categoría"),
-        "other_category": (409, "El atleta ya está inscrito en otra categoría de este torneo"),
+        "other_category": (409, "El atleta ya está inscrito en otra categoría de combate de este torneo"),
         "not_open": (409, NOT_OPEN),
     }
     novatos = find_category(tournament["id"], "male", "Cadete", "37.1–41 kg", grade_group="Novatos")

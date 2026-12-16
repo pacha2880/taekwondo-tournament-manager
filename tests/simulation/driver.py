@@ -109,7 +109,7 @@ class Simulation:
             category = inv.expected_category(athlete, self.structure, self.categories, TOURNAMENT_DATE.year)
             if self.rng.random() < ELIGIBLE_CHECK_RATE:
                 eligible = self.api.get(f"/athletes/{athlete['id']}/eligible-categories", params={"tournament_id": self.tournament_id})
-                assert [c["id"] for c in eligible] == [category["id"]], f"I1: {spec.name} encaja en {[c['name'] for c in eligible]}, debería ser {category['name']}"
+                assert [c["id"] for c in eligible if c["discipline"] == "sparring"] == [category["id"]], f"I1: {spec.name} encaja en {[c['name'] for c in eligible]}, debería ser {category['name']}"
             if self.rng.random() < 0.1:
                 wrong = self.rng.choice([c for c in self.categories if c["id"] != category["id"]])
                 self.api.post("/registrations", {"athlete_id": athlete["id"], "category_id": wrong["id"]}, expected=422)
@@ -279,7 +279,8 @@ class Simulation:
 
         podiums = {p["category_id"]: p for p in self.anon.get(f"{url}/podiums")}
         festival_ids = {c["id"] for c in self.categories if c["age_label"] == "Festival"}
-        assert set(podiums) == {c["id"] for c in self.categories} - festival_ids, "T3: el podio no trae una entrada por categoría no Festival"
+        poomsae_ids = {c["id"] for c in self.categories if c["discipline"] == "poomsae"}
+        assert set(podiums) == {c["id"] for c in self.categories} - festival_ids - poomsae_ids, "T3: el podio no trae una entrada por categoría de combate no Festival"
         for category_id, podium in podiums.items():
             registrations = [r for r in self.registrations.values() if r["category"]["id"] == category_id]
             medals, without_fight = inv.expected_medals(self.brackets.get(category_id), registrations)

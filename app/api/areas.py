@@ -132,7 +132,7 @@ def delete_area(area_id: Int4, db: Session = Depends(get_db)):
     dependencies=ADMIN_ONLY,
     summary="Asignar el área de muchas categorías",
     description="Asigna `area_id` (o `null`: sin área) a varias categorías de una vez. Se eligen con `category_ids` (sueltas) "
-    "o con `age_division_id` y/o `gender`, que se combinan con «y»; no se puede mezclar `category_ids` con un filtro ni "
+    "o con `age_division_id`, `gender` y/o `discipline`, que se combinan con «y»; no se puede mezclar `category_ids` con un filtro ni "
     "enviar ninguno de los dos (422). Un id inexistente o de otro torneo también es 422, y entonces no cambia nada. "
     "Responde con las categorías que cambiaron (las que ya tenían esa área no). Con el torneo en curso, los combates "
     "pendientes de cada categoría que cambió pasan al final de la cola de la nueva área, en el mismo orden; los que ya "
@@ -149,11 +149,11 @@ def assign_areas_to_categories(tournament_id: Int4, payload: CategoryAreaAssignm
 
 
 def _select_categories(db: Session, tournament: Tournament, payload: CategoryAreaAssignment) -> list[Category]:
-    has_filter = payload.age_division_id is not None or payload.gender is not None
+    has_filter = payload.age_division_id is not None or payload.gender is not None or payload.discipline is not None
     if payload.category_ids and has_filter:
-        raise HTTPException(status_code=422, detail="`category_ids` no se combina con `age_division_id` ni `gender`")
+        raise HTTPException(status_code=422, detail="Las categorías se eligen por lista de ids o por filtros (división de edad, género o modalidad), no por las dos a la vez")
     if not payload.category_ids and not has_filter:
-        raise HTTPException(status_code=422, detail="Falta el selector: `category_ids`, `age_division_id` o `gender`")
+        raise HTTPException(status_code=422, detail="Falta indicar qué categorías: una lista de ids o un filtro (división de edad, género o modalidad)")
     query = select(Category).where(Category.tournament_id == tournament.id).order_by(Category.id)
     if payload.category_ids:
         wanted = set(payload.category_ids)
@@ -168,6 +168,8 @@ def _select_categories(db: Session, tournament: Tournament, payload: CategoryAre
         query = query.where(Category.age_division_id == division.id)
     if payload.gender is not None:
         query = query.where(Category.gender == payload.gender)
+    if payload.discipline is not None:
+        query = query.where(Category.discipline == payload.discipline)
     return list(db.scalars(query))
 
 
