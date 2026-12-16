@@ -1,5 +1,3 @@
-"""Usuarios del equipo al azar por semilla (las mismas SIM_SEEDS / SIM_SEED del simulador de torneos)."""
-
 import pytest
 
 from tests.simulation.team_actions import TeamSimulation

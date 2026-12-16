@@ -1,6 +1,3 @@
-"""Atletas para el admin: alta, lista con búsqueda, edición (con confirmación si el cambio saca al atleta de su
-categoría) y categorías donde encaja."""
-
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query
@@ -27,21 +24,24 @@ def get_athlete_or_404(db: Session, athlete_id: int) -> Athlete:
     return get_or_404(db, Athlete, athlete_id, "Atleta no encontrado")
 
 
-def save_new_athlete(db: Session, payload: AthleteCreate, ci_taken: str, **fields) -> AthleteSavedRead:
-    """Guarda un atleta nuevo, con su club ya revisado; `ci_taken` es el `detail` del 409 si su CI ya existe."""
-    ensure_ci_is_free(db, payload.ci, None, ci_taken)
+def save_new_athlete(db: Session, payload: AthleteCreate, ci_taken_detail: str, **fields) -> AthleteSavedRead:
+    ensure_ci_is_free(db, payload.ci, None, ci_taken_detail)
     athlete = Athlete(**payload.model_dump(), **fields)
     db.add(athlete)
     return saved_athlete(db, commit_and_refresh(db, athlete))
 
 
 def save_athlete_update(
-    db: Session, athlete: Athlete, payload: AthleteUpdate, confirm: bool, ci_taken: str, account: Account | None = None
+    db: Session,
+    athlete: Athlete,
+    payload: AthleteUpdate,
+    confirm_withdrawal: bool,
+    ci_taken_detail: str,
+    account: Account | None = None,
 ) -> AthleteSavedRead:
-    """El `PATCH` de un atleta, del admin o de su cuenta (`account`); `confirm` es `confirm_withdrawal`."""
     if payload.club_id is not None:
         get_club_or_404(db, payload.club_id)
-    outcome = apply_athlete_update(db, athlete, payload, confirm, ci_taken, account=account)
+    outcome = apply_athlete_update(db, athlete, payload, confirm_withdrawal, ci_taken_detail, account=account)
     return saved_athlete(db, athlete, outcome)
 
 

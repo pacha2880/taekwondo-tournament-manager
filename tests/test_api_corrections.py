@@ -1,5 +1,3 @@
-"""Corregir un combate ya cargado, con bitácora (tabla «Corregir un combate» de la 0.12.0 en docs/BACKLOG.md)."""
-
 import pytest
 
 from app.models import Match, MatchStatus, Tournament, TournamentStatus
@@ -25,7 +23,6 @@ def _log(client, match):
 
 @pytest.fixture()
 def finished_semifinal(client, started_bracket, score_rounds):
-    """Llave de 4 con la primera semifinal ganada por el rojo (2-0 por puntos)."""
     [semifinals, [final]] = started_bracket(4)
     score_rounds(client, semifinals[0]["id"], (10, 5), (10, 5))
     return semifinals, final
@@ -40,7 +37,6 @@ def test_casos_1_7_10_a_13_a_correction_logs_the_previous_result_and_a_new_winne
     assert _get(client, final)["athlete_red_id"] == match["athlete_red_id"]
     clock.advance(minutes=10)
 
-    # Caso 1: corregir los rounds sin cambiar el ganador anota el resultado anterior.
     resp = _correct(client, match, [(8, 5), (9, 4)])
     assert resp.status_code == 200
     assert resp.json()["winner_id"] == match["athlete_red_id"]
@@ -57,14 +53,14 @@ def test_casos_1_7_10_a_13_a_correction_logs_the_previous_result_and_a_new_winne
             {"round_number": 2, "red_points": 10, "blue_points": 5},
         ],
     }
-    assert _get(client, match)["finished_at"] == finished_at  # caso 10: `finished_at` no se mueve
+    assert _get(client, match)["finished_at"] == finished_at
 
-    # Caso 7: el nuevo ganador ocupa su lugar en el combate siguiente (slot par: lado rojo).
+    even_slot_feeds_the_red_side = match["slot"] % 2 == 0
+    assert even_slot_feeds_the_red_side
     clock.advance(minutes=1)
     assert _correct(client, match, [(5, 10), (5, 10)]).status_code == 200
     assert _get(client, final)["athlete_red_id"] == match["athlete_blue_id"]
 
-    # Casos 11 y 12: una fila por corrección, la más vieja primero, cada una con el valor de justo antes.
     log = _log(client, match)
     assert log.status_code == 200
     first, second = log.json()
@@ -74,7 +70,6 @@ def test_casos_1_7_10_a_13_a_correction_logs_the_previous_result_and_a_new_winne
     assert first["corrected_at"] < second["corrected_at"]
     assert client.get("/api/v1/matches/9999/corrections").status_code == 404
     assert client.post("/api/v1/matches/9999/corrections", json={"round_scores": []}).status_code == 404
-    # Caso 13: sin token, 401 (un usuario del equipo sin rol `admin` recibe 403: lo cubren los tests de permisos).
     url = f"/api/v1/matches/{match['id']}/corrections"
     assert anon_client.post(url, json={"round_scores": []}).status_code == 401
     assert anon_client.get(url).status_code == 401
@@ -85,22 +80,25 @@ def test_casos_2_16_points_derive_the_winner_and_a_forfeit_kind_cannot_go_agains
     match = semifinals[0]
     red, blue = match["athlete_red_id"], match["athlete_blue_id"]
 
-    for win_method in (None, "points"):  # `points` es el motivo por defecto
+    with_a_tied_round = [(5, 5), (5, 10)]
+    a_round_after_red_already_won = [(10, 5), (10, 5), (5, 10)]
+    nobody_reaches_rounds_to_win = [(10, 5)]
+    for default_or_explicit_points in (None, "points"):
+        win_method = default_or_explicit_points
         assert _correct(client, match, [(5, 10), (5, 10)], win_method=win_method).json()["winner_id"] == blue, win_method
-        assert _correct(client, match, [(5, 5), (5, 10)], win_method=win_method).status_code == 422  # empate
-        assert _correct(client, match, [(10, 5), (10, 5), (5, 10)], win_method=win_method).status_code == 422  # ya había ganado
-        assert _correct(client, match, [(10, 5)], win_method=win_method).status_code == 422  # nadie llega a rounds_to_win
+        assert _correct(client, match, with_a_tied_round, win_method=win_method).status_code == 422
+        assert _correct(client, match, a_round_after_red_already_won, win_method=win_method).status_code == 422
+        assert _correct(client, match, nobody_reaches_rounds_to_win, win_method=win_method).status_code == 422
         assert _correct(client, match, [], win_method=win_method).status_code == 422
         assert _correct(client, match, [(10, 5), (10, 5)], winner_id=blue, win_method=win_method).status_code == 422
         assert _correct(client, match, [(10, 5), (10, 5)], winner_id=red, win_method=win_method).status_code == 200
 
-    # Caso 16: con rounds que ya le dan `rounds_to_win` a un lado, el retiro o la descalificación solo puede ser del otro.
     assert _correct(client, match, [(10, 5), (10, 5)], winner_id=blue, win_method="withdrawal").status_code == 422
     assert _correct(client, match, [(10, 5), (10, 5)], winner_id=blue, win_method="disqualification").status_code == 422
-    resp = _correct(client, match, [(10, 5), (10, 5)], winner_id=red, win_method="withdrawal")
-    assert (resp.status_code, resp.json()["win_method"]) == (200, "withdrawal")  # ya estaba ganado por puntos
-    # Deshacer el retiro de un combate que se terminó ganando por puntos es 409.
-    assert client.delete(f"/api/v1/matches/{match['id']}/forfeit").status_code == 409
+    already_won_on_points = _correct(client, match, [(10, 5), (10, 5)], winner_id=red, win_method="withdrawal")
+    assert (already_won_on_points.status_code, already_won_on_points.json()["win_method"]) == (200, "withdrawal")
+    undo_a_withdrawal_already_won_on_points = client.delete(f"/api/v1/matches/{match['id']}/forfeit")
+    assert undo_a_withdrawal_already_won_on_points.status_code == 409
     assert _get(client, match)["status"] == "finished"
 
 
@@ -110,9 +108,10 @@ def test_caso_3_withdrawal_and_disqualification_need_a_winner_and_allow_fewer_ro
     blue = match["athlete_blue_id"]
 
     for win_method in ("withdrawal", "disqualification"):
-        assert _correct(client, match, [(5, 10)], win_method=win_method).status_code == 422  # sin winner_id
+        assert _correct(client, match, [(5, 10)], win_method=win_method).status_code == 422
         assert _correct(client, match, [(5, 10)], winner_id=blue + 999, win_method=win_method).status_code == 422
-        assert _correct(client, match, [(5, 5)], winner_id=blue, win_method=win_method).status_code == 422  # empate
+        tied_round = [(5, 5)]
+        assert _correct(client, match, tied_round, winner_id=blue, win_method=win_method).status_code == 422
 
         with_rounds = _correct(client, match, [(5, 10)], winner_id=blue, win_method=win_method)
         assert with_rounds.status_code == 200
@@ -125,21 +124,25 @@ def test_caso_3_withdrawal_and_disqualification_need_a_winner_and_allow_fewer_ro
 
 
 def test_caso_4_a_forfeit_can_be_corrected_but_automatic_results_and_pending_matches_cannot(client, db_session, started_bracket):
-    [semifinals, [final]] = started_bracket(4)
-    red, blue = semifinals[0]["athlete_red_id"], semifinals[0]["athlete_blue_id"]
-    client.post(f"/api/v1/matches/{semifinals[0]['id']}/forfeit", json={"athlete_id": red})
+    [[forfeited, other_semifinal], [final]] = started_bracket(4)
+    red, blue = forfeited["athlete_red_id"], forfeited["athlete_blue_id"]
+    client.post(f"/api/v1/matches/{forfeited['id']}/forfeit", json={"athlete_id": red})
 
-    resp = _correct(client, semifinals[0], [(10, 5), (5, 10), (5, 10)], winner_id=None)  # gana el azul por los rounds
+    blue_wins_on_rounds = [(10, 5), (5, 10), (5, 10)]
+    resp = _correct(client, forfeited, blue_wins_on_rounds, winner_id=None)
     assert resp.status_code == 200
     assert (resp.json()["status"], resp.json()["winner_id"]) == ("finished", blue)
 
-    assert _correct(client, semifinals[1], [(10, 5), (10, 5)]).status_code == 409  # pending
-    rows = {match_id: db_session.get(Match, match_id) for match_id in (semifinals[1]["id"], final["id"])}
-    rows[semifinals[1]["id"]].status, rows[semifinals[1]["id"]].finished_at = MatchStatus.WALKOVER, None  # automático: sin forfeited_athlete_id
+    assert _get(client, other_semifinal)["status"] == "pending"
+    assert _correct(client, other_semifinal, [(10, 5), (10, 5)]).status_code == 409
+    automatic_walkover_without_forfeited_athlete = db_session.get(Match, other_semifinal["id"])
+    automatic_walkover_without_forfeited_athlete.status = MatchStatus.WALKOVER
+    automatic_walkover_without_forfeited_athlete.finished_at = None
+    final_row = db_session.get(Match, final["id"])
     db_session.commit()
-    assert _correct(client, semifinals[1], [], winner_id=semifinals[1]["athlete_red_id"], win_method="withdrawal").status_code == 409
+    assert _correct(client, other_semifinal, [], winner_id=other_semifinal["athlete_red_id"], win_method="withdrawal").status_code == 409
     for status in (MatchStatus.NO_CONTEST, MatchStatus.BYE):
-        rows[final["id"]].status = status
+        final_row.status = status
         db_session.commit()
         assert _correct(client, final, [], winner_id=blue, win_method="withdrawal").status_code == 409, status
 
@@ -148,20 +151,22 @@ def test_casos_5_6_14_the_window_finished_at_and_a_finished_tournament_close_the
     [semifinals, _] = finished_semifinal
     match = semifinals[0]
     clock.advance(minutes=30)
-    assert _correct(client, match, [(8, 5), (9, 4)]).status_code == 200  # justo en el plazo
+    right_at_the_window_limit = _correct(client, match, [(8, 5), (9, 4)])
+    assert right_at_the_window_limit.status_code == 200
 
     clock.advance(minutes=1)
     resp = _correct(client, match, [(8, 5), (9, 4)])
     assert (resp.status_code, resp.json()["detail"]) == (409, "Pasó el plazo para corregir este combate")
-    db_session.query(Tournament).update({"correction_window_minutes": 60})  # caso 14: un plazo más largo deja corregir después
+    db_session.query(Tournament).update({"correction_window_minutes": 60})
     db_session.commit()
     assert _correct(client, match, [(8, 5), (9, 4)]).status_code == 200
 
-    db_session.query(Tournament).update({"stored_status": TournamentStatus.FINISHED})  # caso 6: finalizar cierra las correcciones
+    db_session.query(Tournament).update({"stored_status": TournamentStatus.FINISHED})
     db_session.commit()
     assert _correct(client, match, [(8, 5), (9, 4)]).status_code == 409
     db_session.query(Tournament).update({"stored_status": TournamentStatus.IN_PROGRESS})
-    db_session.get(Match, match["id"]).finished_at = None  # resultado de antes de la 0.11.0
+    result_from_before_0_11_has_no_finished_at = db_session.get(Match, match["id"])
+    result_from_before_0_11_has_no_finished_at.finished_at = None
     db_session.commit()
     assert _correct(client, match, [(8, 5), (9, 4)]).status_code == 409
 
@@ -176,7 +181,6 @@ def test_casos_7_8_9_a_new_winner_resets_the_inspection_of_its_side_and_once_the
     client.put(f"/api/v1/matches/{final['id']}/inspection", json={"red_inspected": True, "blue_inspected": True})
     assert _get(client, final)["phase"] == "ready"
 
-    # Caso 7: la inspección del lado reemplazado vuelve a `false`, en el lado rojo y en el azul.
     assert _correct(client, semifinals[0], [(5, 10), (5, 10)]).status_code == 200
     after = _get(client, final)
     assert (after["red_inspected"], after["blue_inspected"], after["phase"]) == (False, True, "called")
@@ -186,7 +190,6 @@ def test_casos_7_8_9_a_new_winner_resets_the_inspection_of_its_side_and_once_the
     assert (after["red_inspected"], after["blue_inspected"], after["phase"]) == (False, False, "called")
     assert after["athlete_blue_id"] == semifinals[1]["athlete_blue_id"]
 
-    # Caso 9: cambiar el ganador de la final recalcula el podio.
     def podium():
         podiums = client.get(f"/api/v1/tournaments/{category['tournament_id']}/podiums").json()
         return next(p for p in podiums if p["category_id"] == category["id"])
@@ -196,7 +199,6 @@ def test_casos_7_8_9_a_new_winner_resets_the_inspection_of_its_side_and_once_the
     assert _correct(client, final, [(5, 10), (5, 10)]).status_code == 200
     assert (podium()["gold"]["id"], podium()["silver"]["id"]) == (after["athlete_blue_id"], after["athlete_red_id"])
 
-    # Caso 8: con el combate siguiente ya peleado, cambiar el ganador es 409 y no cambia nada; sin cambiarlo, sí se corrige.
     assert _correct(client, semifinals[0], [(10, 5), (10, 5)]).status_code == 409
     assert _get(client, semifinals[0])["winner_id"] == semifinals[0]["athlete_blue_id"]
     assert len(_log(client, semifinals[0]).json()) == 1

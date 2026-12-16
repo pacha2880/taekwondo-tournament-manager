@@ -1,11 +1,3 @@
-"""Usuarios del equipo al azar (0.12.0): el simulador crea usuarios con roles, los edita, los desactiva y se loguea.
-
-No importa `app`. Invariantes (códigos `U1`..`U5` del README):
-U1 ninguna respuesta lleva una contraseña ni un hash; U2 el login devuelve exactamente los roles asignados (en la
-respuesta y en el token); U3 un login equivocado da siempre el mismo 401, exista o no el usuario o esté desactivado;
-U4 los roles y `is_active` valen en el siguiente request, con el token de antes; U5 nunca hay un 5xx.
-"""
-
 import random
 
 import jwt
@@ -19,7 +11,7 @@ class TeamSimulation:
         self.rng = random.Random(f"team-{seed}")
         self.admin = client
         self.anon = anon_client
-        self.users: dict[str, dict] = {}  # username → {id, password, roles, active, token}
+        self.users: dict[str, dict] = {}
         self.passwords: set[str] = set()
 
     def request(self, client, method: str, path: str, expected: int, **kwargs):
@@ -61,7 +53,6 @@ class TeamSimulation:
         user["token"] = body["access_token"]
 
     def check_me(self, username: str) -> None:
-        """U4: con el token de un login anterior, `/auth/me` ya refleja los roles y la desactivación de ahora."""
         user = self.users[username]
         if user["token"] is None:
             return

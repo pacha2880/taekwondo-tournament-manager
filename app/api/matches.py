@@ -1,5 +1,3 @@
-"""Un combate: rounds, retiro/abandono/descalificación, fases de la cola y correcciones del admin."""
-
 from fastapi import APIRouter, Depends
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -45,8 +43,6 @@ MATCH_NOT_FOUND = "Combate no encontrado"
 
 
 def _lock_match_in_progress_or_404(db: Session, match_id: int, not_in_progress: str) -> Match:
-    """El combate con su torneo en curso (409 `not_in_progress` si no). Bloquea primero el torneo y después el combate:
-    así el mismo round o retiro enviado dos veces a la vez se aplica una sola, y el segundo ve el combate ya cambiado."""
     match, tournament = lock_and_reread_or_404(
         db, Match, match_id, MATCH_NOT_FOUND, lambda match: match.bracket.tournament_id, with_for_update=True
     )
@@ -156,7 +152,6 @@ def list_match_corrections(match_id: Int4, db: Session = Depends(get_db)):
 
 
 def _phase_change(db: Session, match_id: int, message: str, change) -> MatchRead:
-    """Cambia la fase de un combate (con el torneo en curso) y lo devuelve; `change` lanza `PhaseChangeNotAllowed`."""
     match = _lock_match_in_progress_or_404(db, match_id, message)
     with errors_as_http({PhaseChangeNotAllowed: 409}):
         change(match)

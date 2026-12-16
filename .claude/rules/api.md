@@ -22,7 +22,8 @@ paths:
   - `responses=errors({...}, auth=True/False)` con los errores reales (401 si pide token, 404 si tiene
     parámetro de ruta); el 422 de negocio se explica en la descripción, no en `errors()`.
   - Campo nuevo de `app/schemas.py`: `Field(description=...)` en la clase `*Base` (los de solo lectura,
-    como `id` o `has_bracket`, en la `*Read`). Enum nuevo: docstring en español.
+    como `id` o `has_bracket`, en la `*Read`). Enum o modelo con descripción en `/docs`:
+    `__doc__ = "..."` en español como primera línea de la clase (no docstring: el código no lleva docstrings).
   - `operationId` = nombre de la función, único entre routers.
 - Textos de `/docs` (summary, descripciones, tags) y mensajes de `HTTPException` en español; rutas, campos y
   valores de enums en inglés. Los nombres de los tags (Torneos, Categorías, Atletas, Clubes, Inscripciones,

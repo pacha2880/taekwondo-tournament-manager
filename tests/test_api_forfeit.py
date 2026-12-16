@@ -1,5 +1,3 @@
-"""Retiro: el atleta no se presenta a su combate (`walkover` con `forfeited_athlete_id`) y su deshacer."""
-
 import pytest
 
 from app.models import Match, MatchStatus, Registration, Tournament, TournamentStatus
@@ -8,7 +6,6 @@ from app.services.brackets import generate_exhibition_bracket
 
 @pytest.fixture()
 def started(started_bracket):
-    """`started(n)`: inscribe `n` atletas, inicia el torneo y devuelve las rondas de la llave."""
     return started_bracket
 
 
@@ -24,8 +21,7 @@ def _get(client, match):
     return client.get(f"/api/v1/matches/{match['id']}").json()
 
 
-def _without_both_sides(db_session, match):
-    """Deja el combate como un `no_contest` (como si sus dos lados hubieran quedado descalificados)."""
+def _as_no_contest_with_both_sides_disqualified(db_session, match):
     row = db_session.get(Match, match["id"])
     row.status, row.athlete_red_id, row.athlete_blue_id = MatchStatus.NO_CONTEST, None, None
     db_session.commit()
@@ -37,7 +33,8 @@ def test_forfeit_gives_a_walkover_to_the_other_athlete_who_advances_and_undo_bri
     without_both = _forfeit(client, final, 1)
     assert without_both.status_code == 409
     assert without_both.json()["detail"] == "El combate todavía no tiene ambos atletas definidos"
-    assert _forfeit(client, first, second["athlete_red_id"]).status_code == 422  # no está en el combate
+    athlete_of_another_match = second["athlete_red_id"]
+    assert _forfeit(client, first, athlete_of_another_match).status_code == 422
     assert _get(client, first)["status"] == "pending"
 
     resp = _forfeit(client, first, first["athlete_red_id"])
@@ -50,11 +47,14 @@ def test_forfeit_gives_a_walkover_to_the_other_athlete_who_advances_and_undo_bri
         first["athlete_red_id"],
     )
     assert result["winner_name"] == result["athlete_blue_name"]
-    assert _get(client, final)["athlete_red_id"] == first["athlete_blue_id"]  # slot par: lado rojo
-    assert _forfeit(client, first, first["athlete_red_id"]).status_code == 409  # dos veces
+    assert first["slot"] % 2 == 0
+    assert _get(client, final)["athlete_red_id"] == first["athlete_blue_id"]
+    forfeit_twice = _forfeit(client, first, first["athlete_red_id"])
+    assert forfeit_twice.status_code == 409
 
     _forfeit(client, second, second["athlete_red_id"])
-    assert _get(client, final)["athlete_blue_id"] == second["athlete_blue_id"]  # slot impar: lado azul
+    assert second["slot"] % 2 == 1
+    assert _get(client, final)["athlete_blue_id"] == second["athlete_blue_id"]
     undone = _undo(client, second)
     assert undone.status_code == 200
     result = undone.json()
@@ -62,13 +62,11 @@ def test_forfeit_gives_a_walkover_to_the_other_athlete_who_advances_and_undo_bri
     assert result["athlete_red_name"] is not None
     assert _get(client, final)["athlete_blue_id"] is None
 
-    # No se deshace si el siguiente combate ya tiene rounds.
     _forfeit(client, second, second["athlete_red_id"])
     score_rounds(client, final["id"], (10, 5))
     assert _undo(client, first).status_code == 409
     assert _get(client, first)["status"] == "walkover"
 
-    # Un combate terminado no admite retiro, y sin retiro no hay nada que deshacer.
     client.post(f"/api/v1/matches/{final['id']}/rounds", json={"round_number": 2, "red_points": 10, "blue_points": 5})
     assert _forfeit(client, final, first["athlete_blue_id"]).status_code == 409
     nothing = _undo(client, final)
@@ -80,21 +78,23 @@ def test_forfeit_gives_a_walkover_to_the_other_athlete_who_advances_and_undo_bri
 
 def test_the_winner_of_a_forfeit_facing_a_no_contest_wins_the_next_match_by_automatic_walkover(client, db_session, started):
     [[first, second], [final]] = started(4)
-    _without_both_sides(db_session, second)
-    pending = _undo(client, first)  # pendiente, sin retiro
+    _as_no_contest_with_both_sides_disqualified(db_session, second)
+    pending_without_forfeit = _undo(client, first)
 
     _forfeit(client, first, first["athlete_red_id"])
 
-    assert pending.status_code == 409
-    assert pending.json()["detail"] == "Este combate no tiene un retiro para deshacer"
+    assert pending_without_forfeit.status_code == 409
+    assert pending_without_forfeit.json()["detail"] == "Este combate no tiene un retiro para deshacer"
     result = _get(client, final)
     assert (result["status"], result["winner_id"], result["forfeited_athlete_id"]) == (
         "walkover",
         first["athlete_blue_id"],
         None,
     )
-    assert _forfeit(client, final, first["athlete_blue_id"]).status_code == 409  # un walkover automático
-    assert _undo(client, first).status_code == 409  # el siguiente ya quedó resuelto
+    automatic_walkover = final
+    assert _forfeit(client, automatic_walkover, first["athlete_blue_id"]).status_code == 409
+    undo_once_the_next_match_is_resolved = _undo(client, first)
+    assert undo_once_the_next_match_is_resolved.status_code == 409
     assert _get(client, final)["status"] == "walkover"
 
 

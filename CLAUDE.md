@@ -8,22 +8,24 @@ decidir (revisión del 2026-12-16): `docs/REVISION.md`; leerlo antes de la 0.14.
 
 ## Mapa del código
 
-Cada módulo de `app/` abre con una docstring de una línea que dice qué tiene: para ubicarse, leer esas primero
-(`head -3 app/**/*.py`).
+El código no tiene comentarios ni docstrings: para ubicarse, leer los nombres (`grep -n '^def \|^class ' app/**/*.py`)
+y este mapa.
 
 - `app/api/`: un router por recurso. Solo HTTP: valida, bloquea el torneo, llama al servicio y traduce errores a
   códigos. Ayudas comunes en `_common.py`; reglas de estado del torneo en `lifecycle.py`.
 - `app/services/`: las reglas de negocio (varias lanzan `HTTPException` directo; `accounts.py` también define
-  dependencias). Muchas docstrings nombran la tabla de casos de `docs/BACKLOG.md` que implementan.
+  dependencias). Las tablas de casos que implementan están en `docs/BACKLOG.md`.
 - `app/models.py` (tablas y enums), `app/schemas.py` (entrada y salida de la API, y textos de `/docs`),
   `app/api_docs.py` (portada de `/docs`), `alembic/` (migraciones).
-- `tests/`: uno por área, `test_api_*` contra la API con SQLite en memoria; los comentarios «Caso N» apuntan a la fila
-  de la tabla de casos del BACKLOG. Fixtures compartidos en `conftest.py`; escenarios armados en `*_scene.py` y
+- `tests/`: uno por área, `test_api_*` contra la API con SQLite en memoria; el nombre del test (`..._caso_N`) apunta a la
+  fila de la tabla de casos del BACKLOG. Fixtures compartidos en `conftest.py`; escenarios armados en `*_scene.py` y
   `schedule_fixtures.py`. `tests/simulation` (simulador con semillas) y `tests/chaos` (Hypothesis, solo Postgres)
   tienen sus reglas en `.claude/rules/tests-aleatorios.md`.
 - `scripts/`: datos de demo (`seed_demo_api.py`), borrar todo (`reset_data.py`) y carga del stream en vivo.
-- Comentarios: solo el porqué que el código no dice (regla de WT, caso borde, decisión, carrera). Lo que el código ya
-  dice no se comenta; una decisión larga va a `docs/DECISIONS.md` y el comentario la cita.
+- Sin comentarios ni docstrings en `app/`, `tests/`, `alembic/` ni `scripts/` (decisión del 2026-12-16): lo que dirían
+  va en nombres, constantes y funciones con nombre, y en el nombre del test; el porqué que no cabe en código, en
+  `docs/DECISIONS.md`. Solo quedan las directivas (`# noqa`) y `__doc__ = "..."` en enums y modelos que describen
+  `/docs` (es contrato).
 
 ## Verificación de cada cambio
 

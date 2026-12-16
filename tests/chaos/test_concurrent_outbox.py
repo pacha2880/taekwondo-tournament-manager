@@ -1,9 +1,3 @@
-"""Modo caos, bandeja de correos: dos vueltas del vigilante a la vez no mandan el mismo correo. Solo contra Postgres
-(`FOR UPDATE SKIP LOCKED` no existe en SQLite).
-
-    DATABASE_URL=postgresql+psycopg://taekwondo:taekwondo@localhost:5432/taekwondo_test .venv/bin/pytest -m chaos -q
-"""
-
 import datetime
 import threading
 import time
@@ -32,7 +26,8 @@ class CountingMailer:
         self._lock = threading.Lock()
 
     def send(self, to, subject, body):
-        time.sleep(0.01)  # da tiempo a que las otras vueltas lleguen al mismo correo
+        time_for_the_other_laps_to_reach_the_same_email = 0.01
+        time.sleep(time_for_the_other_laps_to_reach_the_same_email)
         with self._lock:
             self.sent[to] += 1
 

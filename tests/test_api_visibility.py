@@ -1,6 +1,4 @@
-"""Sin token se ocultan los torneos en preparación y la lista de inscritos antes del Pesaje."""
-
-DRAFT_PATHS = [  # (ruta, ¿con token responde 200?): la llave de un torneo sin sortear es 404 también con token
+DRAFT_PATHS = [
     ("/api/v1/tournaments/{t}", True),
     ("/api/v1/tournaments/{t}/category-structure", True),
     ("/api/v1/categories/{c}", True),
@@ -36,7 +34,8 @@ def test_draft_tournament_is_hidden_from_lists_without_token(anon_client, client
 def test_registrants_and_has_registrants_are_published_from_weigh_in(
     anon_client, client, club, category, register_n_athletes, set_tournament_status
 ):
-    register_n_athletes(client, club, category, 1)  # sin combates: el torneo puede finalizar
+    alone_without_matches_so_the_tournament_can_finish = 1
+    register_n_athletes(client, club, category, alone_without_matches_so_the_tournament_can_finish)
     tournament_id = category["tournament_id"]
     registrants = f"/api/v1/categories/{category['id']}/registrants"
     categories = "/api/v1/categories"

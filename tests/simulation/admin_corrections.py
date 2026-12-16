@@ -1,15 +1,3 @@
-"""El admin corrige hasta iniciar (0.13.0): con el torneo cerrado y en pesaje, el admin edita atletas, inscribe tarde,
-retira, cambia de categoría y pesa al azar; después inicia y todo queda congelado.
-
-No importa `app`: el oráculo es `tests/simulation/invariants.py` y la tabla «El admin corrige hasta iniciar» del
-backlog. Invariantes (códigos `X1`..`X5` del README):
-X1 inscribir en pesaje da `201` solo donde encaja el atleta (`422` en otra, `409` si ya está inscrito) y nace `pending`
-(`not_required` en Festival); X2 todas las inscripciones encajan siempre con su atleta según el oráculo, también tras
-editar o retirar; X3 editar a un atleta que deja de encajar es `409` sin cambiar nada, y con `confirm_withdrawal` su
-inscripción pasa sola a la única categoría donde encaja, con el pesaje reiniciado (o se retira si no encaja en ninguna); X4 cambiar de categoría a una donde no encaja es `422`, y a la misma no toca el pesaje; X5 tras iniciar, inscribir,
-retirar y cambiar de categoría dan `409` y no cambia nada. Nunca un 5xx (`N4`).
-"""
-
 import random
 
 from tests.simulation import invariants as inv
@@ -25,7 +13,7 @@ class AdminCorrectionSimulation:
         self.rng = random.Random(f"admin-corrections-{seed}")
         self.client = client
         self.athletes: dict[int, dict] = {}
-        self.registrations: dict[int, dict] = {}  # id → athlete_id, category_id, weigh_in_status
+        self.registrations: dict[int, dict] = {}
         self.counter = 0
 
     def call(self, method: str, path: str, expected: int, **kwargs):
@@ -79,17 +67,15 @@ class AdminCorrectionSimulation:
         assert created["weigh_in_status"] == expected, f"X1: inscribir dejó {created['weigh_in_status']}, esperado {expected}"
         self.registrations[created["id"]] = {"athlete_id": athlete["id"], "category_id": category["id"], "weigh_in_status": expected}
 
-    # --- Acciones del admin en el pesaje
-
     def register_late(self) -> None:
         athlete = self.rng.choice(list(self.athletes.values()))
         right = self.expected_category(athlete)
         category = right if self.rng.random() < 0.6 else self.rng.choice(self.categories)
         payload = {"athlete_id": athlete["id"], "category_id": category["id"]}
         if category["id"] != right["id"]:
-            self.call("POST", "/registrations", 422, json=payload)  # X1
+            self.call("POST", "/registrations", 422, json=payload)
         elif self.registration_of(athlete["id"]) is not None:
-            self.call("POST", "/registrations", 409, json=payload)  # X1
+            self.call("POST", "/registrations", 409, json=payload)
         else:
             self.enroll_right(athlete)
 
@@ -114,16 +100,17 @@ class AdminCorrectionSimulation:
         proposed = {**athlete, **change}
         registration_id = self.registration_of(athlete["id"])
         if registration_id is not None and self.expected_category(proposed)["id"] != self.registrations[registration_id]["category_id"]:
-            self.call("PATCH", url, 409, json=change)  # X3: sin confirmar no cambia nada
+            self.call("PATCH", url, 409, json=change)
             assert self.call("GET", url, 200)["weight_kg"] == athlete["weight_kg"], "X3: el 409 cambió el atleta"
             if self.rng.random() < 0.5:
                 return
             saved = self.call("PATCH", url, 200, json=change, params={"confirm_withdrawal": True})
-            # X3: la inscripción pasa sola a la única categoría donde ahora encaja, con el pesaje reiniciado
-            new = self.expected_category(proposed)
-            assert saved["moved_registrations"] == [{"registration_id": registration_id, "category_id": new["id"]}], f"X3: {saved['moved_registrations']} ≠ pasar a {new['name']}"
+            only_category_it_now_fits = self.expected_category(proposed)
+            moved_alone = {"registration_id": registration_id, "category_id": only_category_it_now_fits["id"]}
+            assert saved["moved_registrations"] == [moved_alone], f"X3: {saved['moved_registrations']} ≠ pasar a {only_category_it_now_fits['name']}"
             assert saved["withdrawn_category_ids"] == [], "X3: se retiró a quien encajaba en otra categoría"
-            self.registrations[registration_id].update(category_id=new["id"], weigh_in_status="not_required" if new["is_festival"] else "pending")
+            weigh_in_restarted = "not_required" if only_category_it_now_fits["is_festival"] else "pending"
+            self.registrations[registration_id].update(category_id=only_category_it_now_fits["id"], weigh_in_status=weigh_in_restarted)
         else:
             self.call("PATCH", url, 200, json=change)
         self.athletes[athlete["id"]] = proposed
@@ -135,10 +122,11 @@ class AdminCorrectionSimulation:
         registration = self.registrations[registration_id]
         category = self.rng.choice(self.categories)
         path = f"/registrations/{registration_id}"
-        if category["id"] == registration["category_id"]:
+        already_in_its_only_fitting_category = registration["category_id"]
+        if category["id"] == already_in_its_only_fitting_category:
             kept = self.call("PATCH", path, 200, json={"category_id": category["id"]})
             assert kept["weigh_in_status"] == registration["weigh_in_status"], f"X4: la misma categoría cambió el pesaje a {kept['weigh_in_status']}"
-        else:  # X2: el atleta ya está en la única categoría donde encaja
+        else:
             self.call("PATCH", path, 422, json={"category_id": category["id"]})
 
     def weigh(self) -> None:
@@ -150,8 +138,6 @@ class AdminCorrectionSimulation:
         done = self.call("POST", f"/registrations/{registration_id}/weigh-in", 200, json={"weight_kg": weight})
         self.registrations[registration_id]["weigh_in_status"] = done["weigh_in_status"]
 
-    # --- Invariantes
-
     def check_registrations(self) -> None:
         listed = self.call("GET", f"/registrations?tournament_id={self.tournament_id}", 200)
         assert sorted(r["id"] for r in listed) == sorted(self.registrations), f"X2: inscripciones {[r['id'] for r in listed]} ≠ modelo {sorted(self.registrations)}"
@@ -162,7 +148,6 @@ class AdminCorrectionSimulation:
             assert registration["weigh_in_status"] == mine["weigh_in_status"], f"X1: pesaje de {registration['id']}: {registration['weigh_in_status']} ≠ {mine['weigh_in_status']}"
 
     def check_frozen(self) -> None:
-        """X5: iniciado el torneo, nada de inscribir, retirar ni cambiar de categoría."""
         for athlete in self.athletes.values():
             category = self.expected_category(athlete)
             self.call("POST", "/registrations", 409, json={"athlete_id": athlete["id"], "category_id": category["id"]})

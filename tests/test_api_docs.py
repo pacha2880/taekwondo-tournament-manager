@@ -33,8 +33,6 @@ def test_only_the_api_and_health_are_documented_with_title_version_and_clean_ope
 
 
 def test_every_operation_is_documented(schema):
-    """Resumen y descripción propios, un solo grupo declarado, y los errores (401 si pide token, 404 si tiene parámetro
-    de ruta) con el esquema `ErrorResponse`."""
     declared = {tag["name"] for tag in TAGS_METADATA}
     assert all(tag["description"] for tag in TAGS_METADATA)
 

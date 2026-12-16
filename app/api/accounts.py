@@ -1,5 +1,3 @@
-"""El admin y las cuentas: listarlas, desactivarlas y vincular un atleta a una (tablas de la 0.13.0 en docs/BACKLOG.md)."""
-
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 

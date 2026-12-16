@@ -1,10 +1,3 @@
-"""Corregir un combate ya cargado, con bitácora (tabla «Corregir un combate» de la 0.12.0 en docs/BACKLOG.md).
-
-Solo admin, con el torneo `in_progress` (`finish` cierra las correcciones) y hasta `correction_window_minutes` después
-del `finished_at` del combate. «El combate siguiente ya se peleó» = tiene rounds o no está `pending` (DECISIONS
-2026-12-04). Bloquea el torneo y después el combate, como la 0.10.1. Hace flush, no commit: lo hace quien llama.
-"""
-
 from datetime import timedelta
 
 from sqlalchemy.orm import Session
@@ -17,11 +10,11 @@ from app.services.queue import is_pending
 
 
 class CorrectionNotAllowed(Exception):
-    """El combate no se puede corregir ahora (409)."""
+    pass
 
 
 class InvalidCorrection(Exception):
-    """Los rounds o el ganador enviados no cuadran con las reglas (422)."""
+    pass
 
 
 def _snapshot(match: Match) -> dict:
@@ -47,7 +40,6 @@ def _require_correctable(match: Match) -> None:
 
 
 def _winner_of(match: Match, correction: MatchCorrectionCreate) -> int:
-    """Valida los rounds contra el motivo y devuelve el ganador."""
     sides = (match.athlete_red_id, match.athlete_blue_id)
     rounds_to_win = match.bracket.rounds_to_win
     wins = {side: 0 for side in sides}
@@ -78,26 +70,22 @@ def _winner_of(match: Match, correction: MatchCorrectionCreate) -> int:
     return correction.winner_id
 
 
-def correct_match(db: Session, match: Match, correction: MatchCorrectionCreate, corrected_by: str) -> MatchCorrection:
-    """Reemplaza el resultado entero del combate y anota en la bitácora el de justo antes.
+def _free_the_unique_round_numbers_before_reinserting(db: Session) -> None:
+    db.flush()
 
-    Se corrige un `finished` o un `walkover` con `forfeited_athlete_id` (retiro o descalificación de la mesa). 409 si
-    no es ninguno de los dos (`walkover` automático, `bye`, `no_contest`, `pending`), si pasó el plazo o no tiene
-    `finished_at`, o si cambia el ganador y el combate siguiente ya se peleó. 422 si los rounds no cuadran con
-    `win_method` (ver la tabla); con `withdrawal` o `disqualification`, también si los rounds ya le dan `rounds_to_win`
-    a un lado que no es `winner_id`. Si cambia el ganador, el nuevo ocupa su lugar en el combate siguiente con la marca
-    de inspección de ese lado en `false`. `finished_at` no cambia.
-    """
+
+def correct_match(db: Session, match: Match, correction: MatchCorrectionCreate, corrected_by: str) -> MatchCorrection:
     previous = _snapshot(match)
     _require_correctable(match)
     winner_id = _winner_of(match, correction)
 
     next_match = next_match_of(db, match)
-    if winner_id != match.winner_id and next_match and not is_pending(next_match):
+    next_match_already_fought = next_match is not None and not is_pending(next_match)
+    if winner_id != match.winner_id and next_match_already_fought:
         raise CorrectionNotAllowed("El combate siguiente ya se peleó: no se puede cambiar el ganador")
 
     match.round_scores.clear()
-    db.flush()  # libera los números de round antes de reinsertarlos (restricción única)
+    _free_the_unique_round_numbers_before_reinserting(db)
     for number, scored in enumerate(correction.round_scores, start=1):
         match.round_scores.append(
             RoundScore(
@@ -112,7 +100,8 @@ def correct_match(db: Session, match: Match, correction: MatchCorrectionCreate, 
     by_points = correction.win_method == WinMethod.POINTS
     if winner_id != match.winner_id and next_match:
         place_in_next_match(db, match, winner_id)
-        if match.slot % 2 == 0:
+        winner_goes_to_red_side = match.slot % 2 == 0
+        if winner_goes_to_red_side:
             next_match.red_inspected = False
         else:
             next_match.blue_inspected = False

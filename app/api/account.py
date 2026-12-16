@@ -1,6 +1,3 @@
-"""Rutas de la cuenta de Firebase: sus atletas y su inscripción pública (tablas de la 0.13.0 en docs/BACKLOG.md). Cada
-ruta usa `require_account` (`app/services/accounts.py`), no los roles del equipo."""
-
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
@@ -106,7 +103,7 @@ def list_my_athlete_eligible_categories(
     db: Session = Depends(get_db),
 ):
     owned_athlete_or_404(db, account, athlete_id)
-    get_visible_tournament_or_404(db, tournament_id, False)  # un torneo en preparación no existe para la cuenta
+    get_visible_tournament_or_404(db, tournament_id, is_admin=False)
     return list_eligible_categories(athlete_id, tournament_id, db)
 
 

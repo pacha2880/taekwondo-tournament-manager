@@ -1,9 +1,3 @@
-"""Schemas Pydantic de entrada (`*Create`, `*Update`) y salida (`*Read`) de la API; sus descripciones se publican en
-`/docs`."""
-
-# Se usa "import datetime" (no "from datetime import date") porque un campo Pydantic llamado
-# `date` con tipo `date` y valor por defecto se pisa a sí mismo: la asignación ocurre antes de
-# que se evalúe la anotación.
 import datetime
 import math
 import re
@@ -27,7 +21,6 @@ from app.models import (
 )
 
 
-# Postgres `Integer` (int4). SQLite doesn't enforce it, so a bigger number passed the tests and was a 500 in Postgres.
 INT4_MAX = 2_147_483_647
 Int4 = Annotated[int, Field(ge=-INT4_MAX - 1, le=INT4_MAX)]
 Int4Id = Annotated[int, Field(ge=1, le=INT4_MAX)]
@@ -37,13 +30,10 @@ def as_utc(value):
     return value.replace(tzinfo=datetime.timezone.utc) if isinstance(value, datetime.datetime) and value.tzinfo is None else value
 
 
-# Las fechas y horas se guardan sin zona (UTC): se devuelven con zona para que el cliente no tenga que adivinarla.
 StoredUtc = Annotated[AwareDatetime, BeforeValidator(as_utc)]
 
 
 class OrmRead(BaseModel):
-    """Base de las respuestas que se arman directo desde un modelo de SQLAlchemy."""
-
     model_config = ConfigDict(from_attributes=True)
 
 
@@ -66,13 +56,10 @@ class CurrentUserRead(BaseModel):
     roles: list[TeamRole] = Field(description="Sus roles: puede lo de todos ellos.", examples=[["control_table"]])
 
 
-# Al menos un rol y sin repetir; la lista se guarda entera (reemplaza a la anterior).
 TeamRoles = Annotated[list[TeamRole], Field(min_length=1, max_length=len(TeamRole))]
 
 
 def no_repeats(message: str):
-    """Validador de una lista (o `None`) que no puede tener elementos repetidos."""
-
     def check(value: list | None) -> list | None:
         if value is not None and len(set(value)) != len(value):
             raise ValueError(message)
@@ -154,10 +141,7 @@ NormalizedCi = Annotated[str | None, AfterValidator(normalize_ci)]
 
 
 def max_decimals(places: int, message: str):
-    """Validador de un número finito con hasta `places` decimales (o `None`)."""
-
     def check(value: float | None) -> float | None:
-        # Infinity passes round() unchanged and then can't be serialized back to JSON (500).
         if value is not None and not (math.isfinite(value) and round(value, places) == value):
             raise ValueError(message)
         return value
@@ -165,11 +149,8 @@ def max_decimals(places: int, message: str):
     return check
 
 
-# Weight divisions go in tenths (48 → 48.1): a weight like 48.05 would fall between two divisions.
 check_one_decimal = max_decimals(1, "el peso tiene que ser un número finito con un decimal como máximo")
-# Only on input schemas: the *Read ones also validate what's already stored, which may predate this rule.
 WeightKg = Annotated[float, AfterValidator(check_one_decimal)]
-# Puntaje de poomsae (y sus mínimos de medalla): de 0 a 10, con hasta 4 decimales.
 check_four_decimals = max_decimals(4, "el puntaje tiene que ser un número finito con 4 decimales como máximo")
 PoomsaeScoreValue = Annotated[float, Field(ge=0, le=10), AfterValidator(check_four_decimals)]
 
@@ -295,7 +276,6 @@ class TournamentCreate(TournamentBase):
     pass
 
 
-# Puntos del ranking de clubes: se leen siempre, se cambian con `PATCH` solo en `draft` (no se piden al crear).
 PointsField = Annotated[int, Field(ge=0, le=1000)]
 
 
@@ -389,7 +369,7 @@ class TournamentRead(TournamentBase, TournamentPoints, OrmRead):
 
 
 class NotWeighedInRead(OrmRead):
-    """Inscripción que no se presentó al pesaje: solo datos públicos, sin CI, fecha de nacimiento ni peso."""
+    __doc__ = "Inscripción que no se presentó al pesaje: solo datos públicos, sin CI, fecha de nacimiento ni peso."
 
     registration_id: int = Field(description="Id de la inscripción.")
     athlete_id: int = Field(description="Id del atleta.")
@@ -400,7 +380,7 @@ class NotWeighedInRead(OrmRead):
 
 
 class PodiumAthleteRead(BaseModel):
-    """Atleta de un podio, solo con datos públicos: sin CI, fecha de nacimiento ni peso."""
+    __doc__ = "Atleta de un podio, solo con datos públicos: sin CI, fecha de nacimiento ni peso."
 
     id: int = Field(description="Id del atleta.")
     name: str = Field(description="Nombre del atleta.", examples=["Mateo Quispe Mamani"])
@@ -577,8 +557,10 @@ class AgeDivisionRead(BaseModel):
 
 
 class CategoryStructureRead(BaseModel):
-    """Estructura de categorías de un torneo: sus categorías son todas las combinaciones de grupo de grado, género,
-    división de edad y división de peso."""
+    __doc__ = (
+        "Estructura de categorías de un torneo: sus categorías son todas las combinaciones de grupo de grado, género,\n"
+        "división de edad y división de peso."
+    )
 
     grade_groups: list[GradeGroupRead] = Field(
         description="Grupos de grado, de menor a mayor. Entre todos cubren cada grado exactamente una vez."
@@ -646,7 +628,7 @@ class AgeDivisionInput(BaseModel):
 
 
 class CategoryStructureUpdate(BaseModel):
-    """Estructura completa de categorías de un torneo, sin Festival (que es fijo y no se envía)."""
+    __doc__ = "Estructura completa de categorías de un torneo, sin Festival (que es fijo y no se envía)."
 
     grade_groups: list[GradeGroupInput] = Field(description="Grupos de grado, de menor a mayor.")
     age_divisions: list[AgeDivisionInput] = Field(description="Divisiones de edad después de Festival, de menor a mayor.")
@@ -667,7 +649,9 @@ class CategoryStructureResult(CategoryStructureRead):
 
 
 class RegistrantRead(OrmRead):
-    """Inscrito de una categoría, solo con datos públicos: sin CI, fecha de nacimiento ni peso (solo el estado del pesaje)."""
+    __doc__ = (
+        "Inscrito de una categoría, solo con datos públicos: sin CI, fecha de nacimiento ni peso (solo el estado del pesaje)."
+    )
 
     athlete_id: int = Field(description="Id del atleta.")
     name: str = Field(description="Nombre del atleta.", examples=["Mateo Quispe Mamani"])
@@ -787,8 +771,10 @@ class MatchRead(OrmRead):
 
 
 class ScheduledMatchRead(MatchRead):
-    """Combate de la cola con lo que hace falta para mostrarlo solo: llave, clubes, área y hora estimada. Sin datos
-    sensibles (es público)."""
+    __doc__ = (
+        "Combate de la cola con lo que hace falta para mostrarlo solo: llave, clubes, área y hora estimada. Sin datos\n"
+        "sensibles (es público)."
+    )
 
     bracket_id: int = Field(description="Id de la llave del combate.")
     category_id: int | None = Field(description="Id de la categoría. Es nulo en un combate de exhibición.")
@@ -846,8 +832,10 @@ class AreaRead(AreaBase, OrmRead):
 
 
 class CategoryAreaAssignment(BaseModel):
-    """Asigna un área a muchas categorías del torneo a la vez: las de `category_ids`, o las que cumplen todos los
-    filtros enviados (`age_division_id`, `gender`)."""
+    __doc__ = (
+        "Asigna un área a muchas categorías del torneo a la vez: las de `category_ids`, o las que cumplen todos los\n"
+        "filtros enviados (`age_division_id`, `gender`)."
+    )
 
     area_id: Int4Id | None = Field(
         description="Id del área, del mismo torneo. `null` deja las categorías sin área (se reparten al iniciar)."
@@ -979,8 +967,6 @@ class PoomsaeScoreCorrectionRead(OrmRead):
 
 
 class PoomsaeRankingEntryRead(BaseModel):
-    """Fila de la clasificación de una categoría de poomsae, solo con datos públicos: sin CI, fecha de nacimiento ni peso."""
-
     registration_id: int = Field(description="Id de la inscripción.")
     athlete_id: int = Field(description="Id del atleta.")
     name: str = Field(description="Nombre del atleta.", examples=["Mateo Quispe Mamani"])
@@ -995,7 +981,7 @@ class CorrectedRound(BaseModel):
 
 
 class MatchCorrectionCreate(BaseModel):
-    """Resultado nuevo y completo de un combate ya cargado: reemplaza al anterior."""
+    __doc__ = "Resultado nuevo y completo de un combate ya cargado: reemplaza al anterior."
 
     round_scores: list[CorrectedRound] = Field(
         max_length=20, description="Todos los rounds, en orden (se numeran desde 1). Ninguno puede empatar."
@@ -1029,7 +1015,7 @@ class MatchCorrectionRead(OrmRead):
 
 
 class AwardPlaceRead(BaseModel):
-    """Lugar de un competidor para la premiación. Sin CI, fecha de nacimiento ni peso."""
+    __doc__ = "Lugar de un competidor para la premiación. Sin CI, fecha de nacimiento ni peso."
 
     registration_id: int = Field(description="Id de la inscripción.")
     athlete_id: int = Field(description="Id del atleta.")
@@ -1053,7 +1039,7 @@ class AwardPlaceRead(BaseModel):
 
 
 class ScoresheetRead(BaseModel):
-    """Datos para imprimir el acta de una categoría: la API no genera el documento."""
+    __doc__ = "Datos para imprimir el acta de una categoría: la API no genera el documento."
 
     tournament_name: str = Field(description="Nombre del torneo.")
     tournament_date: datetime.date = Field(description="Fecha del torneo.")

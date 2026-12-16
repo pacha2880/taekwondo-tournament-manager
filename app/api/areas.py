@@ -1,5 +1,3 @@
-"""Áreas, área de cada categoría y cola de cada área (carril de la cola de la 0.11.0)."""
-
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm import Session

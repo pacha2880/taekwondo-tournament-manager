@@ -1,10 +1,3 @@
-"""Generación de llaves de eliminación simple con byes.
-
-La parte matemática (`next_power_of_two`, `seeding_order`, `draw_first_round_slots`) no
-toca la base de datos a propósito, para poder testearla con casos borde sin levantar
-sesiones de SQLAlchemy. `generate_bracket` es la única función que arma la llave.
-"""
-
 import random
 from collections import Counter
 from typing import NamedTuple
@@ -29,15 +22,6 @@ def next_power_of_two(n: int) -> int:
 
 
 def seeding_order(size: int) -> list[int]:
-    """Orden estándar de seeds (1..size) en posición de bracket.
-
-    Algoritmo recursivo: para reducir a la mitad, cada seed de la mitad "buena" se
-    empareja con su complemento (size + 1 - seed). Esta es la construcción clásica de
-    brackets de torneo y tiene la propiedad de que, si los byes ocupan siempre los
-    números de seed más altos (n+1..size), nunca quedan dos byes en el mismo
-    enfrentamiento — siempre que haya más atletas reales que byes, lo cual está
-    garantizado porque `size` es la potencia de 2 más chica >= n.
-    """
     if size == 1:
         return [1]
     return [s for seed in seeding_order(size // 2) for s in (seed, size + 1 - seed)]
@@ -50,9 +34,6 @@ class Participant(NamedTuple):
 
 
 def _take_from_largest_clubs(pool: list[Participant], count: int, rng: random.Random) -> list[Participant]:
-    """Saca `count` participantes de `pool`, siempre del club que más tiene en ese momento (empate: al azar).
-
-    Así queda lo más parejo posible entre clubes, que es lo que minimiza los choques del resto."""
     by_club: dict[int, list[Participant]] = {}
     for participant in pool:
         by_club.setdefault(participant.club_id, []).append(participant)
@@ -67,12 +48,6 @@ def _take_from_largest_clubs(pool: list[Participant], count: int, rng: random.Ra
 
 
 def _pair_avoiding_same_club(pool: list[Participant], rng: random.Random) -> list[tuple[Participant, Participant]]:
-    """Empareja un número par de habilitados con la menor cantidad posible de parejas del mismo club.
-
-    Se ordenan agrupados por club (el más grande primero) y el i-ésimo se empareja con el i-ésimo + m/2. Un club de
-    a lo sumo m/2 atletas es contiguo y nunca abarca i e i + m/2, así que no choca; solo el más grande, si pasa de
-    m/2, choca c - m/2 veces, que es el mínimo posible (cada pareja admite a lo sumo uno de ese club sin choque).
-    """
     pool = list(pool)
     rng.shuffle(pool)
     club_size = Counter(p.club_id for p in pool)
@@ -80,7 +55,11 @@ def _pair_avoiding_same_club(pool: list[Participant], rng: random.Random) -> lis
     pool.sort(key=lambda p: (-club_size[p.club_id], club_tiebreak[p.club_id]))
     half = len(pool) // 2
     pairs = [[a, b] for a, b in zip(pool[:half], pool[half:])]
-    # Mezcla sin subir los choques: intercambia atletas entre parejas y deshace el cambio si empeora.
+    _shuffle_pairs_without_adding_clashes(pairs, rng)
+    return [(a, b) for a, b in pairs]
+
+
+def _shuffle_pairs_without_adding_clashes(pairs: list[list[Participant]], rng: random.Random) -> None:
     clashes = lambda pair: pair[0].club_id == pair[1].club_id  # noqa: E731
     for _ in range(len(pairs) * 4):
         if len(pairs) < 2:
@@ -91,17 +70,9 @@ def _pair_avoiding_same_club(pool: list[Participant], rng: random.Random) -> lis
         first[side_a], second[side_b] = second[side_b], first[side_a]
         if clashes(first) + clashes(second) > before:
             first[side_a], second[side_b] = second[side_b], first[side_a]
-    return [(a, b) for a, b in pairs]
 
 
 def draw_first_round_slots(participants: list[Participant], rng: random.Random | None = None) -> list[int | None]:
-    """Sortea la primera ronda y devuelve los slots en orden de emparejamiento (0-1 se enfrentan, 2-3, etc.).
-
-    Largo `next_power_of_two(n)`; `None` es un bye. Prioridades: (a) los byes van a habilitados (a los de los clubes
-    con más habilitados primero; a un descalificado solo si faltan habilitados); (b) cada descalificado se empareja
-    con un habilitado, y solo los que sobran se enfrentan entre sí; (c) entre habilitados, la menor cantidad de
-    parejas del mismo club; (d) el resto, al azar. Un descalificado con bye queda solo en su combate.
-    """
     if len(participants) < 2:
         raise NotEnoughAthletes("Se necesitan al menos 2 atletas inscritos para generar una llave")
     rng = rng or random.Random()
@@ -125,9 +96,9 @@ def draw_first_round_slots(participants: list[Participant], rng: random.Random |
     leftover = disqualified[len(against_disqualified) :]
     pairs += list(zip(leftover[::2], leftover[1::2]))
 
-    # Los combates con bye son los que tienen un seed > n (nunca dos juntos); el resto son combates reales.
-    order = seeding_order(size)
-    bye_positions = [i for i in range(size // 2) if max(order[2 * i], order[2 * i + 1]) > len(participants)]
+    seeds = seeding_order(size)
+    athlete_count = len(participants)
+    bye_positions = [i for i in range(size // 2) if max(seeds[2 * i], seeds[2 * i + 1]) > athlete_count]
     real_positions = [i for i in range(size // 2) if i not in bye_positions]
     rng.shuffle(with_bye)
     rng.shuffle(pairs)
@@ -138,8 +109,6 @@ def draw_first_round_slots(participants: list[Participant], rng: random.Random |
 
 
 def resolve_athlete_names(db: Session, matches: list[Match]) -> dict[int, str]:
-    """Nombres de los atletas referenciados (rojo/azul/ganador) en `matches`, en una sola
-    consulta batch -- evita N+1 queries al mostrar una llave o un combate."""
     athlete_ids = {
         athlete_id
         for match in matches
@@ -152,38 +121,26 @@ def resolve_athlete_names(db: Session, matches: list[Match]) -> dict[int, str]:
 
 
 def next_match_of(db: Session, match: Match) -> Match | None:
-    """El combate de la siguiente ronda al que avanza el ganador de `match`; None en la final."""
     return db.get(Match, match.next_match_id) if match.next_match_id is not None else None
 
 
 def place_in_next_match(db: Session, match: Match, athlete_id: int | None) -> None:
-    """Pone a `athlete_id` (o vacía el lado, con `None`) en el slot que le corresponde a `match` en la siguiente ronda:
-    el slot par es el lado rojo y el impar el azul."""
     next_match = next_match_of(db, match)
     if next_match is None:
         return
-    if match.slot % 2 == 0:
+    even_slot_goes_to_red = match.slot % 2 == 0
+    if even_slot_goes_to_red:
         next_match.athlete_red_id = athlete_id
     else:
         next_match.athlete_blue_id = athlete_id
 
 
 def advance_winner(db: Session, match: Match) -> None:
-    """Propaga el ganador de `match` al slot que le corresponde en la siguiente ronda.
-
-    Reusada por el servicio de resultados cuando un combate real termina, y por
-    `generate_bracket` y `resolve_pending_walkovers` para los combates que no se pelean.
-    """
     if match.winner_id is not None:
         place_in_next_match(db, match, match.winner_id)
 
 
 def resolve_pending_walkovers(db: Session, bracket_id: int) -> None:
-    """Resuelve los combates que ya no se pueden pelear porque sus dos combates de origen están resueltos y
-    al menos uno no mandó ganador (`no_contest`): con un ganador es `walkover`, sin ninguno, `no_contest`.
-
-    Recorre las rondas en orden, así la resolución sube en cascada. Se llama al generar la llave y cada vez que un
-    combate real termina. No hace commit."""
     db.flush()
     matches = db.scalars(select(Match).where(Match.bracket_id == bracket_id).order_by(Match.round_number)).all()
     sources: dict[int, list[Match]] = {}
@@ -205,7 +162,6 @@ def resolve_pending_walkovers(db: Session, bracket_id: int) -> None:
 
 
 def disqualified_athlete_ids(db: Session, category_id: int) -> set[int]:
-    """Atletas descalificados (`disqualified` o `no_show`) de la categoría, en una sola consulta."""
     return set(
         db.scalars(
             select(Registration.athlete_id).where(
@@ -216,10 +172,9 @@ def disqualified_athlete_ids(db: Session, category_id: int) -> set[int]:
 
 
 def fill_athlete_details(db: Session, category_id: int | None, match_reads: list) -> None:
-    """Completa en los `MatchRead` los nombres de los atletas y si cada lado está descalificado. Sin categoría
-    (exhibición) nadie está descalificado: solo entran campeones."""
     names = resolve_athlete_names(db, match_reads)
-    disqualified = disqualified_athlete_ids(db, category_id) if category_id is not None else set()
+    exhibition_has_only_champions = category_id is None
+    disqualified = set() if exhibition_has_only_champions else disqualified_athlete_ids(db, category_id)
     for match_read in match_reads:
         match_read.athlete_red_name = names.get(match_read.athlete_red_id)
         match_read.athlete_blue_name = names.get(match_read.athlete_blue_id)
@@ -229,7 +184,6 @@ def fill_athlete_details(db: Session, category_id: int | None, match_reads: list
 
 
 def generate_bracket(db: Session, category: Category, rng: random.Random | None = None) -> Bracket:
-    """Sortea la llave de la categoría con sus inscritos. Hace flush, no commit: lo hace quien llama."""
     participants = [
         Participant(athlete_id, club_id, status in DISQUALIFIED_STATUSES)
         for athlete_id, club_id, status in db.execute(
@@ -244,8 +198,6 @@ def generate_bracket(db: Session, category: Category, rng: random.Random | None 
 def generate_exhibition_bracket(
     db: Session, tournament: Tournament, athlete_ids: list[int], name: str | None, rng: random.Random | None = None
 ) -> Bracket:
-    """Sortea una llave de exhibición (sin categoría) con esos atletas, separando clubes como las demás. Sin `name`,
-    se llama «Exhibición N». Hace flush, no commit: lo hace quien llama."""
     participants = [
         Participant(athlete_id, club_id, False)
         for athlete_id, club_id in db.execute(select(Athlete.id, Athlete.club_id).where(Athlete.id.in_(athlete_ids)))
@@ -260,8 +212,6 @@ def generate_exhibition_bracket(
 
 
 def _build_bracket(db: Session, participants: list[Participant], rng: random.Random | None, **owner) -> Bracket:
-    """Sortea la llave y resuelve la primera ronda y su cascada. `owner` son las columnas de la llave que la ubican
-    (torneo, y categoría o nombre)."""
     first_round_slots = draw_first_round_slots(participants, rng=rng)
     disqualified = {p.athlete_id for p in participants if p.disqualified}
     size = len(first_round_slots)
@@ -271,7 +221,6 @@ def _build_bracket(db: Session, participants: list[Participant], rng: random.Ran
     db.add(bracket)
     db.flush()
 
-    # La ronda r (desde 1) tiene size / 2^r combates.
     rounds = [
         [Match(bracket_id=bracket.id, round_number=r, slot=slot, status=MatchStatus.PENDING) for slot in range(size // 2**r)]
         for r in range(1, num_rounds + 1)

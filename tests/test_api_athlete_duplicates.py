@@ -1,6 +1,3 @@
-"""Tabla «Duplicados sin CI» de la 0.13.0 (docs/BACKLOG.md), por `/account/athletes`: el nombre de cada test dice qué filas
-cubre."""
-
 import pytest
 
 from app.services.athlete_duplicates import normalized_name
@@ -38,7 +35,7 @@ def test_caso_4_con_un_solo_ci_se_avisa_y_con_dos_ci_distintos_no(anon_client, a
     both_with_ci = create_my_athlete(anon_client, ana, club, name="Juan Perez", ci="7777777")
 
     assert one_side_without_ci["similar_athlete_ids"] == [athlete["id"]]
-    assert both_with_ci["similar_athlete_ids"] == [one_side_without_ci["id"]]  # el del CI distinto no cuenta
+    assert both_with_ci["similar_athlete_ids"] == [one_side_without_ci["id"]]
 
 
 def test_caso_5_el_patch_que_cambia_el_nombre_o_la_fecha_tambien_avisa_sin_contarse_a_si_mismo(anon_client, ana, club, athlete):

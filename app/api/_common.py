@@ -1,6 +1,3 @@
-"""Ayudas que comparten los routers: buscar o 404, releer con el torneo bloqueado, guardar y devolver, y traducir las
-excepciones de los servicios a HTTP."""
-
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from typing import TypeVar
@@ -24,10 +21,10 @@ def get_or_404(db: Session, model: type[Row], row_id: int, detail: str, **option
 def lock_and_reread_or_404(
     db: Session, model: type[Row], row_id: int, detail: str, tournament_id_of: Callable[[Row], int], **options
 ) -> tuple[Row, Tournament]:
-    """La fila y su torneo, ya bloqueado (primero el torneo, siempre: en otro orden dos requests se esperarían uno al
-    otro). La fila se vuelve a leer con el bloqueo: mientras esperaba, otro request pudo borrarla o cambiarla."""
-    tournament = lock_tournament_or_404(db, tournament_id_of(get_or_404(db, model, row_id, detail)))
-    return get_or_404(db, model, row_id, detail, populate_existing=True, **options), tournament
+    row_before_lock = get_or_404(db, model, row_id, detail)
+    tournament = lock_tournament_or_404(db, tournament_id_of(row_before_lock))
+    row_as_of_lock = get_or_404(db, model, row_id, detail, populate_existing=True, **options)
+    return row_as_of_lock, tournament
 
 
 def commit_and_refresh(db: Session, row: Row) -> Row:
@@ -37,7 +34,6 @@ def commit_and_refresh(db: Session, row: Row) -> Row:
 
 
 def reject_emptied(changes: dict, nullable: tuple[str, ...] = ()) -> None:
-    """Un `PATCH` no deja en `null` un campo obligatorio."""
     emptied = [field for field, value in changes.items() if value is None and field not in nullable]
     if emptied:
         raise HTTPException(status_code=422, detail=f"Estos campos no pueden quedar vacíos: {', '.join(emptied)}")
@@ -45,7 +41,6 @@ def reject_emptied(changes: dict, nullable: tuple[str, ...] = ()) -> None:
 
 @contextmanager
 def errors_as_http(status_by_error: dict[type[Exception], int]) -> Iterator[None]:
-    """Traduce las excepciones de un servicio a su código HTTP, con el mensaje tal cual en `detail`."""
     try:
         yield
     except tuple(status_by_error) as exc:

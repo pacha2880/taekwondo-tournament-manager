@@ -61,6 +61,7 @@ actualiza el estado acá.
 | 2026-12-10 | [Editar un atleta confirmado mueve su inscripción en vez de retirarla](#2026-12-10--editar-un-atleta-confirmado-mueve-su-inscripción-en-vez-de-retirarla) | Vigente |
 | 2026-12-10 | [Esqueleto de la 0.14.0: puntaje de poomsae, mínimos en el grupo de grado y una inscripción por modalidad](#2026-12-10--esqueleto-de-la-0140-puntaje-de-poomsae-mínimos-en-el-grupo-de-grado-y-una-inscripción-por-modalidad) | Vigente |
 | 2026-12-10 | [Reglas de la 0.14.0: poomsae](#2026-12-10--reglas-de-la-0140-poomsae) | Vigente |
+| 2026-12-16 | [Código sin comentarios ni docstrings](#2026-12-16--código-sin-comentarios-ni-docstrings) | Vigente |
 
 ## 2026-09-11 — Render + Neon en vez de Railway/Fly.io/Render-Postgres
 
@@ -1239,3 +1240,105 @@ Lo que el backlog, `para-abel/poomsae.md` y las decisiones anteriores no decían
   inscrito, como en combate.
 - El descalificado por peso en combate sigue en poomsae (no se pesa).
 - `/live`, el stream y «Mis combates» no muestran poomsae: la clasificación pública alcanza.
+
+## 2026-12-16 — Código sin comentarios ni docstrings
+
+**Decisión del usuario:** «Quiero borrar todos los comentarios, la IA tiene que leer código en vez de comentarios».
+`app/`, `tests/`, `alembic/` y `scripts/` quedan sin comentarios ni docstrings. Lo que decían pasó a nombres,
+constantes, funciones con nombre y nombres de test (`..._caso_N` para las tablas del BACKLOG). Lo que no cabe en código
+está abajo.
+
+**Excepciones:** las directivas (`# noqa`), y `__doc__ = "..."` como primera línea de los enums y modelos que describen
+`/docs`. Pydantic v2 toma de ahí la descripción del OpenAPI; `json_schema_extra` no sirve para enums y lo heredarían las
+subclases. Los `\n` del texto son contrato.
+
+**Efecto:** Alembic toma el mensaje de cada revisión de la docstring del módulo, así que `alembic history` y el log de
+`upgrade` muestran solo los ids; el mensaje queda en el nombre del archivo. `script.py.mako` ya no genera docstrings.
+
+**Porqués que estaban en comentarios.**
+
+Bloqueos y concurrencia:
+- Siempre se bloquea primero el torneo y después la fila (`lock_and_reread_or_404`, `lock_tournament_or_404`); en otro
+  orden dos requests se esperan uno al otro. Varios torneos: por id ascendente, después el atleta (cambio de peso de un
+  atleta). Cambiar la categoría de una inscripción: torneo, inscripción (un pesaje a la vez espera) y atleta. La fila se
+  relee tras el bloqueo porque otro request pudo borrarla o cambiarla mientras se esperaba.
+- `lock_tournament_or_404` vive en `app/services/tournament_access.py` para que los servicios no importen de
+  `app.api`; bloquea hasta el commit (Postgres; SQLite lo ignora).
+- El `IntegrityError` de `account_for_identity` y de `create_team_user` es otro request que creó la misma cuenta o el
+  mismo `username` a la vez.
+- Correos: todo correo pasa por la bandeja en la misma transacción que lo genera; `send_pending` reclama con
+  `FOR UPDATE SKIP LOCKED` (por eso `test_concurrent_outbox.py` solo corre en Postgres) y hace commit tras cada envío.
+  `DAILY_LIMIT = 300` es el plan gratuito de Brevo. El vigilante de cierre corre dentro del proceso (al arrancar y cada
+  minuto) y el bloqueo del torneo evita correos dobles.
+- `/live`: sesiones cortas propias (`get_session_factory`, `_user_of`) porque con `get_db` la conexión quedaría tomada
+  mientras dura el SSE. SSE escrito a mano, un solo sondeo de versión y una sola foto por torneo y versión (2026-12-04).
+  Vale porque la API corre en un solo proceso; con varios, el contador tendría que salir de la base (`LISTEN/NOTIFY`).
+  `get_snapshot` es bloqueante: desde async, en un hilo. El ping existe porque los proxies cortan conexiones sin
+  tráfico.
+
+Modelos y esquemas:
+- Tipo y nulidad salen de `Mapped[...]`; `mapped_column` lleva solo lo que no se deduce, y el DDL tiene que seguir
+  igual a las migraciones.
+- Fechas y horas de la base: UTC sin zona; `schemas.StoredUtc` las devuelve con zona.
+- `Bracket.tournament_id` es `nullable=True` solo porque las migraciones 0.x únicamente agregan columnas opcionales; el
+  código siempre la llena. `Tournament.brackets` va sin `delete-orphan` porque una llave también cuelga de su categoría.
+- `PoomsaeScoreCorrection` cuelga de la inscripción y no del puntaje porque corregir a `null` borra el puntaje.
+- `correction_window_minutes` es el plazo de los reclamos (Abel). `EMAIL_LENGTH = 254`: RFC 5321.
+- `schemas.py` usa `import datetime` porque un campo `date: date` se pisa a sí mismo. `Int4`: SQLite no hace cumplir el
+  int4 de Postgres y un número mayor era un 500. `WeightKg` solo en entrada: los `*Read` validan lo ya guardado, que
+  puede ser anterior a la regla del decimal.
+
+Reglas de negocio:
+- La edad se cuenta por año de nacimiento (Art. 4 del reglamento WT); por eso cambiar el año del torneo con inscritos
+  se rechaza.
+- Un atleta ajeno responde 404 y no 403, para no revelar que existe. Solo el admin vincula un atleta a una cuenta.
+- En público no se ve que alguien no entró en el primer pesaje mientras puede entrar en el segundo: hay menores.
+- La hora de inicio de los combates se puede fijar hasta iniciar, para ver horas estimadas desde el sorteo. El combate
+  en curso cuenta una duración entera: no hay hora real de inicio.
+- `round_number` tiene que ser el siguiente para que un reenvío (respuesta perdida por mala señal) se rechace.
+- «El combate siguiente ya se peleó» = tiene rounds o no está `pending` (2026-12-04).
+- Sorteo: `seeding_order` es la construcción clásica (cada seed con `size + 1 - seed`), así dos byes nunca caen juntos;
+  `_pair_avoiding_same_club` agrupa por club y solo el club más grande, si pasa de m/2, choca `c - m/2` veces, el mínimo
+  posible.
+- La estructura Copa Diamante 2026 sale de la convocatoria real del club (plantilla en Notion); `DEFAULT_AREAS` son dos
+  porque el club suele armar dos (Abel) y la migración `b2d7f4a91c38` repite los valores.
+- Roles e `is_active` se leen de la base en cada request; el admin del `.env` es superadmin sin fila en `team_users`.
+  Reemplazar la fila de un rol que se queda chocaría con la clave `(user_id, role)`.
+- Un ID token de Firebase nunca da acceso al admin ni al equipo. PyJWT contra el JWKS público de Google, sin
+  `firebase-admin`; `JWKS_MIN_REFETCH_SECONDS` evita que un `kid` inventado fuerce una bajada por request y
+  `JWKS_MAX_AGE_SECONDS`, que una clave retirada valga para siempre. `CLOCK_SKEW_SECONDS` repite el de `app/auth.py`
+  porque `auth.py` importa ese módulo.
+- `staging` admite `CORS_ORIGINS=*` para probar un frontend externo; `production` no. Los tags de `/docs` son contrato:
+  los generadores de clientes los usan para nombrar clases.
+- `poomsae.py` es un esqueleto: su especificación está en las tablas de la 0.14.0; `poomsae_medals` espera las
+  categorías con `registrations`, su `poomsae_score` y `grade_group` ya cargados.
+
+Tests:
+- `FrozenClock`: la hora de los tests no sigue la real porque el reloj de WSL a veces retrocede y un torneo recién
+  pasado a Pesaje volvía a parecer abierto.
+- `tests/permissions.py` es la tabla «Permisos por endpoint» (0.12.0) y no importa `app` porque la usa el simulador.
+  Las reglas del caos tampoco se importan de `app`: un error de la regla se repetiría en la prueba.
+- Los límites de peso de la Copa Diamante se escriben a mano en los tests para detectar un error de tipeo en la
+  constante.
+- Archivos que mezclan dos tablas con números repetidos llevan prefijo: `test_areas_`/`test_asignacion_`,
+  `fases_casos_N`/`hora_estimada_caso_N`, `test_minimos_caso_N`. Los casos de medallas de `test_podium_rules.py` y
+  `test_api_podiums.py` son los de 2026-11-30 y `docs/API.md`.
+- Casos cubiertos en otro lado: simultaneidad de la inscripción pública en `tests/chaos/test_concurrent_accounts.py`;
+  403 de correcciones en los tests de permisos; hora estimada 1-3 en `test_api_tournament_schedule.py`; casos 9-10 de
+  `/live` sobre `live_board` y el 11 en `scripts/load_test_live.py`.
+- Simulador: `ELIGIBLE_CHECK_RATE` y `FINISHED_RESEND_RATE` son muestras porque cada chequeo cuesta un request;
+  `DEFAULT_SEEDS = 1` porque un torneo simulado son ~300 requests. El código de cada invariante va en el mensaje del
+  assert.
+- El organizador caótico tiene un camino feliz (`advance_lifecycle`, `weigh_everyone`,
+  `finish_ready_matches_with_red_winning`) para que Hypothesis llegue al pesaje, los combates y `finish`.
+
+Migraciones y scripts:
+- `ALTER TYPE ... ADD VALUE` va en `autocommit_block` porque Postgres no lo permite en una transacción; los downgrades no
+  quitan valores de enum porque Postgres no puede borrarlos.
+- `b7e2d9c41f05`: el grado al azar de los atletas existentes se acordó con el usuario. `e5c7a3f90b18` borra columnas
+  viejas porque las bases se vaciaron el 2026-11-26. `d8e3a5f1c724` marca los torneos ya cerrados para que el vigilante
+  no mande correos viejos.
+- `seed_demo_api.py`: la categoría de cada `CategorySpec` es la de la estructura donde encajan sus atletas; las edades
+  salen del año de la fecha provisoria y pueden quedar corridas un año (aceptado: es la demo).
+- `load_test_live.py`: clientes y servidor comparten máquina, así que la latencia es una cota pesimista; el objetivo
+  p95 < 1 s con 300 clientes viene de la 0.11.0.
