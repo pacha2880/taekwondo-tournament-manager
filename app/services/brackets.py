@@ -40,12 +40,7 @@ def seeding_order(size: int) -> list[int]:
     """
     if size == 1:
         return [1]
-    prev = seeding_order(size // 2)
-    order: list[int] = []
-    for seed in prev:
-        order.append(seed)
-        order.append(size + 1 - seed)
-    return order
+    return [s for seed in seeding_order(size // 2) for s in (seed, size + 1 - seed)]
 
 
 class Participant(NamedTuple):
@@ -278,35 +273,22 @@ def _build_bracket(db: Session, participants: list[Participant], rng: random.Ran
     db.add(bracket)
     db.flush()
 
-    rounds: list[list[Match]] = []
-    matches_in_round = size // 2
-    for round_number in range(1, num_rounds + 1):
-        round_matches = [
-            Match(
-                bracket_id=bracket.id,
-                round_number=round_number,
-                slot=slot,
-                status=MatchStatus.PENDING,
-            )
-            for slot in range(matches_in_round)
-        ]
+    # La ronda r (desde 1) tiene size / 2^r combates.
+    rounds = [
+        [Match(bracket_id=bracket.id, round_number=r, slot=slot, status=MatchStatus.PENDING) for slot in range(size // 2**r)]
+        for r in range(1, num_rounds + 1)
+    ]
+    for round_matches in rounds:
         db.add_all(round_matches)
-        rounds.append(round_matches)
-        matches_in_round //= 2
     db.flush()
 
-    for round_number in range(num_rounds - 1):
-        current_round = rounds[round_number]
-        next_round = rounds[round_number + 1]
+    for current_round, next_round in zip(rounds, rounds[1:]):
         for slot, match in enumerate(current_round):
             match.next_match_id = next_round[slot // 2].id
 
-    first_round = rounds[0]
-    for slot, match in enumerate(first_round):
-        red = first_round_slots[2 * slot]
-        blue = first_round_slots[2 * slot + 1]
-        match.athlete_red_id = red
-        match.athlete_blue_id = blue
+    for slot, match in enumerate(rounds[0]):
+        red, blue = first_round_slots[2 * slot], first_round_slots[2 * slot + 1]
+        match.athlete_red_id, match.athlete_blue_id = red, blue
         sides = [side for side in (red, blue) if side is not None]
         fighters = [side for side in sides if side not in disqualified]
         if len(sides) == 1 and fighters:

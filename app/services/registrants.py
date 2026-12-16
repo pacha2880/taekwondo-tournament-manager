@@ -49,6 +49,6 @@ def close_weigh_in(db: Session, tournament_id: int) -> list[dict]:
                     "category_name": registration.category.name,
                 }
             )
-        elif registration.weigh_in_status in (WeighInStatus.FAILED_FIRST, WeighInStatus.SECOND_ALLOWED):
+        elif registration.weigh_in_status in UNDECIDED_WEIGH_IN:
             registration.weigh_in_status = WeighInStatus.DISQUALIFIED
     return sorted(not_weighed_in, key=lambda row: (row["category_name"], row["name"], row["registration_id"]))

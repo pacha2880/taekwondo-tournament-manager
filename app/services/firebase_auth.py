@@ -114,8 +114,8 @@ def is_firebase_token(token: str) -> bool:
     return header.get("alg") == ALGORITHM and bool(header.get("kid"))
 
 
-def _invalid_token() -> HTTPException:
-    return HTTPException(status_code=401, detail="Token inválido", headers={"WWW-Authenticate": "Bearer"})
+def unauthorized(detail: str = "Token inválido") -> HTTPException:
+    return HTTPException(status_code=401, detail=detail, headers={"WWW-Authenticate": "Bearer"})
 
 
 def _is_past_or_now(timestamp: Any, now: float) -> bool:
@@ -131,17 +131,17 @@ def verify_id_token(
     falla, `401` «Token inválido»; vencido, «El token venció; inicia sesión de nuevo»; claves de Google inalcanzables,
     `503`. Un token válido sin `email` vuelve con `email_verified` falso (lo rechaza `require_account` con `403`)."""
     if not project_id:
-        raise _invalid_token()
+        raise unauthorized()
     try:
         kid = jwt.get_unverified_header(token).get("kid")
     except jwt.PyJWTError:
-        raise _invalid_token() from None
+        raise unauthorized() from None
     if not kid or not isinstance(kid, str):
-        raise _invalid_token()
+        raise unauthorized()
     try:
         key = signing_key(kid)
     except KeyError:
-        raise _invalid_token() from None
+        raise unauthorized() from None
     except SigningKeysUnavailable:
         raise HTTPException(status_code=503, detail="No se pudo verificar la sesión; intenta de nuevo") from None
     try:
@@ -155,15 +155,13 @@ def verify_id_token(
             leeway=CLOCK_SKEW_SECONDS,
         )
     except jwt.ExpiredSignatureError:
-        raise HTTPException(
-            status_code=401, detail="El token venció; inicia sesión de nuevo", headers={"WWW-Authenticate": "Bearer"}
-        ) from None
+        raise unauthorized("El token venció; inicia sesión de nuevo") from None
     except jwt.PyJWTError:
-        raise _invalid_token() from None
+        raise unauthorized() from None
 
     uid = claims["sub"]
     if not isinstance(uid, str) or not uid or len(uid) > UID_LENGTH or not _is_past_or_now(claims["auth_time"], time.time()):
-        raise _invalid_token()
+        raise unauthorized()
     email = claims.get("email")
     has_usable_email = isinstance(email, str) and 0 < len(email) <= EMAIL_LENGTH
     name = claims.get("name")

@@ -38,6 +38,12 @@ def as_utc(value):
 StoredUtc = Annotated[AwareDatetime, BeforeValidator(as_utc)]
 
 
+class OrmRead(BaseModel):
+    """Base de las respuestas que se arman directo desde un modelo de SQLAlchemy."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+
 class ErrorResponse(BaseModel):
     detail: str = Field(description="Mensaje del error, en español.", examples=["Club no encontrado"])
 
@@ -61,10 +67,15 @@ class CurrentUserRead(BaseModel):
 TeamRoles = Annotated[list[TeamRole], Field(min_length=1, max_length=len(TeamRole))]
 
 
-def _no_repeated_roles(value: list[TeamRole] | None) -> list[TeamRole] | None:
-    if value is not None and len(set(value)) != len(value):
-        raise ValueError("un rol no puede repetirse")
-    return value
+def no_repeats(message: str):
+    """Validador de una lista (o `None`) que no puede tener elementos repetidos."""
+
+    def check(value: list | None) -> list | None:
+        if value is not None and len(set(value)) != len(value):
+            raise ValueError(message)
+        return value
+
+    return check
 
 
 class TeamUserCreate(BaseModel):
@@ -77,7 +88,7 @@ class TeamUserCreate(BaseModel):
     password: str = Field(min_length=8, max_length=128, description="Contraseña, de 8 caracteres o más. Se guarda con hash.")
     roles: TeamRoles = Field(description="Uno o más roles, sin repetir.", examples=[["inspector", "weigh_in"]])
 
-    _check_roles = field_validator("roles")(_no_repeated_roles)
+    _check_roles = field_validator("roles")(no_repeats("un rol no puede repetirse"))
 
 
 class TeamUserUpdate(BaseModel):
@@ -94,12 +105,10 @@ class TeamUserUpdate(BaseModel):
         description="`false` desactiva al usuario: ya no inicia sesión y su token deja de servir. Si no se envía, no cambia.",
     )
 
-    _check_roles = field_validator("roles")(_no_repeated_roles)
+    _check_roles = field_validator("roles")(no_repeats("un rol no puede repetirse"))
 
 
-class TeamUserRead(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-
+class TeamUserRead(OrmRead):
     id: int = Field(description="Identificador del usuario.")
     username: str = Field(description="Usuario con el que inicia sesión.")
     roles: list[TeamRole] = Field(description="Sus roles.")
@@ -120,9 +129,7 @@ class ClubUpdate(BaseModel):
     )
 
 
-class ClubRead(ClubBase):
-    model_config = ConfigDict(from_attributes=True)
-
+class ClubRead(ClubBase, OrmRead):
     id: int = Field(description="Identificador del club.")
 
 
@@ -143,25 +150,24 @@ def normalize_ci(value: str | None) -> str | None:
 NormalizedCi = Annotated[str | None, AfterValidator(normalize_ci)]
 
 
-def check_one_decimal(value: float | None) -> float | None:
-    # Weight divisions go in tenths (48 → 48.1): a weight like 48.05 would fall between two divisions.
-    # Infinity passes round() unchanged and then can't be serialized back to JSON (500).
-    if value is not None and not (math.isfinite(value) and round(value, 1) == value):
-        raise ValueError("el peso tiene que ser un número finito con un decimal como máximo")
-    return value
+def max_decimals(places: int, message: str):
+    """Validador de un número finito con hasta `places` decimales (o `None`)."""
+
+    def check(value: float | None) -> float | None:
+        # Infinity passes round() unchanged and then can't be serialized back to JSON (500).
+        if value is not None and not (math.isfinite(value) and round(value, places) == value):
+            raise ValueError(message)
+        return value
+
+    return check
 
 
+# Weight divisions go in tenths (48 → 48.1): a weight like 48.05 would fall between two divisions.
+check_one_decimal = max_decimals(1, "el peso tiene que ser un número finito con un decimal como máximo")
 # Only on input schemas: the *Read ones also validate what's already stored, which may predate this rule.
 WeightKg = Annotated[float, AfterValidator(check_one_decimal)]
-
-
-def check_four_decimals(value: float | None) -> float | None:
-    if value is not None and not (math.isfinite(value) and round(value, 4) == value):
-        raise ValueError("el puntaje tiene que ser un número finito con 4 decimales como máximo")
-    return value
-
-
 # Puntaje de poomsae (y sus mínimos de medalla): de 0 a 10, con hasta 4 decimales.
+check_four_decimals = max_decimals(4, "el puntaje tiene que ser un número finito con 4 decimales como máximo")
 PoomsaeScoreValue = Annotated[float, Field(ge=0, le=10), AfterValidator(check_four_decimals)]
 
 
@@ -192,10 +198,7 @@ class AthleteBase(BaseModel):
 
 
 class AthleteCreate(AthleteBase):
-    @field_validator("weight_kg")
-    @classmethod
-    def check_weight(cls, value: float) -> float:
-        return check_one_decimal(value)
+    _check_weight = field_validator("weight_kg")(check_one_decimal)
 
 
 class AthleteUpdate(BaseModel):
@@ -235,9 +238,7 @@ class AthleteUpdate(BaseModel):
     )
 
 
-class AthleteRead(AthleteBase):
-    model_config = ConfigDict(from_attributes=True)
-
+class AthleteRead(AthleteBase, OrmRead):
     id: int = Field(description="Identificador del atleta.")
     club: ClubRead = Field(description="Club al que pertenece el atleta.")
     account_id: int | None = Field(description="Cuenta que maneja al atleta. `null` si no tiene cuenta.")
@@ -268,9 +269,7 @@ class AthleteAccountLink(BaseModel):
     account_id: Int4Id = Field(description="Id de la cuenta a la que se vincula el atleta. La cuenta debe existir.")
 
 
-class AccountRead(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-
+class AccountRead(OrmRead):
     id: int = Field(description="Identificador de la cuenta.")
     email: str = Field(max_length=EMAIL_LENGTH, description="Correo de la cuenta, tal como lo da Firebase.")
     name: str | None = Field(description="Nombre que dio la cuenta en Firebase. `null` si no dio ninguno.")
@@ -361,9 +360,7 @@ class TournamentUpdate(BaseModel):
     )
 
 
-class TournamentRead(TournamentBase, TournamentPoints):
-    model_config = ConfigDict(from_attributes=True)
-
+class TournamentRead(TournamentBase, TournamentPoints, OrmRead):
     id: int = Field(description="Identificador del torneo.")
     status: TournamentStatus = Field(
         description="Estado actual del torneo. `weigh_in` se calcula al vencer la fecha límite de inscripción."
@@ -388,10 +385,8 @@ class TournamentRead(TournamentBase, TournamentPoints):
     )
 
 
-class NotWeighedInRead(BaseModel):
+class NotWeighedInRead(OrmRead):
     """Inscripción que no se presentó al pesaje: solo datos públicos, sin CI, fecha de nacimiento ni peso."""
-
-    model_config = ConfigDict(from_attributes=True)
 
     registration_id: int = Field(description="Id de la inscripción.")
     athlete_id: int = Field(description="Id del atleta.")
@@ -468,12 +463,7 @@ class ExhibitionBracketCreate(BaseModel):
         "menos combates pendientes.",
     )
 
-    @field_validator("athlete_ids")
-    @classmethod
-    def check_no_repeated_athletes(cls, value: list[int]) -> list[int]:
-        if len(set(value)) != len(value):
-            raise ValueError("Un atleta no puede repetirse en la llave")
-        return value
+    _check_athletes = field_validator("athlete_ids")(no_repeats("Un atleta no puede repetirse en la llave"))
 
 
 class TournamentStartRead(TournamentRead):
@@ -515,9 +505,7 @@ class CategoryBase(BaseModel):
     )
 
 
-class CategoryRead(CategoryBase):
-    model_config = ConfigDict(from_attributes=True)
-
+class CategoryRead(CategoryBase, OrmRead):
     id: int = Field(description="Identificador de la categoría.")
     grade_group_id: int | None = Field(
         description="Id del grupo de grado de la categoría. Es nulo en Festival."
@@ -681,10 +669,8 @@ class CategoryStructureResult(CategoryStructureRead):
     )
 
 
-class RegistrantRead(BaseModel):
+class RegistrantRead(OrmRead):
     """Inscrito de una categoría, solo con datos públicos: sin CI, fecha de nacimiento ni peso (solo el estado del pesaje)."""
-
-    model_config = ConfigDict(from_attributes=True)
 
     athlete_id: int = Field(description="Id del atleta.")
     name: str = Field(description="Nombre del atleta.", examples=["Mateo Quispe Mamani"])
@@ -722,9 +708,7 @@ class ForfeitCreate(BaseModel):
         return value
 
 
-class RoundScoreRead(RoundScoreCreate):
-    model_config = ConfigDict(from_attributes=True)
-
+class RoundScoreRead(RoundScoreCreate, OrmRead):
     id: int = Field(description="Identificador del resultado del round.")
     match_id: int = Field(description="Id del combate al que pertenece el round.")
     round_number: int = Field(
@@ -734,9 +718,7 @@ class RoundScoreRead(RoundScoreCreate):
     round_winner_id: int | None = Field(description="Atleta que ganó el round: el del lado con más puntos.")
 
 
-class MatchRead(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-
+class MatchRead(OrmRead):
     id: int = Field(description="Identificador del combate.")
     round_number: int = Field(
         description="Ronda de la llave a la que pertenece el combate: 1 es la primera y la última es la final."
@@ -864,9 +846,7 @@ class AreaUpdate(BaseModel):
     )
 
 
-class AreaRead(AreaBase):
-    model_config = ConfigDict(from_attributes=True)
-
+class AreaRead(AreaBase, OrmRead):
     id: int = Field(description="Identificador del área.")
     tournament_id: int = Field(description="Id del torneo al que pertenece el área.")
 
@@ -895,12 +875,7 @@ class AreaQueueUpdate(BaseModel):
         examples=[[12, 15, 13]],
     )
 
-    @field_validator("match_ids")
-    @classmethod
-    def _no_repeated_matches(cls, value: list[int]) -> list[int]:
-        if len(set(value)) != len(value):
-            raise ValueError("un combate no puede repetirse en la cola")
-        return value
+    _check_matches = field_validator("match_ids")(no_repeats("un combate no puede repetirse en la cola"))
 
 
 class MatchMove(BaseModel):
@@ -936,9 +911,7 @@ class LiveBoardRead(BaseModel):
     areas: list[LiveAreaRead] = Field(description="Las áreas del torneo, por `id`.")
 
 
-class BracketRead(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-
+class BracketRead(OrmRead):
     id: int = Field(description="Identificador de la llave.")
     category_id: int | None = Field(
         description="Id de la categoría a la que pertenece la llave. Es nulo en una llave de exhibición."
@@ -963,13 +936,7 @@ class RegistrationCreate(RegistrationBase):
     pass
 
 
-class RegistrationCategoryUpdate(BaseModel):
-    category_id: Int4Id = Field(description="Id de la categoría a la que se pasa la inscripción (del mismo torneo).")
-
-
-class RegistrationRead(RegistrationBase):
-    model_config = ConfigDict(from_attributes=True)
-
+class RegistrationRead(RegistrationBase, OrmRead):
     id: int = Field(description="Identificador de la inscripción.")
     athlete: AthleteRead = Field(description="Datos del atleta inscrito.")
     category: CategoryRead = Field(description="Datos de la categoría.")
@@ -993,9 +960,7 @@ class PoomsaeScoreCreate(BaseModel):
     )
 
 
-class PoomsaeScoreRead(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-
+class PoomsaeScoreRead(OrmRead):
     registration_id: int = Field(description="Id de la inscripción.")
     score: float = Field(description="Puntaje final, con hasta 4 decimales.", examples=[7.835])
     recorded_by: str = Field(description="Quién lo cargó (la carga original; las correcciones van en `corrections`).")
@@ -1013,9 +978,7 @@ class PoomsaeScoreCorrectionCreate(BaseModel):
     )
 
 
-class PoomsaeScoreCorrectionRead(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-
+class PoomsaeScoreCorrectionRead(OrmRead):
     corrected_by: str = Field(description="Usuario que corrigió.")
     corrected_at: StoredUtc = Field(description="Cuándo, en UTC.")
     previous_score: float = Field(description="El puntaje de justo antes de esta corrección.", examples=[7.835])
@@ -1063,9 +1026,7 @@ class MatchResultSnapshot(BaseModel):
     round_scores: list[RoundScoreCreate] = Field(description="Rounds, en orden.")
 
 
-class MatchCorrectionRead(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-
+class MatchCorrectionRead(OrmRead):
     id: int = Field(description="Identificador de la corrección.")
     match_id: int = Field(description="Id del combate corregido.")
     corrected_by: str = Field(description="Usuario que corrigió.")
@@ -1118,9 +1079,7 @@ class WeighInCreate(BaseModel):
     )
 
 
-class OutboxEmailRead(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-
+class OutboxEmailRead(OrmRead):
     id: int = Field(description="Identificador del correo.")
     tournament_id: int = Field(description="Torneo cuyo cierre de inscripciones lo generó.")
     account_id: int | None = Field(description="Cuenta destinataria. `null` en la copia del organizador.")

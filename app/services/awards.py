@@ -9,12 +9,11 @@ from fastapi import HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app import clock
-from app.models import Athlete, Category, Club, Match, MatchStatus, Registration, Tournament
+from app.models import Category, Match, MatchStatus, Registration, Tournament, utc_now_naive
 from app.schemas import AwardPlaceRead, ScoresheetRead
 from app.services.brackets import DISQUALIFIED_STATUSES
 from app.services.live_board import load_matches, scheduled_match_reads
-from app.services.results import load_categories, category_medals
+from app.services.results import category_medals, load_categories, podium_athletes
 
 Place = tuple[int, int] | None
 LOST_MATCH_STATUSES = (MatchStatus.FINISHED, MatchStatus.WALKOVER)
@@ -60,33 +59,27 @@ def _places_by_registration(categories: list[Category]) -> dict[int, Place]:
 
 def _award_rows(db: Session, categories: list[Category]) -> list[AwardPlaceRead]:
     places = _places_by_registration(categories)
-    registrations = [r for c in categories for r in c.registrations]
-    people = {
-        row.id: row
-        for row in db.execute(
-            select(Athlete.id, Athlete.name, Club.name.label("club_name"))
-            .join(Club, Athlete.club_id == Club.id)
-            .where(Athlete.id.in_({r.athlete_id for r in registrations}))
-        )
-    }
+    people = podium_athletes(db, {r.athlete_id for c in categories for r in c.registrations})
     rows = []
     for category in categories:
-        category_rows = [
-            AwardPlaceRead(
-                registration_id=r.id,
-                athlete_id=r.athlete_id,
-                athlete_name=people[r.athlete_id].name,
-                club_name=people[r.athlete_id].club_name,
-                category_id=category.id,
-                category_name=category.name,
-                place_min=(places[r.id] or (None, None))[0],
-                place_max=(places[r.id] or (None, None))[1],
-                award_delivered=r.award_delivered_at is not None,
-                award_delivered_at=r.award_delivered_at,
-                award_delivered_by=r.award_delivered_by,
+        category_rows = []
+        for r in category.registrations:
+            place_min, place_max = places[r.id] or (None, None)
+            category_rows.append(
+                AwardPlaceRead(
+                    registration_id=r.id,
+                    athlete_id=r.athlete_id,
+                    athlete_name=people[r.athlete_id].name,
+                    club_name=people[r.athlete_id].club_name,
+                    category_id=category.id,
+                    category_name=category.name,
+                    place_min=place_min,
+                    place_max=place_max,
+                    award_delivered=r.award_delivered_at is not None,
+                    award_delivered_at=r.award_delivered_at,
+                    award_delivered_by=r.award_delivered_by,
+                )
             )
-            for r in category.registrations
-        ]
         rows += sorted(category_rows, key=lambda row: (row.place_min is None, row.place_min, row.registration_id))
     return rows
 
@@ -118,7 +111,7 @@ def set_award_delivered(db: Session, registration: Registration, delivered: bool
                 status_code=409,
                 detail="Todavía no tiene lugar: sigue compitiendo o quedó descalificado en el pesaje",
             )
-        registration.award_delivered_at = clock.utc_now().replace(tzinfo=None)
+        registration.award_delivered_at = utc_now_naive()
         registration.award_delivered_by = by
     db.flush()
 
@@ -129,14 +122,8 @@ def category_scoresheet(db: Session, category: Category) -> ScoresheetRead:
     tournament = category.tournament
     matches = []
     if category.bracket is not None:
-        matches = scheduled_match_reads(
-            db,
-            tournament,
-            load_matches(
-                db,
-                select(Match).where(Match.bracket_id == category.bracket.id).order_by(Match.round_number, Match.slot),
-            ),
-        )
+        query = select(Match).where(Match.bracket_id == category.bracket.id).order_by(Match.round_number, Match.slot)
+        matches = scheduled_match_reads(db, tournament, load_matches(db, query))
     return ScoresheetRead(
         tournament_name=tournament.name,
         tournament_date=tournament.date,
