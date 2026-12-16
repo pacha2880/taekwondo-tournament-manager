@@ -1,5 +1,3 @@
-"""Descalificados en la llave: ganan sin pelear los que los enfrentan, y los combates sin ganador suben en cascada."""
-
 import pytest
 
 from app.models import Match, MatchStatus, Registration, WeighInStatus
@@ -7,15 +5,13 @@ from app.models import Match, MatchStatus, Registration, WeighInStatus
 
 @pytest.fixture()
 def bracket_with(client, club, category, tournament, register_n_athletes, set_tournament_status, generate_bracket, db_session):
-    """Inscribe `n` atletas, descalifica a los de los índices dados y sortea la llave (los demás se pesan al iniciar).
-    `disqualified` es una lista de índices o un {índice: estado del pesaje}."""
-
-    def _build(n, disqualified):
+    def _build(n, disqualified_indexes_or_status_by_index):
         registrations = register_n_athletes(client, club, category, n)
         set_tournament_status(client, tournament["id"], "weigh_in")
-        if not isinstance(disqualified, dict):
-            disqualified = dict.fromkeys(disqualified, WeighInStatus.DISQUALIFIED)
-        for index, status in disqualified.items():
+        status_by_index = disqualified_indexes_or_status_by_index
+        if not isinstance(status_by_index, dict):
+            status_by_index = dict.fromkeys(status_by_index, WeighInStatus.DISQUALIFIED)
+        for index, status in status_by_index.items():
             db_session.get(Registration, registrations[index]["id"]).weigh_in_status = status
         db_session.commit()
         resp = generate_bracket(client, category)
@@ -54,7 +50,7 @@ def test_a_disqualified_athlete_loses_by_walkover_the_winner_advances_and_the_br
 
 
 def test_disqualified_or_no_show_athletes_never_reach_round_two(bracket_with):
-    no_show = {0: WeighInStatus.NO_SHOW}  # no presentarse al pesaje cuenta como descalificado
+    no_show = {0: WeighInStatus.NO_SHOW}
     athlete_ids, matches = bracket_with(8, {**no_show, **dict.fromkeys([1, 2, 3], WeighInStatus.DISQUALIFIED)})
 
     assert len(_by_status(matches, "walkover")) == 4
@@ -65,7 +61,6 @@ def test_disqualified_or_no_show_athletes_never_reach_round_two(bracket_with):
 def test_two_disqualified_athletes_facing_each_other_have_no_contest_and_rounds_are_rejected(
     bracket_with, client, score_rounds
 ):
-    # 4 inscritos, 3 descalificados: un habilitado contra uno, los otros dos entre sí.
     athlete_ids, matches = bracket_with(4, [1, 2, 3])
 
     [no_contest] = _by_status(matches, "no_contest")
@@ -116,7 +111,6 @@ def test_a_real_winner_facing_a_no_contest_advances_by_walkover(client, bracket_
 def test_one_enabled_athlete_wins_even_when_disqualified_ones_get_byes_and_byes_and_cascades_answer_409(
     client, bracket_with, score_rounds
 ):
-    # 5 inscritos con 4 descalificados: bye al habilitado y walkover en cascada con un lado vacío.
     athlete_ids, matches = bracket_with(5, [1, 2, 3, 4])
 
     assert sorted(m["status"] for m in matches if m["round_number"] == 1) == ["bye", "no_contest", "no_contest", "no_contest"]
@@ -126,4 +120,4 @@ def test_one_enabled_athlete_wins_even_when_disqualified_ones_get_byes_and_byes_
     cascade = next(m for m in _by_status(matches, "walkover") if m["round_number"] > 1)
     assert None in (cascade["athlete_red_id"], cascade["athlete_blue_id"])
     for match in (bye, cascade):
-        assert score_rounds(client, match["id"], (10, 5))[0].status_code == 409  # 409, no 400
+        assert score_rounds(client, match["id"], (10, 5))[0].status_code == 409
