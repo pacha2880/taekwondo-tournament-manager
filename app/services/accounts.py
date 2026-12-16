@@ -1,11 +1,3 @@
-"""Cuentas de Firebase y sus atletas (tablas «Cuentas con Firebase», «Una cuenta maneja sus atletas» e «Inscripción
-pública» de la 0.13.0 en docs/BACKLOG.md).
-
-La cuenta se crea en su primer request y no tiene roles del equipo: sus rutas van bajo `/api/v1/account`. Un atleta es
-de a lo sumo una cuenta (`Athlete.account_id`); lo ajeno responde `404`, para no revelar que existe. Cada función hace
-flush, no commit: lo hace quien llama.
-"""
-
 from fastapi import Depends, HTTPException
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
@@ -19,7 +11,7 @@ from app.clock import utc_now_naive
 from app.services.athlete_search import fold, matching
 from app.services.firebase_auth import FirebaseIdentity, SigningKey, get_signing_key, is_firebase_token, unauthorized, verify_id_token
 
-MAX_ATHLETES_PER_ACCOUNT = 200  # un instructor puede tener muchos alumnos; el tope frena la carga masiva
+MAX_ATHLETES_PER_ACCOUNT = 200
 
 
 def require_account(
@@ -27,14 +19,10 @@ def require_account(
     db: Session = Depends(get_db),
     signing_key: SigningKey = Depends(get_signing_key),
 ) -> Account:
-    """Dependencia de las rutas de la cuenta: verifica el ID token, crea la cuenta al primer request y copia `email` y
-    `name` del token. La clave llega por `get_signing_key` (`app/services/firebase_auth.py`). `401` sin token, con token
-    inválido o con la cuenta desactivada; `403` con el correo sin verificar o ausente, o con un token del login actual
-    («Esta acción es solo para cuentas»); `503` si no se pueden bajar las claves de Google."""
     if token is None:
         raise unauthorized("No autenticado: falta el token de acceso")
     if not is_firebase_token(token):
-        token_claims(token)  # un token del login actual inválido sigue siendo 401
+        token_claims(token)
         raise HTTPException(status_code=403, detail="Esta acción es solo para cuentas")
     identity = verify_id_token(token, firebase_project_id(), signing_key)
     if not identity.email_verified:
@@ -51,15 +39,13 @@ def _account_by_uid(db: Session, uid: str) -> Account | None:
 
 
 def account_for_identity(db: Session, identity: FirebaseIdentity) -> Account:
-    """La cuenta del uid, creada si no existe (dos primeros requests a la vez dejan una sola) y con `email` y `name` al
-    día."""
     account = _account_by_uid(db, identity.uid)
     if account is None:
         try:
             with db.begin_nested():
                 account = Account(firebase_uid=identity.uid, email=identity.email, name=identity.name, created_at=utc_now_naive())
                 db.add(account)
-        except IntegrityError:  # otro request creó la cuenta entre la búsqueda y el alta (`firebase_uid` único)
+        except IntegrityError:
             account = _account_by_uid(db, identity.uid)
     account.email, account.name = identity.email, identity.name
     db.flush()
@@ -67,7 +53,6 @@ def account_for_identity(db: Session, identity: FirebaseIdentity) -> Account:
 
 
 def owned_athlete_or_404(db: Session, account: Account, athlete_id: int) -> Athlete:
-    """El atleta si es de la cuenta; si no existe o es de otra, `404` «Atleta no encontrado»."""
     athlete = db.scalar(select(Athlete).where(Athlete.id == athlete_id, Athlete.account_id == account.id))
     if athlete is None:
         raise HTTPException(status_code=404, detail="Atleta no encontrado")
@@ -75,7 +60,6 @@ def owned_athlete_or_404(db: Session, account: Account, athlete_id: int) -> Athl
 
 
 def owned_registration_or_404(db: Session, account: Account, registration_id: int) -> Registration:
-    """La inscripción si su atleta es de la cuenta; si no, `404` «Inscripción no encontrada»."""
     registration = db.scalar(
         select(Registration)
         .join(Athlete, Registration.athlete_id == Athlete.id)
@@ -87,20 +71,17 @@ def owned_registration_or_404(db: Session, account: Account, registration_id: in
 
 
 def search_accounts(db: Session, query: str | None) -> list[Account]:
-    """Las cuentas por correo; con `query`, las que lo contienen en el correo o el nombre, sin mayúsculas ni tildes."""
     accounts = sorted(db.scalars(select(Account)).all(), key=lambda a: (fold(a.email), a.id))
     return matching(accounts, query, lambda a: (a.email, a.name))
 
 
 def link_athlete(db: Session, athlete: Athlete, account: Account) -> Athlete:
-    """El admin vincula el atleta a la cuenta; si ya tenía otra, pasa a esta. Nunca lo hace la cuenta con el CI."""
     athlete.account_id = account.id
     db.flush()
     return athlete
 
 
 def unlink_athlete(db: Session, athlete: Athlete) -> Athlete:
-    """El admin deja el atleta sin cuenta; sus inscripciones no cambian."""
     athlete.account_id = None
     db.flush()
     return athlete

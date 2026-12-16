@@ -1,6 +1,3 @@
-"""Modelos SQLAlchemy y enums. El esquema lo cambian solo las migraciones de `alembic/` (ver
-`.claude/rules/migraciones.md`)."""
-
 import enum
 from datetime import date, datetime
 
@@ -10,16 +7,15 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app import clock
 from app.database import Base
 
-# Columnas: el tipo y la nulidad salen de `Mapped[...]` (`X | None` es nullable); `mapped_column` lleva solo lo que no se
-# deduce (largo, enum, FK, defaults). El DDL tiene que seguir igual a las migraciones (`alembic check` en el CI).
-
 
 class TournamentStatus(str, enum.Enum):
-    """Estado del torneo. El ciclo avanza en un solo sentido, sin volver atrás: `draft` (en preparación: se edita la
-    estructura de categorías y la fecha límite de inscripción), `registration_open` (inscripciones abiertas hasta la
-    fecha límite), `weigh_in` (pesaje: las inscripciones ya cerraron; se llega al vencer la fecha límite o con
-    `close-registration`), `in_progress` (en curso: las llaves ya están sorteadas y se cargan resultados) y `finished`
-    (finalizado)."""
+    __doc__ = (
+        "Estado del torneo. El ciclo avanza en un solo sentido, sin volver atrás: `draft` (en preparación: se edita la\n"
+        "estructura de categorías y la fecha límite de inscripción), `registration_open` (inscripciones abiertas hasta la\n"
+        "fecha límite), `weigh_in` (pesaje: las inscripciones ya cerraron; se llega al vencer la fecha límite o con\n"
+        "`close-registration`), `in_progress` (en curso: las llaves ya están sorteadas y se cargan resultados) y `finished`\n"
+        "(finalizado)."
+    )
 
     DRAFT = "draft"
     REGISTRATION_OPEN = "registration_open"
@@ -28,26 +24,28 @@ class TournamentStatus(str, enum.Enum):
     FINISHED = "finished"
 
 
-# Cada modalidad tiene su propio modelo de resultado: `Match`/`RoundScore` son de combate, `PoomsaeScore` de poomsae
-# (ver docs/DECISIONS.md). Rompimiento se agregaría acá con el suyo. La docstring de abajo es la que ve quien lee /docs.
 class Discipline(str, enum.Enum):
-    """Modalidad de la categoría: `sparring` (combate, con llave) o `poomsae` (formas: una lista ordenada por
-    puntaje, sin peso)."""
+    __doc__ = (
+        "Modalidad de la categoría: `sparring` (combate, con llave) o `poomsae` (formas: una lista ordenada por\n"
+        "puntaje, sin peso)."
+    )
 
     SPARRING = "sparring"
     POOMSAE = "poomsae"
 
 
 class Gender(str, enum.Enum):
-    """Género: `male` (masculino) o `female` (femenino)."""
+    __doc__ = "Género: `male` (masculino) o `female` (femenino)."
 
     MALE = "male"
     FEMALE = "female"
 
 
 class Grade(str, enum.Enum):
-    """Grado del atleta, de menor a mayor: `kup_10` (10mo Kup, cinturón blanco) … `kup_1` (1er Kup, negro-rojo) y
-    `dan` (cinturón negro)."""
+    __doc__ = (
+        "Grado del atleta, de menor a mayor: `kup_10` (10mo Kup, cinturón blanco) … `kup_1` (1er Kup, negro-rojo) y\n"
+        "`dan` (cinturón negro)."
+    )
 
     KUP_10 = "kup_10"
     KUP_9 = "kup_9"
@@ -63,12 +61,14 @@ class Grade(str, enum.Enum):
 
 
 class MatchStatus(str, enum.Enum):
-    """Estado del combate: `pending` (pendiente: por jugar o esperando a sus atletas), `bye` (pase directo:
-    el atleta avanza sin pelear), `finished` (terminado: ya tiene ganador; también por abandono con rounds cargados, con `Match.forfeited_athlete_id`
-    del que se fue), `walkover` (ganado sin pelear: un lado
-    quedó descalificado, su rival vino de un combate sin ganador, o el rival no se presentó y el admin registró su
-    retiro, en cuyo caso `Match.forfeited_athlete_id` dice quién; gana el otro y avanza) y `no_contest` (sin
-    combate: los dos lados quedaron descalificados o sin atleta; no hay ganador y nadie avanza)."""
+    __doc__ = (
+        "Estado del combate: `pending` (pendiente: por jugar o esperando a sus atletas), `bye` (pase directo:\n"
+        "el atleta avanza sin pelear), `finished` (terminado: ya tiene ganador; también por abandono con rounds cargados, con `Match.forfeited_athlete_id`\n"
+        "del que se fue), `walkover` (ganado sin pelear: un lado\n"
+        "quedó descalificado, su rival vino de un combate sin ganador, o el rival no se presentó y el admin registró su\n"
+        "retiro, en cuyo caso `Match.forfeited_athlete_id` dice quién; gana el otro y avanza) y `no_contest` (sin\n"
+        "combate: los dos lados quedaron descalificados o sin atleta; no hay ganador y nadie avanza)."
+    )
 
     PENDING = "pending"
     BYE = "bye"
@@ -78,10 +78,12 @@ class MatchStatus(str, enum.Enum):
 
 
 class MatchPhase(str, enum.Enum):
-    """Fase del combate en la cola de su área, aparte de `status`: `pending` (en la cola), `called` (llamado a la mesa
-    de inspección) y `ready` (listo: los dos lados inspeccionados; se cumple solo, nadie lo marca). «En combate» (tiene
-    rounds y sigue `pending`) y «terminado» (cualquier otro `status`) no son fases: salen de `status` y los rounds; un
-    combate terminado no tiene fase."""
+    __doc__ = (
+        "Fase del combate en la cola de su área, aparte de `status`: `pending` (en la cola), `called` (llamado a la mesa\n"
+        "de inspección) y `ready` (listo: los dos lados inspeccionados; se cumple solo, nadie lo marca). «En combate» (tiene\n"
+        "rounds y sigue `pending`) y «terminado» (cualquier otro `status`) no son fases: salen de `status` y los rounds; un\n"
+        "combate terminado no tiene fase."
+    )
 
     PENDING = "pending"
     CALLED = "called"
@@ -89,8 +91,10 @@ class MatchPhase(str, enum.Enum):
 
 
 class WinMethod(str, enum.Enum):
-    """Motivo de la victoria: `points` (por puntos: el round que decide el combate), `withdrawal` (retiro: el rival no
-    se presentó, se lesionó o abandonó) o `disqualification` (descalificación del rival, la marca la mesa)."""
+    __doc__ = (
+        "Motivo de la victoria: `points` (por puntos: el round que decide el combate), `withdrawal` (retiro: el rival no\n"
+        "se presentó, se lesionó o abandonó) o `disqualification` (descalificación del rival, la marca la mesa)."
+    )
 
     POINTS = "points"
     WITHDRAWAL = "withdrawal"
@@ -98,9 +102,11 @@ class WinMethod(str, enum.Enum):
 
 
 class TeamRole(str, enum.Enum):
-    """Rol de un usuario del equipo del evento: `admin` (todo), `control_table` (mesa de control: llama a los atletas y
-    carga rounds y retiros, en cualquier área), `inspector` (mesa de inspección), `weigh_in` (pesaje) y `awards`
-    (premiación). Un usuario puede tener varios."""
+    __doc__ = (
+        "Rol de un usuario del equipo del evento: `admin` (todo), `control_table` (mesa de control: llama a los atletas y\n"
+        "carga rounds y retiros, en cualquier área), `inspector` (mesa de inspección), `weigh_in` (pesaje) y `awards`\n"
+        "(premiación). Un usuario puede tener varios."
+    )
 
     ADMIN = "admin"
     CONTROL_TABLE = "control_table"
@@ -110,8 +116,10 @@ class TeamRole(str, enum.Enum):
 
 
 class OutboxStatus(str, enum.Enum):
-    """Estado de un correo de la bandeja: `pending` (por enviar con Brevo), `sent` (enviado), `failed` (Brevo falló en
-    todos los intentos) y `held` (retenido: no había clave de Brevo al armarlo; queda en la bandeja sin enviarse)."""
+    __doc__ = (
+        "Estado de un correo de la bandeja: `pending` (por enviar con Brevo), `sent` (enviado), `failed` (Brevo falló en\n"
+        "todos los intentos) y `held` (retenido: no había clave de Brevo al armarlo; queda en la bandeja sin enviarse)."
+    )
 
     PENDING = "pending"
     SENT = "sent"
@@ -119,25 +127,22 @@ class OutboxStatus(str, enum.Enum):
     HELD = "held"
 
 
-# Largo máximo de una dirección de correo (RFC 5321).
 EMAIL_LENGTH = 254
 
-# Puntaje de poomsae y sus mínimos de medalla: hasta 4 decimales (por ejemplo 7.8350), de 0 a 10.
 PoomsaeScoreColumn = Numeric(6, 4, asdecimal=False)
 
-# Largo de un `username` y de las columnas «quién», que guardan el del admin del `.env` (sin fila en `team_users`) o
-# el de un usuario del equipo.
 USERNAME_LENGTH = 60
 
-# Combates que ya no cambian: los que no se pelean y los jugados.
 FINAL_MATCH_STATUSES = (MatchStatus.BYE, MatchStatus.FINISHED, MatchStatus.WALKOVER, MatchStatus.NO_CONTEST)
 
 
 class WeighInStatus(str, enum.Enum):
-    """Estado del pesaje de una inscripción: `pending` (sin pesar), `failed_first` (no entró en el peso de su categoría
-    en el primer pesaje; espera la decisión del pesaje), `second_allowed` (segundo pesaje habilitado), `cleared`
-    (habilitado para competir), `disqualified` (descalificado por peso), `no_show` (no se presentó al pesaje) y
-    `not_required` (Festival y poomsae: no se pesa)."""
+    __doc__ = (
+        "Estado del pesaje de una inscripción: `pending` (sin pesar), `failed_first` (no entró en el peso de su categoría\n"
+        "en el primer pesaje; espera la decisión del pesaje), `second_allowed` (segundo pesaje habilitado), `cleared`\n"
+        "(habilitado para competir), `disqualified` (descalificado por peso), `no_show` (no se presentó al pesaje) y\n"
+        "`not_required` (Festival y poomsae: no se pesa)."
+    )
 
     PENDING = "pending"
     FAILED_FIRST = "failed_first"
@@ -151,7 +156,6 @@ class WeighInStatus(str, enum.Enum):
 def current_status(
     stored_status: TournamentStatus, registration_deadline: datetime | None, now: datetime
 ) -> TournamentStatus:
-    """El pesaje no se guarda: empieza solo cuando vence la fecha límite (UTC sin zona; `now`, con zona UTC)."""
     deadline_passed = registration_deadline is not None and now.replace(tzinfo=None) >= registration_deadline
     if stored_status == TournamentStatus.REGISTRATION_OPEN and deadline_passed:
         return TournamentStatus.WEIGH_IN
@@ -179,7 +183,6 @@ class Athlete(Base):
     weight_kg: Mapped[float]
     height_cm: Mapped[int | None]
     club_id: Mapped[int] = mapped_column(ForeignKey("clubs.id"))
-    # La cuenta que maneja al atleta (a lo sumo una); nulo si lo carga solo el organizador.
     account_id: Mapped[int | None] = mapped_column(ForeignKey("accounts.id"), index=True)
 
     club: Mapped["Club"] = relationship(back_populates="athletes")
@@ -194,23 +197,18 @@ class Tournament(Base):
     name: Mapped[str] = mapped_column(String(150))
     date: Mapped[date]
     location: Mapped[str] = mapped_column(String(150))
-    # `weigh_in` nunca se guarda: se calcula al leer (ver `current_status`). La fecha límite va en UTC, sin zona.
     stored_status: Mapped[TournamentStatus] = mapped_column(
         "status", Enum(TournamentStatus), default=TournamentStatus.DRAFT
     )
     registration_deadline: Mapped[datetime | None]
-    # Puntos del ranking de clubes (ver docs/DECISIONS.md, 2026-11-29); se cambian solo en `draft`.
     points_gold: Mapped[int] = mapped_column(default=7, server_default="7")
     points_silver: Mapped[int] = mapped_column(default=3, server_default="3")
     points_bronze: Mapped[int] = mapped_column(default=1, server_default="1")
     points_without_fight: Mapped[int] = mapped_column(default=1, server_default="1")
     points_festival: Mapped[int] = mapped_column(default=7, server_default="7")
-    # Hora estimada de los combates (ver docs/DECISIONS.md, 2026-12-01): inicio en UTC sin zona y duración de cada uno.
     matches_start_at: Mapped[datetime | None]
     match_duration_minutes: Mapped[int] = mapped_column(default=10, server_default="10")
-    # Minutos para corregir un combate desde su `finished_at` (Abel: el plazo de los reclamos); se cambia solo en `draft`.
     correction_window_minutes: Mapped[int] = mapped_column(default=30, server_default="30")
-    # Cuándo (UTC sin zona) se armaron los correos de cierre de inscripciones; lleno, no se vuelven a armar.
     closing_emails_queued_at: Mapped[datetime | None]
 
     categories: Mapped[list["Category"]] = relationship(back_populates="tournament", cascade="all, delete-orphan")
@@ -220,7 +218,6 @@ class Tournament(Base):
     age_divisions: Mapped[list["AgeDivision"]] = relationship(
         back_populates="tournament", cascade="all, delete-orphan", order_by="AgeDivision.position"
     )
-    # Todas las llaves del torneo, las de categoría y las de exhibición (sin delete-orphan: una llave también cuelga de su categoría).
     brackets: Mapped[list["Bracket"]] = relationship(back_populates="tournament", cascade="all")
     areas: Mapped[list["Area"]] = relationship(back_populates="tournament", cascade="all, delete-orphan", order_by="Area.id")
 
@@ -233,9 +230,6 @@ class Tournament(Base):
         return current_status(self.stored_status, self.registration_deadline, clock.utc_now())
 
 
-# Estructura de categorías de un torneo (ver docs/DECISIONS.md, 2026-11-16). Grupos de grado y divisiones de edad
-# se guardan como cortes: cada uno dice desde dónde empieza y termina donde empieza el siguiente, así que no puede
-# haber huecos ni solapes. Las categorías se derivan de la estructura: grupo × género × edad × división de peso.
 class GradeGroup(Base):
     __tablename__ = "grade_groups"
 
@@ -244,7 +238,6 @@ class GradeGroup(Base):
     position: Mapped[int]
     name: Mapped[str] = mapped_column(String(60))
     from_grade: Mapped[Grade] = mapped_column(Enum(Grade))
-    # Puntaje mínimo de poomsae para cada medalla del competidor único de su categoría; nulo = sin mínimo.
     poomsae_min_gold: Mapped[float | None] = mapped_column(PoomsaeScoreColumn)
     poomsae_min_silver: Mapped[float | None] = mapped_column(PoomsaeScoreColumn)
     poomsae_min_bronze: Mapped[float | None] = mapped_column(PoomsaeScoreColumn)
@@ -272,9 +265,6 @@ class AgeDivision(Base):
 
 
 class WeightLimit(Base):
-    """Límite superior de una división de peso: hasta X kg. La última división de cada edad y género es
-    «más de» su último límite, así que N límites dan N + 1 divisiones."""
-
     __tablename__ = "weight_limits"
 
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -300,11 +290,9 @@ class Category(Base):
     min_weight: Mapped[float | None]
     max_weight: Mapped[float | None]
     rounds_to_win: Mapped[int] = mapped_column(default=2)
-    # Festival no tiene grupo de grado ni posición de peso.
     grade_group_id: Mapped[int | None] = mapped_column(ForeignKey("grade_groups.id"))
     age_division_id: Mapped[int] = mapped_column(ForeignKey("age_divisions.id"))
     weight_position: Mapped[int | None]
-    # Área donde pelea la categoría entera; sin área, el reparto de `start` le asigna una.
     area_id: Mapped[int | None] = mapped_column(ForeignKey("areas.id"))
 
     tournament: Mapped["Tournament"] = relationship(back_populates="categories")
@@ -332,8 +320,6 @@ class Category(Base):
 
     @property
     def name(self) -> str:
-        """Nombre completo para mostrar; sin el grupo, dos categorías que solo difieren en él se ven iguales. Poomsae
-        lleva la modalidad y no el peso."""
         gender = "Masculino" if self.gender == Gender.MALE else "Femenino"
         if self.is_poomsae:
             parts = ["Poomsae", self.grade_group_name, self.age_label, gender]
@@ -354,10 +340,8 @@ class Registration(Base):
     )
     first_weight_kg: Mapped[float | None]
     second_weight_kg: Mapped[float | None]
-    # Premiación: cuándo (UTC sin zona) y quién marcó entregado lo que le tocaba. Qué se entregó no se guarda.
     award_delivered_at: Mapped[datetime | None]
     award_delivered_by: Mapped[str | None] = mapped_column(String(USERNAME_LENGTH))
-    # La cuenta que inscribió; nulo si lo hizo el organizador.
     registered_by_account_id: Mapped[int | None] = mapped_column(ForeignKey("accounts.id"))
 
     athlete: Mapped["Athlete"] = relationship(back_populates="registrations")
@@ -369,26 +353,18 @@ class Registration(Base):
 
 
 class PoomsaeScore(Base):
-    """Puntaje final de un competidor de poomsae: los pulsadores del club ya promedian jueces, formas y desempate (ver
-    docs/DECISIONS.md, 2026-12-03). No reusa `Match`/`RoundScore`, que son de combate. `recorded_by` y `recorded_at`
-    son de la carga original: el plazo para corregir corre desde ahí; cada corrección va a `PoomsaeScoreCorrection`."""
-
     __tablename__ = "poomsae_scores"
 
     id: Mapped[int] = mapped_column(primary_key=True)
     registration_id: Mapped[int] = mapped_column(ForeignKey("registrations.id"), unique=True)
     score: Mapped[float] = mapped_column(PoomsaeScoreColumn)
     recorded_by: Mapped[str] = mapped_column(String(USERNAME_LENGTH))
-    # UTC sin zona.
     recorded_at: Mapped[datetime]
 
     registration: Mapped["Registration"] = relationship(back_populates="poomsae_score")
 
 
 class PoomsaeScoreCorrection(Base):
-    """Bitácora de correcciones del puntaje de poomsae de una inscripción: quién, cuándo (UTC sin zona) y el puntaje de
-    justo antes. Cuelga de la inscripción y no del puntaje, que una corrección a `null` borra."""
-
     __tablename__ = "poomsae_score_corrections"
 
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -400,19 +376,14 @@ class PoomsaeScoreCorrection(Base):
     registration: Mapped["Registration"] = relationship(back_populates="poomsae_score_corrections")
 
 
-# Las llaves de exhibición no tienen categoría ni reglas propias: se gana con 2 rounds.
 EXHIBITION_ROUNDS_TO_WIN = 2
 
 
 class Bracket(Base):
-    """Llave de una categoría o, sin categoría, de exhibición (`name` la identifica)."""
-
     __tablename__ = "brackets"
 
     id: Mapped[int] = mapped_column(primary_key=True)
     category_id: Mapped[int | None] = mapped_column(ForeignKey("categories.id"), unique=True)
-    # Nullable en la base solo porque las migraciones de 0.x únicamente agregan columnas opcionales; el código siempre
-    # la llena y la migración completa las llaves existentes.
     tournament_id: Mapped[int] = mapped_column(ForeignKey("tournaments.id"), nullable=True)
     name: Mapped[str | None] = mapped_column(String(60))
     size: Mapped[int]
@@ -441,20 +412,15 @@ class Match(Base):
     next_match_id: Mapped[int | None] = mapped_column(ForeignKey("matches.id"))
     forfeited_athlete_id: Mapped[int | None] = mapped_column(ForeignKey("athletes.id"))
     status: Mapped[MatchStatus] = mapped_column(Enum(MatchStatus), default=MatchStatus.PENDING)
-    # Cola del día del evento: área, número en su cola (desde 1, contiguo) y fase. Los pases directos no entran.
     area_id: Mapped[int | None] = mapped_column(ForeignKey("areas.id"))
     queue_position: Mapped[int | None]
-    # Se escribe `stored_phase`; `phase` es nula en un combate terminado (ver la propiedad).
     stored_phase: Mapped[MatchPhase] = mapped_column(
         "phase", Enum(MatchPhase), default=MatchPhase.PENDING, server_default=MatchPhase.PENDING.name
     )
     red_inspected: Mapped[bool] = mapped_column(default=False, server_default=false())
     blue_inspected: Mapped[bool] = mapped_column(default=False, server_default=false())
-    # Hora real de fin (UTC sin zona), al cargar el round que lo decide o un retiro. No hay hora real de inicio.
     finished_at: Mapped[datetime | None]
-    # Nulo sin terminar, en un pase directo, un `walkover` automático o un `no_contest`.
     win_method: Mapped[WinMethod | None] = mapped_column(Enum(WinMethod))
-    # Quién registró el retiro, abandono o descalificación; cada round guarda el suyo.
     result_recorded_by: Mapped[str | None] = mapped_column(String(USERNAME_LENGTH))
 
     bracket: Mapped["Bracket"] = relationship(back_populates="matches")
@@ -466,7 +432,6 @@ class Match(Base):
 
     @property
     def phase(self) -> MatchPhase | None:
-        """La fase solo tiene sentido mientras el combate no terminó."""
         return None if self.status in FINAL_MATCH_STATUSES else self.stored_phase
 
     @property
@@ -474,7 +439,6 @@ class Match(Base):
         return self.athlete_red_id is not None and self.athlete_blue_id is not None
 
     def side_ahead(self, red: int, blue: int) -> int | None:
-        """El atleta del lado con más (puntos de un round o rounds ganados); los empates no llegan acá."""
         return self.athlete_red_id if red > blue else self.athlete_blue_id
 
     def opponent_of(self, athlete_id: int) -> int | None:
@@ -497,12 +461,6 @@ class RoundScore(Base):
 
 
 class MatchCorrection(Base):
-    """Bitácora de correcciones de un combate: quién, cuándo (UTC sin zona) y el resultado de justo antes.
-
-    `previous` = `{"status", "winner_id", "win_method", "forfeited_athlete_id", "round_scores": [{"round_number",
-    "red_points", "blue_points"}]}`; el resultado nuevo es el que tiene el combate, o el `previous` de la corrección
-    siguiente."""
-
     __tablename__ = "match_corrections"
 
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -515,9 +473,6 @@ class MatchCorrection(Base):
 
 
 class TeamUser(Base):
-    """Usuario del equipo del evento, creado por el admin. El admin del `.env` no tiene fila: es el superadmin. No se
-    borran, se desactivan: su `username` sigue en las columnas «quién» y en la bitácora."""
-
     __tablename__ = "team_users"
 
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -535,8 +490,6 @@ class TeamUser(Base):
 
 
 class TeamUserRole(Base):
-    """Un rol de un usuario del equipo; un usuario tiene uno o más."""
-
     __tablename__ = "team_user_roles"
 
     user_id: Mapped[int] = mapped_column(ForeignKey("team_users.id"), primary_key=True)
@@ -546,8 +499,6 @@ class TeamUserRole(Base):
 
 
 class Area(Base):
-    """Área de competición de un torneo, con el color con que se muestra en la pantalla pública."""
-
     __tablename__ = "areas"
     __table_args__ = (UniqueConstraint("tournament_id", "name", name="uq_area_name"),)
 
@@ -562,9 +513,6 @@ class Area(Base):
 
 
 class Account(Base):
-    """Cuenta de Firebase (instructor, padre o atleta) que maneja sus atletas. Se crea al primer request con su ID token;
-    `email` y `name` se copian del token. No se borran, se desactivan."""
-
     __tablename__ = "accounts"
 
     id: Mapped[int] = mapped_column(primary_key=True)
@@ -578,9 +526,6 @@ class Account(Base):
 
 
 class OutboxEmail(Base):
-    """Bandeja de salida: un correo de cierre de inscripciones de un torneo. `account_id` nulo = la copia del
-    organizador. Las horas van en UTC sin zona."""
-
     __tablename__ = "outbox_emails"
 
     id: Mapped[int] = mapped_column(primary_key=True)

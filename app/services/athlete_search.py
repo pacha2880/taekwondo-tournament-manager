@@ -1,5 +1,3 @@
-"""Búsqueda sin mayúsculas ni tildes, de atletas y de cuentas."""
-
 import unicodedata
 from collections.abc import Callable, Sequence
 
@@ -15,7 +13,6 @@ def fold(text: str) -> str:
 
 
 def matching(items: Sequence, query: str | None, texts: Callable[..., tuple[str | None, ...]]) -> Sequence:
-    """Los de `items` con `query` en alguno de sus `texts`, sin mayúsculas ni tildes; sin `query`, todos."""
     needle = fold((query or "").strip())
     if not needle:
         return items
