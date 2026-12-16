@@ -1,10 +1,3 @@
-"""Premiación y acta (tablas «Premiación» y «Datos para el acta» de la 0.12.0 en docs/BACKLOG.md).
-
-Los lugares 1, 2 y 3 salen de `category_medals` (`app/services/results.py`), así que siempre coinciden con el podio; el
-resto, de la ronda donde cada uno quedó eliminado. El podio y el ranking no cambian. Las llaves de exhibición no
-entran. Cada función hace flush, no commit: lo hace quien llama.
-"""
-
 from fastapi import HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -18,10 +11,10 @@ from app.services.results import category_medals, load_categories, podium_athlet
 
 Place = tuple[int, int] | None
 LOST_MATCH_STATUSES = (MatchStatus.FINISHED, MatchStatus.WALKOVER)
+_OTHER_SEMIFINALIST_ONCE_THE_PODIUM_HAS_THE_BRONZE = (4, 4)
 
 
 def _eliminated_place(category: Category, athlete_id: int, final_decided: bool) -> Place:
-    """El lugar de quien perdió un combate de la llave (los lugares 1 a 3 ya salieron del podio); nulo si sigue."""
     bracket = category.bracket
     lost = next(
         (
@@ -36,17 +29,18 @@ def _eliminated_place(category: Category, athlete_id: int, final_decided: bool) 
     if lost is None:
         return None
     rounds = bracket.size.bit_length() - 1
-    if lost.round_number == rounds - 1 and final_decided:
-        return 4, 4  # el bronce ya es 3 por el podio; el otro semifinalista es 4
-    behind = rounds - lost.round_number
-    return 2**behind + 1, 2 ** (behind + 1)
+    lost_in_semifinal = lost.round_number == rounds - 1
+    if lost_in_semifinal and final_decided:
+        return _OTHER_SEMIFINALIST_ONCE_THE_PODIUM_HAS_THE_BRONZE
+    rounds_after_the_lost_one = rounds - lost.round_number
+    return 2**rounds_after_the_lost_one + 1, 2 ** (rounds_after_the_lost_one + 1)
 
 
 def _places_by_registration(categories: list[Category]) -> dict[int, Place]:
     medals_of = {r.category.id: r.medals for r in category_medals(categories)}
     places: dict[int, Place] = {}
     for category in categories:
-        medals = medals_of.get(category.id)  # Festival no tiene podio ni lugares
+        medals = medals_of.get(category.id)
         for registration in category.registrations:
             place: Place = None
             if medals is not None and registration.weigh_in_status not in DISQUALIFIED_STATUSES:
@@ -86,23 +80,14 @@ def _award_rows(db: Session, categories: list[Category]) -> list[AwardPlaceRead]
 
 
 def competitor_places(db: Session, tournament: Tournament) -> list[AwardPlaceRead]:
-    """Una fila por inscripción, por categoría (orden de `GET /categories`) y lugar.
-
-    En una llave de R rondas en total (`bracket_rounds`), quien pierde en la ronda r antes de semifinales queda
-    `2^(R-r)+1`–`2^(R-r+1)`; quien perdió una semifinal, 3–4 hasta que se define la final; quien sigue compitiendo, los
-    descalificados del pesaje y Festival, lugar nulo.
-    """
     return _award_rows(db, load_categories(db, tournament))
 
 
 def category_places(db: Session, category: Category) -> list[AwardPlaceRead]:
-    """Lo mismo que `competitor_places`, solo de una categoría."""
     return _award_rows(db, [category])
 
 
 def set_award_delivered(db: Session, registration: Registration, delivered: bool, by: str) -> None:
-    """Marca (o desmarca) que el competidor recibió lo suyo, con la hora del servidor y quién. 409 si todavía no tiene
-    lugar (sigue compitiendo o quedó descalificado en el pesaje), salvo en Festival. Marcar dos veces no cambia nada."""
     if not delivered:
         registration.award_delivered_at = registration.award_delivered_by = None
     elif registration.award_delivered_at is None:
@@ -118,8 +103,6 @@ def set_award_delivered(db: Session, registration: Registration, delivered: bool
 
 
 def category_scoresheet(db: Session, category: Category) -> ScoresheetRead:
-    """Datos del acta de la categoría: torneo, área, combates con rounds, ganador y motivo, y los lugares. Sin CI,
-    fecha de nacimiento ni peso."""
     tournament = category.tournament
     matches = []
     if category.bracket is not None:
