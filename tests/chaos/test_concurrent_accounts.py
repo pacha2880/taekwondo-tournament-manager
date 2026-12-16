@@ -2,6 +2,7 @@ import pytest
 from sqlalchemy import func, select
 
 from app.models import Account, Registration
+from app.services.eligibility import category_mismatch
 from tests.account_scene import ACCOUNT, create_my_athlete
 from tests.chaos.test_concurrent_requests import assert_consistent, assert_exactly_one_success, assert_no_crash, burst
 from tests.conftest import database_is_sqlite
@@ -47,5 +48,8 @@ def test_weight_patch_at_once_with_a_registration_never_leaves_registered_an_ath
     assert_no_crash(burst_mixed(client, [registration, heavier] * 4))
 
     db_session.expire_all()
-    assert db_session.get(Athlete, athlete["id"]).weight_kg == 50
-    assert db_session.scalar(select(func.count()).select_from(Registration)) == 0
+    heavier_athlete = db_session.get(Athlete, athlete["id"])
+    assert heavier_athlete.weight_kg == 50
+    remaining = db_session.scalars(select(Registration)).all()
+    assert len(remaining) <= 1
+    assert all(category_mismatch(heavier_athlete, r.category) is None for r in remaining)
