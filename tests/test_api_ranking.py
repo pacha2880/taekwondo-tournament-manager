@@ -16,7 +16,7 @@ def new_club(client):
 def enroll(client):
     """Crea un atleta del club y lo inscribe en la categoría; devuelve su id."""
 
-    def _enroll(club_id, category_id, birth_date="2012-01-01"):
+    def _enroll(club_id, category_id, birth_date="2012-01-01", weight_kg=40):
         ci = next(_ci)
         athlete = client.post(
             "/api/v1/athletes",
@@ -26,7 +26,7 @@ def enroll(client):
                 "birth_date": birth_date,
                 "gender": "male",
                 "grade": "kup_6",
-                "weight_kg": 40,
+                "weight_kg": weight_kg,
                 "club_id": club_id,
             },
         ).json()
@@ -67,19 +67,26 @@ def _ranking(client, tournament_id):
     ]
 
 
-def test_the_ranking_adds_the_default_points_of_each_medal(
-    client, tournament, category, new_club, enroll, generate_bracket, play_final
+def test_the_ranking_adds_the_default_points_of_each_medal_of_a_champion_without_a_fight_and_of_each_festival_child(
+    client, tournament, category, find_category, festival_category, new_club, enroll, generate_bracket, play_final
 ):
     names = {}
     for name in ("Club Rojo", "Club Azul"):
         names[enroll(new_club(name), category["id"])] = name
+    alone = find_category(tournament["id"], "male", "Cadete", "41.1–45 kg")
+    enroll(new_club("Club Solo"), alone["id"], weight_kg=43)
+    children = new_club("Club Chicos")
+    for _ in range(3):
+        enroll(children, festival_category(tournament["id"])["id"], birth_date="2018-01-01")
     generate_bracket(client, category)
 
     winner, loser = play_final(category)
 
     assert _ranking(client, tournament["id"]) == [
+        ("Club Chicos", 21, 0, 0, 0, 0, 3),  # 7 por cada inscripción de Festival
         (names[winner], 7, 1, 0, 0, 0, 0),
         (names[loser], 3, 0, 1, 0, 0, 0),
+        ("Club Solo", 1, 0, 0, 0, 1, 0),  # campeón sin pelea: suma los puntos de sin pelea y no es un oro
     ]
     assert client.get(f"/api/v1/tournaments/{tournament['id']}").json()["points_gold"] == 7
 
@@ -104,26 +111,6 @@ def test_points_edited_in_draft_change_the_ranking(
         (names[winner], 10, 1, 0, 0, 0, 0),
         (names[loser], 2, 0, 1, 0, 0, 0),
     ]
-
-
-def test_a_champion_without_a_fight_adds_the_without_fight_points_and_is_not_a_gold(
-    client, tournament, category, new_club, enroll, generate_bracket
-):
-    enroll(new_club("Club Solo"), category["id"])
-    generate_bracket(client, category)
-
-    assert _ranking(client, tournament["id"]) == [("Club Solo", 1, 0, 0, 0, 1, 0)]
-
-
-def test_each_festival_registration_adds_the_festival_points_to_the_club_of_the_child(
-    client, tournament, category, festival_category, new_club, enroll, generate_bracket
-):
-    club = new_club("Club Chicos")
-    for _ in range(3):
-        enroll(club, festival_category(tournament["id"])["id"], birth_date="2018-01-01")
-    generate_bracket(client, category)
-
-    assert _ranking(client, tournament["id"]) == [("Club Chicos", 21, 0, 0, 0, 0, 3)]
 
 
 def test_clubs_are_ordered_by_points_then_medals_then_name(
@@ -154,36 +141,20 @@ def test_clubs_are_ordered_by_points_then_medals_then_name(
     ]
 
 
-def test_points_cannot_be_changed_outside_draft(client, tournament):
-    resp = client.patch(f"/api/v1/tournaments/{tournament['id']}", json={"points_gold": 9})
-
-    assert resp.status_code == 409
-    assert resp.json()["detail"] == "Los puntos del ranking solo se cambian con el torneo en preparación"
-
-
-def test_points_are_validated(client, draft_tournament):
+def test_points_are_validated_and_only_editable_in_draft_and_the_ranking_is_public_from_the_start(
+    anon_client, client, draft_tournament, set_tournament_status
+):
     url = f"/api/v1/tournaments/{draft_tournament['id']}"
+    assert anon_client.get(f"{url}/ranking").status_code == 404  # en preparación, sin token
+    for invalid in (None, -1, 1001):
+        assert client.patch(url, json={"points_gold": invalid}).status_code == 422, invalid
 
-    assert client.patch(url, json={"points_gold": None}).status_code == 422
-    assert client.patch(url, json={"points_gold": -1}).status_code == 422
-    assert client.patch(url, json={"points_gold": 1001}).status_code == 422
+    set_tournament_status(client, draft_tournament["id"], "registration_open")
+    resp = client.patch(url, json={"points_gold": 9})
+    assert (resp.status_code, resp.json()["detail"]) == (409, "Los puntos del ranking solo se cambian con el torneo en preparación")
+    resp = client.get(f"{url}/ranking")
+    assert (resp.status_code, resp.json()["detail"]) == (409, "Los resultados se conocen desde que empieza el torneo")
 
-
-def test_the_ranking_is_not_available_before_the_tournament_starts(client, tournament):
-    resp = client.get(f"/api/v1/tournaments/{tournament['id']}/ranking")
-
-    assert resp.status_code == 409
-    assert resp.json()["detail"] == "Los resultados se conocen desde que empieza el torneo"
-
-
-def test_the_ranking_of_a_draft_tournament_is_not_found_without_token(anon_client, draft_tournament):
-    assert anon_client.get(f"/api/v1/tournaments/{draft_tournament['id']}/ranking").status_code == 404
-
-
-def test_anyone_can_read_the_ranking_of_a_tournament_in_progress(anon_client, client, tournament, set_tournament_status):
-    set_tournament_status(client, tournament["id"], "in_progress")
-
-    resp = anon_client.get(f"/api/v1/tournaments/{tournament['id']}/ranking")
-
-    assert resp.status_code == 200
-    assert resp.json() == []
+    set_tournament_status(client, draft_tournament["id"], "in_progress")
+    resp = anon_client.get(f"{url}/ranking")
+    assert (resp.status_code, resp.json()) == (200, [])
