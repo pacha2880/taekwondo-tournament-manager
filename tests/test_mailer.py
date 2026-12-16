@@ -109,7 +109,9 @@ def _queue(db, tournament_id, count):
     db.commit()
 
 
-def test_correo_caso_7_la_clave_rechazada_por_brevo_deja_held_sin_gastar_intentos_y_corta_la_vuelta(db_session, tournament, caplog):
+def test_correo_caso_7_la_clave_rechazada_por_brevo_deja_held_sin_gastar_intentos_y_corta_la_vuelta(
+    db_session, tournament, caplog
+):
     _queue(db_session, tournament["id"], 3)
     calls = []
 
@@ -127,7 +129,9 @@ def test_correo_caso_7_la_clave_rechazada_por_brevo_deja_held_sin_gastar_intento
     assert "Brevo rechazó la clave" in caplog.text
 
 
-def test_correo_caso_7_cualquier_excepcion_al_enviar_cuenta_como_intento_y_se_registra_sin_la_clave(db_session, tournament, caplog):
+def test_correo_caso_7_cualquier_excepcion_al_enviar_cuenta_como_intento_y_se_registra_sin_la_clave(
+    db_session, tournament, caplog
+):
     _queue(db_session, tournament["id"], 2)
 
     class Broken:

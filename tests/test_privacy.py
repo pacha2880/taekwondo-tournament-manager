@@ -66,8 +66,12 @@ def test_public_registrants_show_the_weigh_in_result_but_never_the_weights_nor_a
 ):
     registrations = register_n_athletes(client, club, category, 4)
     set_tournament_status(client, category["tournament_id"], "weigh_in")
-    first_weight_later_decision_and_public_status = [(40, None, "cleared"), (45, None, "pending"), (45, "second-weigh-in", "pending"), (45, "disqualify", "disqualified")]
-    for registration, (weight, decision, _public_status) in zip(registrations, first_weight_later_decision_and_public_status):
+    first_weight_later_decision_and_public_status = [
+        (40, None, "cleared"), (45, None, "pending"), (45, "second-weigh-in", "pending"), (45, "disqualify", "disqualified")
+    ]
+    for registration, (weight, decision, _public_status) in zip(
+        registrations, first_weight_later_decision_and_public_status
+    ):
         client.post(f"/api/v1/registrations/{registration['id']}/weigh-in", json={"weight_kg": weight})
         if decision:
             client.post(f"/api/v1/registrations/{registration['id']}/{decision}")

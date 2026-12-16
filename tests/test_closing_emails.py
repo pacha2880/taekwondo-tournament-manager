@@ -198,7 +198,7 @@ def test_correo_casos_2_2b_3_4_cada_cuenta_duena_recibe_solo_su_lista_sin_datos_
         assert not any(str(RECOGNIZABLE_CI_BASE + n) in text for n in range(1, 5)) and "2012" not in text and "40.5" not in text and "40,5" not in text
 
 
-def test_correo_casos_3b_y_4_la_copia_del_organizador_lleva_la_lista_de_cada_cuenta_incluida_una_desactivada_que_no_recibe_el_suyo(
+def test_correo_casos_3b_y_4_la_copia_del_organizador_lleva_cada_cuenta_y_la_desactivada_no_recibe_el_suyo(
     make_account, enroll, organizer, db_session, lap, emails, expire_deadline_after_enrolling
 ):
     first, second, inactive = make_account("uno@correo.test"), make_account("dos@correo.test"), make_account("inactiva@correo.test")
