@@ -1,6 +1,3 @@
-"""Modo caos de las cuentas (0.13.0), solo contra Postgres como el resto de `tests/chaos/`: el doble clic de la
-inscripción pública y los primeros requests de una cuenta nueva a la vez."""
-
 import pytest
 from sqlalchemy import func, select
 
@@ -34,8 +31,9 @@ def test_first_requests_of_a_new_account_at_once(client, db_session, account_hea
     assert db_session.scalar(select(func.count()).select_from(Account)) == 1
 
 
-def test_weight_change_at_once_with_a_registration(client, db_session, club, category, account_headers):
-    """El `PATCH` de peso y la inscripción a la vez: nunca queda inscrito un atleta que ya no encaja."""
+def test_weight_patch_at_once_with_a_registration_never_leaves_registered_an_athlete_who_no_longer_fits(
+    client, db_session, club, category, account_headers
+):
     from app.models import Athlete
     from tests.chaos.test_concurrent_requests import burst_mixed
 

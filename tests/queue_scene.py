@@ -1,8 +1,5 @@
-"""Escenas para los tests de áreas y cola de la 0.11.0: categorías de Cadete masculino con tantos inscritos como se pida."""
-
 import itertools
 
-# Una letra por categoría: (peso que entra, etiqueta de peso).
 WEIGHTS = {
     "A": (35, "33.1–37 kg"),
     "B": (40.5, "37.1–41 kg"),
@@ -21,13 +18,12 @@ def _clubs(client):
     return [by_name.get(name) or client.post("/api/v1/clubs", json={"name": name}).json() for name in wanted]
 
 
-def enroll_field(client, find_category, tournament_id, spec):
-    """Inscribe `spec` = {letra: cantidad} y devuelve {letra: categoría}. Reparte los atletas entre dos clubes."""
+def enroll_field(client, find_category, tournament_id, athletes_per_category_letter):
     clubs = _clubs(client)
     categories = {}
-    for letter, count in spec.items():
-        weight, label = WEIGHTS[letter]
-        category = find_category(tournament_id, "male", "Cadete", label)
+    for letter, count in athletes_per_category_letter.items():
+        weight_that_fits, weight_label = WEIGHTS[letter]
+        category = find_category(tournament_id, "male", "Cadete", weight_label)
         categories[letter] = category
         for i in range(count):
             athlete = client.post(
@@ -38,8 +34,8 @@ def enroll_field(client, find_category, tournament_id, spec):
                     "birth_date": "2012-01-01",
                     "gender": "male",
                     "grade": "kup_6",
-                    "weight_kg": weight,
-                    "club_id": clubs[i % 2]["id"],
+                    "weight_kg": weight_that_fits,
+                    "club_id": clubs[i % len(clubs)]["id"],
                 },
             ).json()
             resp = client.post("/api/v1/registrations", json={"athlete_id": athlete["id"], "category_id": category["id"]})
@@ -58,7 +54,6 @@ def queue_of(client, area_id):
 
 
 def keys(queue):
-    """La cola como (categoría, ronda, slot) de cada combate, para compararla sin conocer los ids de combate."""
     return [(m["category_id"], m["round_number"], m["slot"]) for m in queue]
 
 
@@ -76,7 +71,6 @@ def find_match(queue, category, round_number, slot=None):
 
 
 def champion_ids(client, tournament_id):
-    """Atletas campeones sin pelea (candidatos a una llave de exhibición), en el orden de la API."""
     return [c["id"] for c in client.get(f"/api/v1/tournaments/{tournament_id}/exhibition-candidates").json()]
 
 

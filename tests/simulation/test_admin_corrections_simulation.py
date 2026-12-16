@@ -1,5 +1,3 @@
-"""El admin corrige en el pesaje al azar por semilla (las mismas SIM_SEEDS / SIM_SEED del simulador de torneos)."""
-
 import pytest
 
 from tests.simulation.admin_corrections import AdminCorrectionSimulation

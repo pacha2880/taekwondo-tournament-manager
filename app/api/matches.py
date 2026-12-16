@@ -1,12 +1,12 @@
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.api._common import errors_as_http, get_or_404, lock_and_reread_or_404
 from app.api_docs import TAG_MATCHES, errors
 from app.auth import ADMIN_ONLY, CONTROL_TABLE, INSPECTOR, require_api_admin, require_control_table
 from app.database import get_db
 from app.api.lifecycle import require_tournament_status
-from app.api.tournaments import lock_tournament_or_404
 from app.models import Match, MatchCorrection, TournamentStatus
 from app.schemas import (
     ForfeitCreate,
@@ -39,31 +39,21 @@ from app.services.scoring import (
 
 router = APIRouter(prefix="/api/v1/matches", tags=[TAG_MATCHES])
 
+MATCH_NOT_FOUND = "Combate no encontrado"
 
-def _get_match_or_404(db: Session, match_id: int) -> Match:
-    match = db.get(Match, match_id)
-    if not match:
-        raise HTTPException(status_code=404, detail="Combate no encontrado")
+
+def _lock_match_in_progress_or_404(db: Session, match_id: int, not_in_progress: str) -> Match:
+    match, tournament = lock_and_reread_or_404(
+        db, Match, match_id, MATCH_NOT_FOUND, lambda match: match.bracket.tournament_id, with_for_update=True
+    )
+    require_tournament_status(tournament, TournamentStatus.IN_PROGRESS, not_in_progress)
     return match
 
 
-def _lock_match_or_404(db: Session, match_id: int) -> Match:
-    """Bloquea primero el torneo y después el combate (siempre en ese orden, como `finish`: en otro orden dos requests
-    se esperarían uno al otro). Así el mismo round o retiro enviado dos veces a la vez se aplica una sola, y el segundo
-    ve el combate ya cambiado."""
-    match = _get_match_or_404(db, match_id)
-    lock_tournament_or_404(db, match.bracket.tournament_id)
-    # Se vuelve a leer con el torneo ya bloqueado: mientras esperaba, otro request pudo cambiar el combate.
-    match = db.get(Match, match_id, populate_existing=True, with_for_update=True)
-    if not match:
-        raise HTTPException(status_code=404, detail="Combate no encontrado")
-    return match
-
-
-def _match_read(db: Session, match: Match) -> MatchRead:
-    match_read = MatchRead.model_validate(match)
-    fill_athlete_details(db, match.bracket.category_id, [match_read])
-    return match_read
+def match_read(db: Session, match: Match) -> MatchRead:
+    read = MatchRead.model_validate(match)
+    fill_athlete_details(db, match.bracket.category_id, [read])
+    return read
 
 
 @router.get(
@@ -74,7 +64,7 @@ def _match_read(db: Session, match: Match) -> MatchRead:
     responses=errors({404: "El combate no existe."}),
 )
 def get_match(match_id: Int4, db: Session = Depends(get_db)):
-    return _match_read(db, _get_match_or_404(db, match_id))
+    return match_read(db, get_or_404(db, Match, match_id, MATCH_NOT_FOUND))
 
 
 @router.post(
@@ -89,18 +79,10 @@ def get_match(match_id: Int4, db: Session = Depends(get_db)):
 def create_round_score(
     match_id: Int4, payload: RoundScoreCreate, db: Session = Depends(get_db), username: str = Depends(require_control_table)
 ):
-    match = _lock_match_or_404(db, match_id)
-    require_tournament_status(
-        match.bracket.tournament, TournamentStatus.IN_PROGRESS, "Solo se pueden cargar resultados con el torneo en curso"
-    )
-    try:
+    match = _lock_match_in_progress_or_404(db, match_id, "Solo se pueden cargar resultados con el torneo en curso")
+    round_errors = {MatchNotReady: 400, MatchAlreadyFinished: 409, MatchWithoutFight: 409, RoundOutOfOrder: 409, TiedRound: 422}
+    with errors_as_http(round_errors):
         return record_round(db, match, payload.round_number, payload.red_points, payload.blue_points, username)
-    except MatchNotReady as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
-    except (MatchAlreadyFinished, MatchWithoutFight, RoundOutOfOrder) as exc:
-        raise HTTPException(status_code=409, detail=str(exc)) from exc
-    except TiedRound as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
 @router.post(
@@ -112,17 +94,10 @@ def create_round_score(
     responses=errors({404: "El combate no existe.", 409: "El torneo no está en curso, el combate no está pendiente o todavía no tiene a sus dos atletas definidos."}, auth=True),
 )
 def forfeit_match(match_id: Int4, payload: ForfeitCreate, db: Session = Depends(get_db), username: str = Depends(require_control_table)):
-    match = _lock_match_or_404(db, match_id)
-    require_tournament_status(
-        match.bracket.tournament, TournamentStatus.IN_PROGRESS, "Solo se puede registrar un retiro con el torneo en curso"
-    )
-    try:
+    match = _lock_match_in_progress_or_404(db, match_id, "Solo se puede registrar un retiro con el torneo en curso")
+    with errors_as_http({ForfeitNotAllowed: 409, AthleteNotInMatch: 422}):
         record_forfeit(db, match, payload.athlete_id, payload.win_method, username)
-    except ForfeitNotAllowed as exc:
-        raise HTTPException(status_code=409, detail=str(exc)) from exc
-    except AthleteNotInMatch as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
-    return _match_read(db, match)
+    return match_read(db, match)
 
 
 @router.delete(
@@ -134,15 +109,10 @@ def forfeit_match(match_id: Int4, payload: ForfeitCreate, db: Session = Depends(
     responses=errors({404: "El combate no existe.", 409: "El torneo no está en curso, el combate no tiene un retiro para deshacer (o sus rounds ya dan la victoria por puntos) o el combate siguiente ya se resolvió o tiene rounds."}, auth=True),
 )
 def undo_forfeit(match_id: Int4, db: Session = Depends(get_db)):
-    match = _lock_match_or_404(db, match_id)
-    require_tournament_status(
-        match.bracket.tournament, TournamentStatus.IN_PROGRESS, "Solo se puede deshacer un retiro con el torneo en curso"
-    )
-    try:
+    match = _lock_match_in_progress_or_404(db, match_id, "Solo se puede deshacer un retiro con el torneo en curso")
+    with errors_as_http({ForfeitNotAllowed: 409}):
         revert_forfeit(db, match)
-    except ForfeitNotAllowed as exc:
-        raise HTTPException(status_code=409, detail=str(exc)) from exc
-    return _match_read(db, match)
+    return match_read(db, match)
 
 
 @router.post(
@@ -159,18 +129,11 @@ def undo_forfeit(match_id: Int4, db: Session = Depends(get_db)):
 def create_match_correction(
     match_id: Int4, payload: MatchCorrectionCreate, db: Session = Depends(get_db), username: str = Depends(require_api_admin)
 ):
-    match = _lock_match_or_404(db, match_id)
-    require_tournament_status(
-        match.bracket.tournament, TournamentStatus.IN_PROGRESS, "Solo se puede corregir un combate con el torneo en curso"
-    )
-    try:
+    match = _lock_match_in_progress_or_404(db, match_id, "Solo se puede corregir un combate con el torneo en curso")
+    with errors_as_http({CorrectionNotAllowed: 409, InvalidCorrection: 422}):
         correct_match(db, match, payload, username)
-    except CorrectionNotAllowed as exc:
-        raise HTTPException(status_code=409, detail=str(exc)) from exc
-    except InvalidCorrection as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
     db.commit()
-    return _match_read(db, match)
+    return match_read(db, match)
 
 
 @router.get(
@@ -182,21 +145,17 @@ def create_match_correction(
     responses=errors({404: "El combate no existe."}, auth=True),
 )
 def list_match_corrections(match_id: Int4, db: Session = Depends(get_db)):
-    _get_match_or_404(db, match_id)
+    get_or_404(db, Match, match_id, MATCH_NOT_FOUND)
     return db.scalars(
         select(MatchCorrection).where(MatchCorrection.match_id == match_id).order_by(MatchCorrection.corrected_at, MatchCorrection.id)
     ).all()
 
 
 def _phase_change(db: Session, match_id: int, message: str, change) -> MatchRead:
-    """Cambia la fase de un combate (con el torneo en curso) y lo devuelve; `change` lanza `PhaseChangeNotAllowed`."""
-    match = _lock_match_or_404(db, match_id)
-    require_tournament_status(match.bracket.tournament, TournamentStatus.IN_PROGRESS, message)
-    try:
+    match = _lock_match_in_progress_or_404(db, match_id, message)
+    with errors_as_http({PhaseChangeNotAllowed: 409}):
         change(match)
-    except PhaseChangeNotAllowed as exc:
-        raise HTTPException(status_code=409, detail=str(exc)) from exc
-    return _match_read(db, match)
+    return match_read(db, match)
 
 
 @router.post(

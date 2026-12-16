@@ -1,17 +1,9 @@
-"""add poomsae: discipline value, poomsae scores and their corrections, and the medal minimums of each grade group
-
-Revision ID: e3f9b1c7a254
-Revises: d8e3a5f1c724
-Create Date: 2026-12-10 12:00:00.000000
-
-"""
 from typing import Sequence, Union
 
 from alembic import op
 import sqlalchemy as sa
 
 
-# revision identifiers, used by Alembic.
 revision: str = 'e3f9b1c7a254'
 down_revision: Union[str, Sequence[str], None] = 'd8e3a5f1c724'
 branch_labels: Union[str, Sequence[str], None] = None
@@ -21,13 +13,9 @@ MEDAL_MINIMUMS = ('poomsae_min_gold', 'poomsae_min_silver', 'poomsae_min_bronze'
 
 
 def upgrade() -> None:
-    """Upgrade schema. Todo aditivo: un valor de enum, una tabla nueva y columnas opcionales. «Una inscripción por
-    modalidad» no necesita nada en la base: la regla vive en el código, como la de «una por torneo»."""
     if op.get_bind().dialect.name == 'postgresql':
-        # SQLAlchemy guarda los NOMBRES del enum. ADD VALUE no puede correr dentro de una transacción.
         with op.get_context().autocommit_block():
             op.execute("ALTER TYPE discipline ADD VALUE IF NOT EXISTS 'POOMSAE'")
-    # En SQLite el enum es un VARCHAR sin CHECK: no hace falta nada.
     op.create_table(
         'poomsae_scores',
         sa.Column('id', sa.Integer(), nullable=False),
@@ -56,8 +44,6 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    """Downgrade schema. El código ≤ 0.13.x no sabe leer una categoría de poomsae: se borran con sus inscripciones. El
-    valor `POOMSAE` del enum queda: Postgres no permite borrar un valor de un enum."""
     with op.batch_alter_table('grade_groups') as batch:
         for column in reversed(MEDAL_MINIMUMS):
             batch.drop_column(column)

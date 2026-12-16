@@ -1,6 +1,3 @@
-"""Doble de Firebase para los tests: firma ID tokens locales (RS256) con los claims que emite Firebase Auth y entrega
-su clave pública, para pasarla como `signing_key` a `app.services.firebase_auth.verify_id_token`."""
-
 import time
 
 import jwt
@@ -29,10 +26,8 @@ class FirebaseDouble:
         email_verified: bool = True,
         name: str | None = None,
         kid: str | None = None,
-        **overrides,
+        **claim_overrides_none_removes,
     ) -> str:
-        """Un ID token como el de Firebase. `overrides` cambia claims (`exp`, `aud`, `iss`…); `None` los quita. `kid`
-        cambia el del encabezado (uno desconocido no tiene clave)."""
         now = int(time.time())
         claims = {
             "iss": ISSUER_PREFIX + self.project_id,
@@ -48,6 +43,6 @@ class FirebaseDouble:
         }
         if name is not None:
             claims["name"] = name
-        claims.update(overrides)
+        claims.update(claim_overrides_none_removes)
         claims = {key: value for key, value in claims.items() if value is not None}
         return jwt.encode(claims, self._private_key, algorithm="RS256", headers={"kid": kid or self.kid})

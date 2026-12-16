@@ -1,4 +1,5 @@
 import unicodedata
+from collections.abc import Callable, Sequence
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -11,9 +12,12 @@ def fold(text: str) -> str:
     return without_accents.casefold()
 
 
-def search_athletes(db: Session, query: str | None) -> list[Athlete]:
-    athletes = db.scalars(select(Athlete).order_by(Athlete.name)).all()
+def matching(items: Sequence, query: str | None, texts: Callable[..., tuple[str | None, ...]]) -> Sequence:
     needle = fold((query or "").strip())
     if not needle:
-        return athletes
-    return [a for a in athletes if needle in fold(a.name) or needle in fold(a.ci or "")]
+        return items
+    return [item for item in items if any(needle in fold(text or "") for text in texts(item))]
+
+
+def search_athletes(db: Session, query: str | None) -> Sequence[Athlete]:
+    return matching(db.scalars(select(Athlete).order_by(Athlete.name)).all(), query, lambda a: (a.name, a.ci))

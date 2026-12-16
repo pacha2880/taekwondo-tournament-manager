@@ -1,5 +1,3 @@
-"""Puntaje, corrección y clasificación de poomsae (tablas «Puntaje», «Corregir un puntaje» y «Clasificación» de la 0.14.0)."""
-
 import itertools
 from datetime import date
 
@@ -49,7 +47,6 @@ def enroll(db, club, category: Category, names: list[str]) -> list[int]:
 
 @pytest.fixture()
 def scene(client, club, category, db_session, set_tournament_status):
-    """Torneo en curso con una categoría de poomsae y tres inscritos (a, b, c), creados con el torneo ya iniciado."""
     set_tournament_status(client, category["tournament_id"], "in_progress")
     poomsae = make_poomsae_category(db_session, db_session.get(Category, category["id"]))
     a, b, c = enroll(db_session, club, poomsae, ["Ana", "Beto", "Carla"])
@@ -76,9 +73,6 @@ def team_headers(client, role):
     resp = client.post("/api/v1/team-users", json={"username": f"u_{role}", "password": "clave-de-prueba", "roles": [role]})
     assert resp.status_code == 201
     return {"Authorization": f"Bearer {create_access_token(f'u_{role}', team=True)}"}
-
-
-# ---- Puntaje ----
 
 
 def test_caso_1_carga_el_puntaje(client, scene):
@@ -154,12 +148,6 @@ def test_caso_8_permisos(client, anon_client, scene, account_headers):
     assert resp.status_code == 200 and resp.json()["recorded_by"] == "u_control_table"
 
 
-# El caso 9 (dos cargas iguales a la vez) está en tests/chaos/test_concurrent_poomsae_scores.py (Postgres).
-
-
-# ---- Corregir ----
-
-
 def test_caso_corregir_1_reemplaza_y_anota_la_bitacora(client, clock, scene):
     first = put(client, scene["a"], 7.835).json()
     clock.advance(minutes=10)
@@ -193,7 +181,7 @@ def test_caso_corregir_3_null_borra_y_se_puede_volver_a_cargar(client, clock, sc
     assert [e["previous_score"] for e in log(client, scene["a"]).json()] == [7.5]
     clock.advance(minutes=29)
     assert put(client, scene["a"], 7.6).status_code == 200
-    assert correct(client, scene["a"], 7.7).status_code == 200  # el plazo corre desde la carga nueva
+    assert correct(client, scene["a"], 7.7).status_code == 200
 
 
 def test_caso_corregir_4_sin_puntaje_inexistente_y_de_combate(client, scene, club, db_session):
@@ -273,9 +261,6 @@ def test_caso_corregir_11_la_clasificacion_se_recalcula_al_leer(client, scene):
     assert [r["registration_id"] for r in ranking(client, scene["category"]).json()[:2]] == [scene["a"], scene["b"]]
 
 
-# ---- Clasificación ----
-
-
 def test_caso_clasificacion_1_ordena_por_puntaje_y_los_sin_puntaje_al_final(client, scene):
     put(client, scene["a"], 7.9)
     put(client, scene["b"], 8.1)
@@ -300,9 +285,9 @@ def test_caso_clasificacion_3_visibilidad_sin_token(client, anon_client, scene, 
         db_session.commit()
         resp = anon_client.get(url)
         assert resp.status_code == expected
-        if expected == 200:  # antes de iniciar: todos sin puntaje y por nombre
+        if expected == 200:
             assert [(r["name"], r["score"], r["place"]) for r in resp.json()] == [("Ana", None, None), ("Beto", None, None), ("Carla", None, None)]
-        assert ranking(client, scene["category"]).status_code == 200  # con token, siempre
+        assert ranking(client, scene["category"]).status_code == 200
 
 
 def test_caso_clasificacion_4_categoria_de_combate_o_inexistente(client, scene):
@@ -318,9 +303,6 @@ def test_caso_clasificacion_5_se_reordena_al_leer(client, scene):
     put(client, scene["c"], 9)
 
     assert [r["name"] for r in ranking(client, scene["category"]).json()] == ["Carla", "Beto", "Ana"]
-
-
-# ---- finish ----
 
 
 def test_caso_finish_exige_todos_los_puntajes(client, scene, db_session):

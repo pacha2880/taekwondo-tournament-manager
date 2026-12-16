@@ -1,5 +1,3 @@
-"""Puntajes de poomsae al azar por semilla (las mismas SIM_SEEDS / SIM_SEED del simulador de torneos)."""
-
 from datetime import date
 
 import pytest

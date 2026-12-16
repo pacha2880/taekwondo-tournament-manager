@@ -11,29 +11,17 @@ from app.services.brackets import (
 )
 
 
-@pytest.mark.parametrize(
-    "n,expected",
-    [(1, 1), (2, 2), (3, 4), (4, 4), (5, 8), (7, 8), (8, 8), (9, 16)],
-)
-def test_next_power_of_two(n, expected):
-    assert next_power_of_two(n) == expected
+def test_next_power_of_two_and_seeding_order():
+    expected = {1: 1, 2: 2, 3: 4, 4: 4, 5: 8, 7: 8, 8: 8, 9: 16}
+    assert {n: next_power_of_two(n) for n in expected} == expected
+    standard_seeding_of_a_bracket_of_8 = [1, 8, 4, 5, 2, 7, 3, 6]
+    assert seeding_order(8) == standard_seeding_of_a_bracket_of_8
+    for size in (1, 2, 4, 8, 16, 32):
+        assert sorted(seeding_order(size)) == list(range(1, size + 1)), size
 
 
-def test_seeding_order_size_8_matches_standard_bracket_order():
-    assert seeding_order(8) == [1, 8, 4, 5, 2, 7, 3, 6]
-
-
-@pytest.mark.parametrize("size", [1, 2, 4, 8, 16, 32])
-def test_seeding_order_is_a_permutation_of_all_seeds(size):
-    order = seeding_order(size)
-    assert sorted(order) == list(range(1, size + 1))
-
-
-
-
-def _people(*clubs, disqualified=()):
-    """Un participante por club listado (ids desde 1);  son los ids descalificados."""
-    return [Participant(i, club, i in disqualified) for i, club in enumerate(clubs, start=1)]
+def _people(*clubs, disqualified_ids=()):
+    return [Participant(i, club, i in disqualified_ids) for i, club in enumerate(clubs, start=1)]
 
 
 def _matches(slots):
@@ -59,14 +47,14 @@ def test_draw_rejects_fewer_than_two_athletes():
         _draw(_people("A"))
 
 
-@pytest.mark.parametrize("n", range(2, 20))
-def test_draw_places_everyone_once_and_never_puts_two_byes_together(n):
-    participants = _people(*[i % 3 for i in range(n)], disqualified={1, 4})
-    for seed in range(20):
-        slots = _draw(participants, seed)
-        assert len(slots) == next_power_of_two(n)
-        assert sorted(s for s in slots if s is not None) == list(range(1, n + 1))
-        assert all(a is not None or b is not None for a, b in _matches(slots))
+def test_draw_places_everyone_once_and_never_puts_two_byes_together():
+    for n in range(2, 20):
+        participants = _people(*[i % 3 for i in range(n)], disqualified_ids={1, 4})
+        for seed in range(20):
+            slots = _draw(participants, seed)
+            assert len(slots) == next_power_of_two(n), (n, seed)
+            assert sorted(s for s in slots if s is not None) == list(range(1, n + 1)), (n, seed)
+            assert all(a is not None or b is not None for a, b in _matches(slots)), (n, seed)
 
 
 def test_draw_is_the_same_with_the_same_seed_and_varies_with_others():
@@ -75,54 +63,51 @@ def test_draw_is_the_same_with_the_same_seed_and_varies_with_others():
     assert len({tuple(_draw(participants, seed)) for seed in range(10)}) > 1
 
 
-@pytest.mark.parametrize(
-    "clubs,unavoidable",
-    [
+def test_draw_has_the_fewest_same_club_fights_possible():
+    five_with_the_three_byes_to_the_big_club = ("A", "A", "A", "B", "C")
+    six_with_two_byes_split_between_both_clubs = ("A", "A", "A", "B", "B", "B")
+    cases = [
         (("A", "A", "B", "B"), 0),
         (("A", "A", "A", "B"), 1),
-        (("A", "A", "A", "B", "C"), 0),  # 5 atletas, 3 byes: los 3 byes van al club grande
-        (("A", "A", "A", "B", "B", "B"), 0),  # 2 byes repartidos entre los dos clubes
+        (five_with_the_three_byes_to_the_big_club, 0),
+        (six_with_two_byes_split_between_both_clubs, 0),
         (("A", "A", "A", "A", "B", "C"), 0),
         (("A", "A", "A", "A", "A", "B", "C", "D"), 1),
-    ],
-)
-def test_draw_has_the_fewest_same_club_fights_possible(clubs, unavoidable):
-    participants = _people(*clubs)
-    assert all(_same_club_fights(_draw(participants, seed), participants) == unavoidable for seed in range(30))
+    ]
+    for clubs, unavoidable in cases:
+        participants = _people(*clubs)
+        for seed in range(30):
+            assert _same_club_fights(_draw(participants, seed), participants) == unavoidable, (clubs, seed)
 
 
-def test_byes_go_to_enabled_athletes_while_there_are_enough():
-    participants = _people("A", "B", "C", "D", "E", disqualified={1, 2})  # 3 byes, 3 habilitados
+def _byes(participants, seed):
+    return [a or b for a, b in _matches(_draw(participants, seed)) if None in (a, b)]
+
+
+def test_byes_go_to_enabled_athletes_and_to_a_disqualified_one_only_when_they_run_out():
+    three_byes_three_enabled = _people("A", "B", "C", "D", "E", disqualified_ids={1, 2})
+    three_byes_two_enabled = _people("A", "B", "C", "D", "E", disqualified_ids={1, 2, 3})
     for seed in range(20):
-        byes = [a or b for a, b in _matches(_draw(participants, seed)) if None in (a, b)]
-        assert sorted(byes) == [3, 4, 5]
-
-
-def test_a_disqualified_athlete_gets_a_bye_only_when_enabled_ones_run_out():
-    participants = _people("A", "B", "C", "D", "E", disqualified={1, 2, 3})  # 3 byes, 2 habilitados
-    for seed in range(20):
-        byes = [a or b for a, b in _matches(_draw(participants, seed)) if None in (a, b)]
+        assert sorted(_byes(three_byes_three_enabled, seed)) == [3, 4, 5]
+        byes = _byes(three_byes_two_enabled, seed)
         assert {4, 5} < set(byes) and len(byes) == 3
 
 
-def test_each_disqualified_athlete_faces_an_enabled_one_before_facing_another_disqualified():
-    participants = _people("A", "B", "C", "D", "E", "F", disqualified={1, 2})
+def test_disqualified_athletes_face_enabled_ones_first_and_each_other_only_with_leftovers():
+    two_dsq = _people("A", "B", "C", "D", "E", "F", disqualified_ids={1, 2})
+    three_dsq = _people("A", "B", "C", "D", disqualified_ids={2, 3, 4})
     for seed in range(20):
-        fights = [m for m in _matches(_draw(participants, seed)) if None not in m]
+        fights = [m for m in _matches(_draw(two_dsq, seed)) if None not in m]
         assert sorted(sum(1 for a in m if a in (1, 2)) for m in fights) == [1, 1]
-
-
-def test_disqualified_athletes_face_each_other_only_when_there_are_leftovers():
-    participants = _people("A", "B", "C", "D", disqualified={2, 3, 4})
-    for seed in range(20):
-        fights = [set(m) for m in _matches(_draw(participants, seed))]
+        fights = [set(m) for m in _matches(_draw(three_dsq, seed))]
         assert any(f <= {2, 3, 4} and len(f) == 2 for f in fights)
 
 
 def test_fights_against_a_disqualified_athlete_are_not_counted_as_clashes():
-    participants = _people("A", "A", "A", disqualified={3})  # 3 atletas: 1 bye, dos van juntos (uno es DSQ)
+    one_bye_and_a_same_club_fight_against_the_disqualified = _people("A", "A", "A", disqualified_ids={3})
     for seed in range(20):
-        assert _same_club_fights(_draw(participants, seed), participants) == 0
+        draw = _draw(one_bye_and_a_same_club_fight_against_the_disqualified, seed)
+        assert _same_club_fights(draw, one_bye_and_a_same_club_fight_against_the_disqualified) == 0
 
 
 def test_same_club_pairing_varies_between_seeds_without_adding_clashes():

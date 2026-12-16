@@ -1,5 +1,3 @@
-"""Poomsae (0.14.0, caso 9 de «Puntaje»): dos competidores de la misma categoría cargados a la vez con el mismo puntaje."""
-
 import pytest
 
 from tests.chaos.test_concurrent_requests import burst_mixed

@@ -1,17 +1,6 @@
-"""Puntajes de poomsae al azar (0.14.0): carga, empates, correcciones dentro y fuera de plazo, clasificación y `finish`.
-
-No importa `app`: el oráculo es la tabla «Puntaje», «Corregir un puntaje» y «Clasificación» de la 0.14.0 del backlog.
-Invariantes (códigos `P1`..`P5` del README):
-P1 cargar da `200` solo sin puntaje y sin empate (`409` si ya tiene, `422` si otro de la categoría tiene ese puntaje);
-P2 corregir da `200` dentro del plazo, `409` pasado el plazo o sin puntaje, `422` si empata con otro; P3 la
-clasificación va ordenada por puntaje descendente, sin empates ni lugares repetidos, con los sin puntaje al final y sin
-datos privados; P4 la bitácora reconstruye el valor anterior de cada corrección; P5 `finish` solo con todos los
-puntajes y después nada cambia (`409`). Nunca un 5xx (`N4`).
-"""
-
 import random
 
-SCORE_POOL = [round(5 + step * 0.25, 4) for step in range(21)]  # pocos valores: los empates salen solos
+SCORE_POOL = [round(5 + step * 0.25, 4) for step in range(21)]
 PRIVATE_FIELDS = {"ci", "birth_date", "weight_kg", "first_weight_kg", "second_weight_kg"}
 WINDOW_MINUTES = 30
 STEPS = 70
@@ -19,7 +8,6 @@ STEPS = 70
 
 class PoomsaeScoreSimulation:
     def __init__(self, seed: int, client, advance_clock, categories: dict[int, list[int]], tournament_id: int):
-        """`categories`: id de cada categoría de poomsae → ids de sus inscripciones. `advance_clock(minutes)` mueve la hora."""
         self.rng = random.Random(f"poomsae-scores-{seed}")
         self.client = client
         self.advance_clock = advance_clock
@@ -126,7 +114,7 @@ class PoomsaeScoreSimulation:
         self.read_ranking()
         self.read_logs()
         self.finish()
-        if not self.finished:  # P5: con los puntajes que faltan, `finish` pasa
+        if not self.finished:
             free = iter(s for s in SCORE_POOL)
             for registration in [r for r in self.category_of if r not in self.scores]:
                 score = next(s for s in free if not self.tied(registration, s))

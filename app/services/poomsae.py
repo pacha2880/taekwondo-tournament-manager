@@ -1,9 +1,3 @@
-"""Poomsae: puntaje final, clasificación y medallas de una categoría (tablas de la 0.14.0 en docs/BACKLOG.md).
-
-Esqueleto: `poomsae_medals` falla hasta que la implemente su carril. Las categorías de poomsae se generan con las de
-combate, en `app/services/category_structure.py`. No se reusan `Match` ni `RoundScore`: el resultado es `PoomsaeScore`.
-"""
-
 from datetime import timedelta
 
 from fastapi import HTTPException
@@ -27,7 +21,6 @@ TIED_SCORE = "Otro competidor de la categoría ya tiene ese puntaje: cargá el d
 
 
 def _lock_poomsae_registration(db: Session, registration_id: int) -> Registration:
-    """Bloquea el torneo antes de revisar y relee la inscripción: mientras esperaba, otro request pudo cambiarla."""
     registration = db.get(Registration, registration_id)
     if not registration:
         raise HTTPException(status_code=404, detail="Inscripción no encontrada")
@@ -55,9 +48,6 @@ def _reject_tied_score(db: Session, registration: Registration, score: float) ->
 
 
 def record_poomsae_score(db: Session, registration_id: int, score: float, username: str) -> PoomsaeScore:
-    """Carga el puntaje de una inscripción de poomsae, una vez, y hace flush. Bloquea el torneo antes de revisar:
-    inexistente `404`, torneo fuera de `in_progress` o ya con puntaje `409`, inscripción de combate o puntaje igual al
-    de otro competidor de la categoría `422`."""
     registration = _lock_poomsae_registration(db, registration_id)
     _require_in_progress(registration, "El puntaje de poomsae solo se carga con el torneo en curso")
     if registration.poomsae_score:
@@ -69,9 +59,6 @@ def record_poomsae_score(db: Session, registration_id: int, score: float, userna
 
 
 def correct_poomsae_score(db: Session, registration_id: int, score: float | None, username: str) -> Registration:
-    """Corrige (reemplaza; `None` lo borra) el puntaje, suma la fila de la bitácora y hace flush. Solo admin, dentro
-    de `correction_window_minutes` desde `recorded_at`. Bloquea el torneo antes de revisar: inexistente `404`, torneo
-    fuera de `in_progress`, sin puntaje o fuera de plazo `409`, inscripción de combate o empate `422`."""
     registration = _lock_poomsae_registration(db, registration_id)
     _require_in_progress(registration, "Solo se puede corregir un puntaje con el torneo en curso")
     current = registration.poomsae_score
@@ -98,7 +85,6 @@ def _now():
 
 
 def require_all_poomsae_scores(db: Session, tournament_id: int) -> None:
-    """`409` si alguna categoría de poomsae del torneo tiene competidores sin puntaje (lo pide `finish`)."""
     missing = db.scalars(
         select(Category)
         .join(Registration)
@@ -117,7 +103,6 @@ def require_all_poomsae_scores(db: Session, tournament_id: int) -> None:
 
 
 def poomsae_ranking(db: Session, category: Category) -> list[PoomsaeRankingEntryRead]:
-    """Competidores de la categoría por puntaje, de mayor a menor, con su lugar; al final los sin puntaje, por nombre."""
     registrations = db.scalars(
         select(Registration).join(Athlete).where(Registration.category_id == category.id).order_by(Athlete.name, Athlete.id)
     ).all()
@@ -137,6 +122,4 @@ def poomsae_ranking(db: Session, category: Category) -> list[PoomsaeRankingEntry
 
 
 def poomsae_medals(category: Category) -> tuple[int | None, int | None, int | None]:
-    """Oro, plata y bronce (ids de atleta) con los puntajes cargados; el único inscrito necesita el mínimo de su grupo de
-    grado para cada medalla. Las categorías tienen que venir con `registrations`, su `poomsae_score` y `grade_group`."""
     raise NotImplementedError("0.14.0: medallas de poomsae")

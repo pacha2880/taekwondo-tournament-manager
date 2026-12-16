@@ -1,5 +1,3 @@
-"""Lo público del día del evento: `/live`, su stream, la cola de un área con su hora estimada y «Mis combates»."""
-
 import asyncio
 import time
 from collections.abc import AsyncIterator
@@ -10,89 +8,82 @@ from fastapi.responses import StreamingResponse
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
-from app.api.lifecycle import is_hidden_from_public
+from app.api.athletes import get_athlete_or_404
+from app.api.clubs import get_club_or_404
 from app.api.tournaments import get_visible_tournament_or_404
 from app.api_docs import TAG_LIVE, errors
 from app.auth import OPTIONAL_TOKEN, is_admin_request
 from app.database import get_db, get_session_factory
-from app.models import Area, Athlete, Bracket, Club, Match, MatchStatus, Tournament, TournamentStatus
+from app.models import Athlete, Bracket, Match, MatchStatus, Tournament, TournamentStatus
 from app.schemas import Int4, LiveBoardRead, ScheduledMatchRead
 from app.services import live_board
 
 router = APIRouter(prefix="/api/v1", tags=[TAG_LIVE])
 
-# Cada cuánto mira el stream si hubo un commit (solo compara un entero en memoria).
 CHANGE_CHECK_SECONDS = 0.2
-# Render corta toda respuesta a los 100 minutos; cerrar antes y dejar que el navegador reconecte solo es más prolijo.
+_RENDER_CUTS_ANY_RESPONSE_AT_SECONDS = 100 * 60
 STREAM_MAX_SECONDS = 30 * 60
+assert STREAM_MAX_SECONDS < _RENDER_CUTS_ANY_RESPONSE_AT_SECONDS
 RECONNECT_MILLISECONDS = 3000
-# Los proxies cortan una conexión sin tráfico; un comentario SSE la mantiene viva.
 PING_SECONDS = 15
 
 _TOURNAMENT_NOT_FOUND = "El torneo no existe (o está en preparación y no se envió token)."
-_JSON_ERROR = {"application/json": {"schema": {"$ref": "#/components/schemas/ErrorResponse"}}}
+_JSON_ERROR_CONTENT = {"application/json": {"schema": {"$ref": "#/components/schemas/ErrorResponse"}}}
 
 
-def _stream_errors(codes: dict[int, str]) -> dict:
-    """Los errores de un stream SSE son JSON; sin esto FastAPI los documenta con el tipo del stream."""
+def _stream_errors_documented_as_json(codes: dict[int, str]) -> dict:
     documented = {code: response["description"] for code, response in errors(codes, auth=True).items()}
-    return {code: {"description": text, "content": _JSON_ERROR} for code, text in documented.items()}
+    return {code: {"description": text, "content": _JSON_ERROR_CONTENT} for code, text in documented.items()}
 
 
-_building: dict[int, asyncio.Future] = {}
+_snapshot_builds_in_flight: dict[int, asyncio.Future] = {}
 
 
-async def _snapshot(tournament_id: int, session_factory) -> live_board.Snapshot:
-    """La foto vigente. Cuando cambia el torneo, cientos de streams la piden a la vez: el primero la arma en un hilo y
-    los demás esperan esa misma tarea (si cada uno pidiera su hilo, el pool se saturaría para obtener lo mismo)."""
+async def _snapshot_shared_by_concurrent_streams(tournament_id: int, session_factory) -> live_board.Snapshot:
     if live_board.is_fresh(tournament_id):
         return live_board.get_snapshot(tournament_id, session_factory)
-    build = _building.get(tournament_id)
+    build = _snapshot_builds_in_flight.get(tournament_id)
     if build is None:
         build = asyncio.ensure_future(anyio.to_thread.run_sync(live_board.get_snapshot, tournament_id, session_factory))
-        _building[tournament_id] = build
-        build.add_done_callback(lambda _: _building.pop(tournament_id, None))
+        _snapshot_builds_in_flight[tournament_id] = build
+        build.add_done_callback(lambda _: _snapshot_builds_in_flight.pop(tournament_id, None))
     return await asyncio.shield(build)
 
 
-# Quien espera un cambio del torneo, con la versión que ya vio. Un solo sondeo compartido mira el contador cada
-# `CHANGE_CHECK_SECONDS` y despierta a los que quedaron atrás: con cientos de streams, un sondeo por cliente gastaba la CPU
-# del servicio sin hacer nada. Vive solo mientras hay quien espere.
-_waiters: dict[asyncio.Future, int] = {}
-_watcher: asyncio.Task | None = None
+_waiters_and_seen_version: dict[asyncio.Future, int] = {}
+_shared_version_poller: asyncio.Task | None = None
 
 
-async def _watch_versions() -> None:
+async def _poll_version_and_wake_waiters_behind() -> None:
     while True:
         await asyncio.sleep(CHANGE_CHECK_SECONDS)
         version = live_board.current_version()
-        for waiter, seen in list(_waiters.items()):
+        for waiter, seen in list(_waiters_and_seen_version.items()):
             if seen != version and not waiter.done():
                 waiter.set_result(None)
 
 
 async def _wait_for_change(seen_version: int, timeout: float) -> None:
-    """Espera a que cambie la versión respecto de `seen_version`, o hasta `timeout` segundos."""
-    global _watcher
+    global _shared_version_poller
     loop = asyncio.get_running_loop()
     waiter = loop.create_future()
-    _waiters[waiter] = seen_version
-    if _watcher is None or _watcher.done() or _watcher.get_loop() is not loop:
-        _watcher = loop.create_task(_watch_versions())
+    _waiters_and_seen_version[waiter] = seen_version
+    if _shared_version_poller is None or _shared_version_poller.done() or _shared_version_poller.get_loop() is not loop:
+        _shared_version_poller = loop.create_task(_poll_version_and_wake_waiters_behind())
     try:
         await asyncio.wait_for(waiter, timeout)
     except asyncio.TimeoutError:
         pass
     finally:
-        _waiters.pop(waiter, None)
-        if not _waiters:
-            _watcher.cancel()
+        _waiters_and_seen_version.pop(waiter, None)
+        if not _waiters_and_seen_version:
+            _shared_version_poller.cancel()
 
 
 async def visible_snapshot(
     tournament_id: Int4, is_admin: bool = Depends(is_admin_request), session_factory=Depends(get_session_factory)
 ) -> live_board.Snapshot:
-    snapshot = await _snapshot(tournament_id, session_factory)
+    snapshot = await _snapshot_shared_by_concurrent_streams(tournament_id, session_factory)
     board = snapshot.board
     if board is None or (board.status == TournamentStatus.DRAFT and not is_admin):
         raise HTTPException(status_code=404, detail="Torneo no encontrado")
@@ -138,7 +129,7 @@ async def get_live_board(request: Request, snapshot: live_board.Snapshot = Depen
     "`snapshot`, así que no se pierde nada. Un torneo en preparación (`draft`) sin token responde 404.",
     responses={
         200: {"description": "El stream de eventos.", "content": {"text/event-stream": {"schema": {"type": "string"}}}},
-        **_stream_errors({404: _TOURNAMENT_NOT_FOUND}),
+        **_stream_errors_documented_as_json({404: _TOURNAMENT_NOT_FOUND}),
     },
     openapi_extra=OPTIONAL_TOKEN,
 )
@@ -147,9 +138,7 @@ async def stream_live_board(
     snapshot: live_board.Snapshot = Depends(visible_snapshot),
     session_factory=Depends(get_session_factory),
 ) -> StreamingResponse:
-    # Se escribe el SSE a mano (y no con `EventSourceResponse`): con cientos de clientes, el costo por evento y por
-    # cliente de ese envoltorio era lo que más CPU gastaba (docs/DECISIONS.md, 2026-12-04).
-    async def frames() -> AsyncIterator[bytes]:
+    async def handwritten_sse_frames() -> AsyncIterator[bytes]:
         deadline = time.monotonic() + STREAM_MAX_SECONDS
         previous, current = None, snapshot
         yield f"retry: {RECONNECT_MILLISECONDS}\n\n".encode()
@@ -164,11 +153,11 @@ async def stream_live_board(
                 await _wait_for_change(current.version, min(PING_SECONDS, remaining))
                 if live_board.current_version() == current.version and time.monotonic() < deadline:
                     yield b": ping\n\n"
-            current = await _snapshot(tournament_id, session_factory)
+            current = await _snapshot_shared_by_concurrent_streams(tournament_id, session_factory)
             if current.board is None:
                 return
 
-    return StreamingResponse(frames(), media_type="text/event-stream", headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
+    return StreamingResponse(handwritten_sse_frames(), media_type="text/event-stream", headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"})
 
 
 def _my_matches(db: Session, tournament: Tournament, athlete_ids) -> list[ScheduledMatchRead]:
@@ -202,8 +191,7 @@ def list_athlete_matches(
     tournament_id: Int4, athlete_id: Int4, is_admin: bool = Depends(is_admin_request), db: Session = Depends(get_db)
 ):
     tournament = get_visible_tournament_or_404(db, tournament_id, is_admin)
-    if db.get(Athlete, athlete_id) is None:
-        raise HTTPException(status_code=404, detail="Atleta no encontrado")
+    get_athlete_or_404(db, athlete_id)
     return _my_matches(db, tournament, [athlete_id])
 
 
@@ -222,7 +210,6 @@ def list_club_matches(
     tournament_id: Int4, club_id: Int4, is_admin: bool = Depends(is_admin_request), db: Session = Depends(get_db)
 ):
     tournament = get_visible_tournament_or_404(db, tournament_id, is_admin)
-    if db.get(Club, club_id) is None:
-        raise HTTPException(status_code=404, detail="Club no encontrado")
+    get_club_or_404(db, club_id)
     club_athletes = select(Athlete.id).where(Athlete.club_id == club_id)
     return _my_matches(db, tournament, club_athletes)

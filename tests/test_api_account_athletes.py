@@ -1,159 +1,133 @@
-"""Tablas «Una cuenta maneja sus atletas» y «Club de una lista» de la 0.13.0 (docs/BACKLOG.md): un test por fila."""
-
 import datetime
 
-import pytest
-
-from tests.account_scene import ACCOUNT, athlete_payload, create_my_athlete, my_account_id
+from tests.account_scene import ACCOUNT, ana, athlete_payload, beto, create_my_athlete, my_account_id  # noqa: F401
 
 CI_TAKEN = "Ya existe un atleta con ese CI. Pídele al organizador que lo vincule a tu cuenta"
 NOT_FOUND = "Atleta no encontrado"
 
 
-@pytest.fixture()
-def ana(account_headers):
-    return account_headers("uid-ana", email="ana@example.com")
+def enroll(anon_client, headers, athlete, category):
+    resp = anon_client.post(f"{ACCOUNT}/registrations", headers=headers, json={"athlete_id": athlete["id"], "category_id": category["id"]})
+    assert resp.status_code == 201, resp.text
+    return resp.json()
 
 
-@pytest.fixture()
-def beto(account_headers):
-    return account_headers("uid-beto", email="beto@example.com")
-
-
-def test_caso_1_la_cuenta_crea_un_atleta_suyo(anon_client, ana, club):
-    athlete = create_my_athlete(anon_client, ana, club)
-
-    assert athlete["account_id"] == my_account_id(anon_client, ana)
-    assert athlete["similar_athlete_ids"] == []
-    assert (athlete["name"], athlete["ci"], athlete["club"]["id"]) == ("Mateo Quispe", "4455667", club["id"])
-
-
-@pytest.mark.parametrize("owner", ["admin", "ana", "beto"])
-def test_caso_2_un_ci_que_ya_existe_es_409_y_no_crea_nada(anon_client, client, ana, beto, club, owner):
-    if owner == "admin":
-        client.post("/api/v1/athletes", json=athlete_payload(club["id"]))
-    else:
-        create_my_athlete(anon_client, {"ana": ana, "beto": beto}[owner], club)
-
-    resp = anon_client.post(f"{ACCOUNT}/athletes", headers=ana, json=athlete_payload(club["id"], name="Otro"))
-
-    assert (resp.status_code, resp.json()["detail"]) == (409, CI_TAKEN)
-    assert [a["name"] for a in client.get("/api/v1/athletes").json()] == ["Mateo Quispe"]
-
-
-def test_caso_3_la_cuenta_lista_solo_sus_atletas_por_nombre_con_sus_datos(anon_client, client, ana, beto, club):
-    create_my_athlete(anon_client, ana, club, name="Zoe", ci="1000001")
-    create_my_athlete(anon_client, ana, club, name="Abel", ci="1000002")
+def test_casos_1_3_10_11_12_la_cuenta_crea_y_lista_los_suyos_y_el_admin_ve_y_edita_todos(anon_client, client, ana, beto, club, athlete):
+    zoe = create_my_athlete(anon_client, ana, club, name="Zoe", ci="1000001")
+    abel = create_my_athlete(anon_client, ana, club, name="Abel", ci="1000002")
     create_my_athlete(anon_client, beto, club, name="De Beto", ci="1000003")
     client.post("/api/v1/athletes", json=athlete_payload(club["id"], name="Sin Cuenta", ci="1000004"))
+    ana_id = my_account_id(anon_client, ana)
 
+    assert (zoe["account_id"], zoe["similar_athlete_ids"]) == (ana_id, [])
+    assert (zoe["name"], zoe["ci"], zoe["club"]["id"]) == ("Zoe", "1000001", club["id"])
     listed = anon_client.get(f"{ACCOUNT}/athletes", headers=ana).json()
-
     assert [a["name"] for a in listed] == ["Abel", "Zoe"]
     assert (listed[0]["ci"], listed[0]["birth_date"], listed[0]["weight_kg"]) == ("1000002", "2012-05-01", 40)
+    assert abel["account_id"] == ana_id
+    accounts_by_name = {a["name"]: a["account_id"] for a in client.get("/api/v1/athletes").json()}
+    assert accounts_by_name["Zoe"] == ana_id and accounts_by_name["Juan Perez"] is None and accounts_by_name["Sin Cuenta"] is None
+    edited = client.patch(f"/api/v1/athletes/{zoe['id']}", json={"name": "Corregido"})
+    assert (edited.status_code, edited.json()["account_id"]) == (200, ana_id)
+    assert anon_client.delete(f"{ACCOUNT}/athletes/{zoe['id']}", headers=ana).status_code == 405
+    assert client.delete(f"/api/v1/athletes/{zoe['id']}").status_code == 405
 
 
-@pytest.mark.parametrize("owner", ["beto", "nadie"])
-def test_caso_4_el_atleta_ajeno_o_sin_cuenta_es_404_como_si_no_existiera(anon_client, client, ana, beto, club, tournament, owner):
-    if owner == "beto":
-        foreign = create_my_athlete(anon_client, beto, club)
-    else:
-        foreign = client.post("/api/v1/athletes", json=athlete_payload(club["id"])).json()
-    url = f"{ACCOUNT}/athletes/{foreign['id']}"
+def test_caso_2_un_ci_que_ya_existe_es_409_y_no_crea_nada(anon_client, client, ana, beto, club):
+    ci_without_account, own_ci, ci_of_another_account = "3000001", "3000002", "3000003"
+    client.post("/api/v1/athletes", json=athlete_payload(club["id"], name="Del Admin", ci=ci_without_account))
+    create_my_athlete(anon_client, ana, club, name="De Ana", ci=own_ci)
+    create_my_athlete(anon_client, beto, club, name="De Beto", ci=ci_of_another_account)
 
-    answers = [
-        anon_client.get(url, headers=ana),
-        anon_client.patch(url, headers=ana, json={"name": "Robado"}),
-        anon_client.get(f"{url}/eligible-categories", headers=ana, params={"tournament_id": tournament["id"]}),
-        anon_client.get(f"{ACCOUNT}/athletes/999999", headers=ana),
+    for ci in (ci_without_account, own_ci, ci_of_another_account):
+        resp = anon_client.post(f"{ACCOUNT}/athletes", headers=ana, json=athlete_payload(club["id"], name="Otro", ci=ci))
+        assert (resp.status_code, resp.json()["detail"]) == (409, CI_TAKEN), ci
+    assert sorted(a["name"] for a in client.get("/api/v1/athletes").json()) == ["De Ana", "De Beto", "Del Admin"]
+
+
+def test_caso_4_el_atleta_ajeno_o_sin_cuenta_es_404_como_si_no_existiera(anon_client, client, ana, beto, club, tournament):
+    foreign = [
+        create_my_athlete(anon_client, beto, club),
+        client.post("/api/v1/athletes", json=athlete_payload(club["id"], name="Sin Cuenta", ci="4000001")).json(),
     ]
 
-    assert [(r.status_code, r.json()["detail"]) for r in answers] == [(404, NOT_FOUND)] * 4
-    assert client.get(f"/api/v1/athletes/{foreign['id']}").json()["name"] == "Mateo Quispe"
+    for athlete in foreign:
+        url = f"{ACCOUNT}/athletes/{athlete['id']}"
+        answers = [
+            anon_client.get(url, headers=ana),
+            anon_client.patch(url, headers=ana, json={"name": "Robado"}),
+            anon_client.get(f"{url}/eligible-categories", headers=ana, params={"tournament_id": tournament["id"]}),
+        ]
+        assert [(r.status_code, r.json()["detail"]) for r in answers] == [(404, NOT_FOUND)] * 3, athlete["name"]
+        assert client.get(f"/api/v1/athletes/{athlete['id']}").json()["name"] == athlete["name"]
+    missing = anon_client.get(f"{ACCOUNT}/athletes/999999", headers=ana)
+    assert (missing.status_code, missing.json()["detail"]) == (404, NOT_FOUND)
 
 
-def test_caso_5_el_patch_cambia_solo_los_campos_enviados_y_un_ci_repetido_es_409(anon_client, ana, club):
+def test_caso_5_y_clubes_2_3_el_patch_cambia_solo_lo_enviado_y_un_ci_repetido_o_un_club_inexistente_falla(anon_client, client, ana, club):
+    other_club = client.post("/api/v1/clubs", json={"name": "Otro Dojang"}).json()
     mine = create_my_athlete(anon_client, ana, club)
     create_my_athlete(anon_client, ana, club, name="Hermano", ci="9988776")
     url = f"{ACCOUNT}/athletes/{mine['id']}"
 
     ok = anon_client.patch(url, headers=ana, json={"name": "Mateo Q."})
-    taken = anon_client.patch(url, headers=ana, json={"ci": "9988776"})
-
     assert ok.status_code == 200
     assert {**ok.json(), "name": mine["name"], "similar_athlete_ids": [], "moved_registrations": [], "withdrawn_category_ids": []} == mine
+    taken = anon_client.patch(url, headers=ana, json={"ci": "9988776"})
     assert (taken.status_code, taken.json()["detail"]) == (409, CI_TAKEN)
     assert anon_client.get(url, headers=ana).json()["ci"] == "4455667"
+    moved = anon_client.patch(url, headers=ana, json={"club_id": other_club["id"]})
+    assert (moved.status_code, moved.json()["club"]["id"]) == (200, other_club["id"])
+    created = anon_client.post(f"{ACCOUNT}/athletes", headers=ana, json=athlete_payload(999, ci="9988777"))
+    edited = anon_client.patch(url, headers=ana, json={"club_id": 999})
+    assert [(r.status_code, r.json()["detail"]) for r in (created, edited)] == [(404, "Club no encontrado")] * 2
 
 
-@pytest.mark.parametrize("change", [{"weight_kg": 50}, {"gender": "female"}])
-def test_caso_5_con_inscripciones_abiertas_el_retiro_se_confirma(anon_client, ana, club, category, change):
-    mine = create_my_athlete(anon_client, ana, club)
-    registration = {"athlete_id": mine["id"], "category_id": category["id"]}
-    assert anon_client.post(f"{ACCOUNT}/registrations", headers=ana, json=registration).status_code == 201
-    url = f"{ACCOUNT}/athletes/{mine['id']}"
+def test_casos_5_7_con_inscripciones_abiertas_el_retiro_se_confirma_y_la_inscripcion_pasa_sola(anon_client, ana, club, category, tournament):
+    by_weight = create_my_athlete(anon_client, ana, club)
+    by_gender = create_my_athlete(anon_client, ana, club, name="Otro", ci="4455668")
+    eligible = f"{ACCOUNT}/athletes/{by_weight['id']}/eligible-categories"
+    resp = anon_client.get(eligible, headers=ana, params={"tournament_id": tournament["id"]})
+    assert (resp.status_code, [c["id"] for c in resp.json()]) == (200, [category["id"]])
+    assert anon_client.get(eligible, headers=ana, params={"tournament_id": 999}).status_code == 404
 
-    without_confirming = anon_client.patch(url, headers=ana, json=change)
+    for mine, change in ((by_weight, {"weight_kg": 50}), (by_gender, {"gender": "female"})):
+        enroll(anon_client, ana, mine, category)
+        url = f"{ACCOUNT}/athletes/{mine['id']}"
+        registrations_of_mine = lambda: [r for r in anon_client.get(f"{ACCOUNT}/registrations", headers=ana).json() if r["athlete"]["id"] == mine["id"]]
 
-    assert without_confirming.status_code == 409
-    assert "Este cambio retira al atleta de: Principiantes · Cadete · Masculino · 37.1–41 kg (Copa Nacional)" in without_confirming.json()["detail"]
-    assert len(anon_client.get(f"{ACCOUNT}/registrations", headers=ana).json()) == 1
-    confirmed = anon_client.patch(url, headers=ana, params={"confirm_withdrawal": True}, json=change)
-    assert confirmed.status_code == 200
-    moved = anon_client.get(f"{ACCOUNT}/registrations", headers=ana).json()
-    assert len(moved) == 1 and moved[0]["category"]["id"] != category["id"]  # pasó sola a la categoría donde encaja
+        without_confirming = anon_client.patch(url, headers=ana, json=change)
 
-
-def test_caso_5_en_un_torneo_en_curso_que_deja_de_encajar_es_409(anon_client, client, ana, club, category, tournament, set_tournament_status):
-    mine = create_my_athlete(anon_client, ana, club)
-    anon_client.post(f"{ACCOUNT}/registrations", headers=ana, json={"athlete_id": mine["id"], "category_id": category["id"]})
-    set_tournament_status(client, tournament["id"], "in_progress")
-
-    resp = anon_client.patch(f"{ACCOUNT}/athletes/{mine['id']}", headers=ana, params={"confirm_withdrawal": True}, json={"weight_kg": 50})
-
-    assert resp.status_code == 409
-    assert "torneo «Copa Nacional»" in resp.json()["detail"]
-    assert anon_client.get(f"{ACCOUNT}/athletes/{mine['id']}", headers=ana).json()["weight_kg"] == 40
+        assert without_confirming.status_code == 409, change
+        assert "Este cambio retira al atleta de: Principiantes · Cadete · Masculino · 37.1–41 kg (Copa Nacional)" in without_confirming.json()["detail"]
+        assert [r["category"]["id"] for r in registrations_of_mine()] == [category["id"]]
+        assert anon_client.patch(url, headers=ana, params={"confirm_withdrawal": True}, json=change).status_code == 200
+        [moved_alone_to_the_category_that_fits] = registrations_of_mine()
+        assert moved_alone_to_the_category_that_fits["category"]["id"] != category["id"], change
 
 
-def test_caso_5_en_un_torneo_finalizado_no_toca_la_inscripcion(anon_client, client, ana, club, category, tournament, set_tournament_status):
-    mine = create_my_athlete(anon_client, ana, club)
-    anon_client.post(f"{ACCOUNT}/registrations", headers=ana, json={"athlete_id": mine["id"], "category_id": category["id"]})
-    set_tournament_status(client, tournament["id"], "finished")
-
-    resp = anon_client.patch(f"{ACCOUNT}/athletes/{mine['id']}", headers=ana, params={"confirm_withdrawal": True}, json={"weight_kg": 50})
-
-    assert resp.status_code == 200
-    assert len(anon_client.get(f"{ACCOUNT}/registrations", headers=ana).json()) == 1
-
-
-@pytest.mark.parametrize("change", [{"weight_kg": 50}, {"grade": "kup_5"}])
-def test_caso_6_en_pesaje_un_cambio_que_lo_saca_de_su_categoria_es_409_aunque_se_confirme(
-    anon_client, client, ana, club, category, tournament, set_tournament_status, change
+def test_casos_5_6_desde_el_pesaje_un_cambio_que_lo_saca_es_409_aunque_se_confirme_y_al_finalizar_no_toca_la_inscripcion(
+    anon_client, client, ana, club, category, tournament, set_tournament_status
 ):
     mine = create_my_athlete(anon_client, ana, club)
-    anon_client.post(f"{ACCOUNT}/registrations", headers=ana, json={"athlete_id": mine["id"], "category_id": category["id"]})
-    set_tournament_status(client, tournament["id"], "weigh_in")
+    enroll(anon_client, ana, mine, category)
     url = f"{ACCOUNT}/athletes/{mine['id']}"
+    patch = lambda change: anon_client.patch(url, headers=ana, params={"confirm_withdrawal": True}, json=change)
 
-    resp = anon_client.patch(url, headers=ana, params={"confirm_withdrawal": True}, json=change)
-
-    assert resp.status_code == 409
+    set_tournament_status(client, tournament["id"], "weigh_in")
+    assert [patch(change).status_code for change in ({"weight_kg": 50}, {"grade": "kup_5"})] == [409, 409]
+    set_tournament_status(client, tournament["id"], "in_progress")
+    in_progress = patch({"weight_kg": 50})
+    assert in_progress.status_code == 409 and "torneo «Copa Nacional»" in in_progress.json()["detail"]
     assert anon_client.get(url, headers=ana).json()["weight_kg"] == 40
     assert len(client.get("/api/v1/registrations", params={"tournament_id": tournament["id"]}).json()) == 1
 
-
-def test_caso_7_las_categorias_donde_encaja_un_atleta_suyo(anon_client, ana, club, category, tournament):
-    mine = create_my_athlete(anon_client, ana, club)
-
-    resp = anon_client.get(f"{ACCOUNT}/athletes/{mine['id']}/eligible-categories", headers=ana, params={"tournament_id": tournament["id"]})
-
-    assert resp.status_code == 200
-    assert [c["id"] for c in resp.json()] == [category["id"]]
-    assert anon_client.get(f"{ACCOUNT}/athletes/{mine['id']}/eligible-categories", headers=ana, params={"tournament_id": 999}).status_code == 404
+    set_tournament_status(client, tournament["id"], "finished")
+    assert patch({"weight_kg": 50}).status_code == 200
+    assert len(anon_client.get(f"{ACCOUNT}/registrations", headers=ana).json()) == 1
 
 
-def test_caso_8_el_admin_vincula_un_atleta_a_una_cuenta(anon_client, client, ana, beto, club, athlete):
+def test_casos_8_9_el_admin_vincula_y_desvincula_y_las_inscripciones_no_cambian(anon_client, client, ana, beto, club, athlete, category):
     ana_id, beto_id = my_account_id(anon_client, ana), my_account_id(anon_client, beto)
     url = f"/api/v1/athletes/{athlete['id']}/account"
 
@@ -166,88 +140,26 @@ def test_caso_8_el_admin_vincula_un_atleta_a_una_cuenta(anon_client, client, ana
     assert client.put("/api/v1/athletes/999/account", json={"account_id": ana_id}).status_code == 404
     assert client.put(url, json={"account_id": 999}).status_code == 404
 
-
-def test_caso_9_el_admin_desvincula_y_las_inscripciones_no_cambian(anon_client, client, ana, club, category):
     mine = create_my_athlete(anon_client, ana, club)
-    anon_client.post(f"{ACCOUNT}/registrations", headers=ana, json={"athlete_id": mine["id"], "category_id": category["id"]})
-
-    resp = client.delete(f"/api/v1/athletes/{mine['id']}/account")
-
-    assert (resp.status_code, resp.json()["account_id"]) == (200, None)
+    enroll(anon_client, ana, mine, category)
+    unlinked = client.delete(f"/api/v1/athletes/{mine['id']}/account")
+    assert (unlinked.status_code, unlinked.json()["account_id"]) == (200, None)
     assert anon_client.get(f"{ACCOUNT}/athletes", headers=ana).json() == []
     assert len(client.get("/api/v1/registrations").json()) == 1
     assert client.delete("/api/v1/athletes/999/account").status_code == 404
 
 
-def test_caso_10_un_atleta_tiene_a_lo_sumo_una_cuenta_y_una_cuenta_varios_atletas(anon_client, client, ana, club):
-    first = create_my_athlete(anon_client, ana, club, name="Uno", ci="2000001")
-    second = create_my_athlete(anon_client, ana, club, name="Dos", ci="2000002")
-
-    assert [a["name"] for a in anon_client.get(f"{ACCOUNT}/athletes", headers=ana).json()] == ["Dos", "Uno"]
-    assert {first["account_id"], second["account_id"]} == {my_account_id(anon_client, ana)}
-    assert client.get(f"/api/v1/athletes/{first['id']}").json()["account_id"] == first["account_id"]
-
-
-def test_caso_11_el_admin_ve_y_edita_todos_con_o_sin_cuenta(anon_client, client, ana, club, athlete):
-    mine = create_my_athlete(anon_client, ana, club)
-
-    listed = {a["name"]: a["account_id"] for a in client.get("/api/v1/athletes").json()}
-    edited = client.patch(f"/api/v1/athletes/{mine['id']}", json={"name": "Corregido"})
-
-    assert listed == {"Juan Perez": None, "Mateo Quispe": mine["account_id"]}
-    assert (edited.status_code, edited.json()["account_id"]) == (200, mine["account_id"])
-    assert client.get(f"/api/v1/athletes/{athlete['id']}").json()["account_id"] is None
-
-
-def test_caso_12_no_se_borra_un_atleta_ni_la_cuenta_ni_el_admin(anon_client, client, ana, club):
-    mine = create_my_athlete(anon_client, ana, club)
-
-    assert anon_client.delete(f"{ACCOUNT}/athletes/{mine['id']}", headers=ana).status_code == 405
-    assert client.delete(f"/api/v1/athletes/{mine['id']}").status_code == 405
-
-
-# --- Club de una lista
-
-
-def test_club_caso_1_la_lista_de_clubes_es_publica(anon_client, club):
+def test_clubes_1_4_5_la_lista_es_publica_y_una_cuenta_no_crea_clubes_ni_los_escribe_a_mano(anon_client, ana, club):
     resp = anon_client.get("/api/v1/clubs")
-
     assert (resp.status_code, [c["id"] for c in resp.json()]) == (200, [club["id"]])
 
-
-def test_club_caso_2_la_cuenta_crea_y_edita_un_atleta_con_un_club_de_la_lista(anon_client, client, ana, club):
-    other = client.post("/api/v1/clubs", json={"name": "Otro Dojang"}).json()
-    mine = create_my_athlete(anon_client, ana, club)
-
-    resp = anon_client.patch(f"{ACCOUNT}/athletes/{mine['id']}", headers=ana, json={"club_id": other["id"]})
-
-    assert (resp.status_code, resp.json()["club"]["id"]) == (200, other["id"])
-
-
-def test_club_caso_3_un_club_inexistente_es_404(anon_client, ana, club):
-    created = anon_client.post(f"{ACCOUNT}/athletes", headers=ana, json=athlete_payload(999))
-    mine = create_my_athlete(anon_client, ana, club)
-    edited = anon_client.patch(f"{ACCOUNT}/athletes/{mine['id']}", headers=ana, json={"club_id": 999})
-
-    assert [(r.status_code, r.json()["detail"]) for r in (created, edited)] == [(404, "Club no encontrado")] * 2
-
-
-def test_club_caso_4_un_token_de_cuenta_no_crea_ni_edita_clubes(anon_client, ana, club):
     created = anon_client.post("/api/v1/clubs", headers=ana, json={"name": "Mi Club"})
     edited = anon_client.patch(f"/api/v1/clubs/{club['id']}", headers=ana, json={"name": "Renombrado"})
-
     assert (created.status_code, edited.status_code) == (403, 403)
-    assert [c["name"] for c in anon_client.get("/api/v1/clubs").json()] == [club["name"]]
-
-
-def test_club_caso_5_un_club_escrito_a_mano_no_existe(anon_client, ana):
     payload = athlete_payload(None)
     del payload["club_id"]
-
-    resp = anon_client.post(f"{ACCOUNT}/athletes", headers=ana, json={**payload, "club": "Club Inventado"})
-
-    assert resp.status_code == 422
-    assert anon_client.get("/api/v1/clubs").json() == []
+    assert anon_client.post(f"{ACCOUNT}/athletes", headers=ana, json={**payload, "club": "Club Inventado"}).status_code == 422
+    assert [c["name"] for c in anon_client.get("/api/v1/clubs").json()] == [club["name"]]
 
 
 def test_una_cuenta_puede_tener_hasta_200_atletas(anon_client, db_session, ana, club):

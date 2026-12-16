@@ -1,22 +1,9 @@
-"""Tabla «Inscripción pública» de la 0.13.0 (docs/BACKLOG.md): un test por fila."""
-
 import pytest
-from sqlalchemy import select
 
-from app.models import Athlete, Category, Gender, Grade
-from tests.account_scene import ACCOUNT, athlete_payload, create_my_athlete, my_account_id
+from app.models import Athlete, Grade
+from tests.account_scene import ACCOUNT, ana, beto, create_my_athlete, festival_category, my_account_id  # noqa: F401
 
 NOT_OPEN = "Las inscripciones no están abiertas"
-
-
-@pytest.fixture()
-def ana(account_headers):
-    return account_headers("uid-ana", email="ana@example.com")
-
-
-@pytest.fixture()
-def beto(account_headers):
-    return account_headers("uid-beto", email="beto@example.com")
 
 
 @pytest.fixture()
@@ -28,123 +15,102 @@ def enroll(anon_client, headers, athlete, category):
     return anon_client.post(f"{ACCOUNT}/registrations", headers=headers, json={"athlete_id": athlete["id"], "category_id": category["id"]})
 
 
-def festival_category(db_session, tournament):
-    return {"id": db_session.scalars(select(Category).where(
-        Category.tournament_id == tournament["id"], Category.age_label == "Festival", Category.gender == Gender.MALE
-    )).one().id}
+def admin_register(client, athlete, category):
+    return client.post("/api/v1/registrations", json={"athlete_id": athlete["id"], "category_id": category["id"]})
 
 
-def test_caso_1_la_cuenta_inscribe_a_su_atleta_y_queda_inscrito_al_enviar(anon_client, client, ana, mine, category):
+def _regrade_in_db_since_patch_refuses_a_grade_that_breaks_a_registration(db_session, athlete_id, grade):
+    db_session.get(Athlete, athlete_id).grade = grade
+    db_session.commit()
+
+
+def test_casos_1_4_9_la_cuenta_inscribe_a_su_atleta_una_vez_y_el_admin_sigue_inscribiendo_a_cualquiera(
+    anon_client, client, ana, club, mine, category, athlete
+):
     resp = enroll(anon_client, ana, mine, category)
 
     assert resp.status_code == 201
     body = resp.json()
     assert (body["athlete"]["id"], body["category"]["id"], body["weigh_in_status"]) == (mine["id"], category["id"], "pending")
     assert body["registered_by_account_id"] == my_account_id(anon_client, ana)
+    assert enroll(anon_client, ana, mine, category).status_code == 409
     assert [r["id"] for r in client.get("/api/v1/registrations").json()] == [body["id"]]
+    with_account = admin_register(client, create_my_athlete(anon_client, ana, club, name="Otro", ci="5000009"), category)
+    without_account = admin_register(client, athlete, category)
+    assert (with_account.status_code, without_account.status_code) == (201, 201)
+    assert with_account.json()["registered_by_account_id"] is None
+    assert without_account.json()["registered_by_account_id"] is None
 
 
-def _admin_register(client, athlete, category):
-    return client.post("/api/v1/registrations", json={"athlete_id": athlete["id"], "category_id": category["id"]})
-
-
-def _account_register(anon_client, headers, athlete, category):
-    return enroll(anon_client, headers, athlete, category)
-
-
-@pytest.mark.parametrize(
-    "scenario,status,detail",
-    [
-        ("not_open", 409, NOT_OPEN),
-        ("mismatch", 422, "El peso del atleta es mayor al máximo de la categoría"),
-        ("same_category", 409, "El atleta ya está inscrito en esta categoría"),
-        ("other_category", 409, "El atleta ya está inscrito en otra categoría de este torneo"),
-    ],
-)
 def test_caso_2_las_reglas_de_post_registrations_valen_igual_para_la_cuenta_y_para_el_admin(
-    scenario, status, detail, anon_client, client, db_session, ana, club, tournament, category, find_category, set_tournament_status
+    anon_client, client, db_session, ana, club, tournament, category, find_category, set_tournament_status
 ):
-    """Una sola regla para las dos rutas: mismo código y mismo mensaje con la cuenta que con el admin."""
-    outcomes = []
-    for route in ("account", "admin"):
-        who = create_my_athlete(anon_client, ana, club, name=f"De {route}", ci="5000001" if route == "account" else "5000002")
-        register = (lambda a, c: _account_register(anon_client, ana, a, c)) if route == "account" else (lambda a, c: _admin_register(client, a, c))
-        target = category
-        if scenario == "mismatch":
-            who = client.patch(f"/api/v1/athletes/{who['id']}", json={"weight_kg": 50}).json()
-        elif scenario == "same_category":
-            assert register(who, category).status_code == 201
-        elif scenario == "other_category":
-            assert register(who, category).status_code == 201
-            db_session.get(Athlete, who["id"]).grade = Grade.KUP_5  # el PATCH no deja cambiar el grado con una inscripción que ya no encaja
-            db_session.commit()
-            target = find_category(tournament["id"], "male", "Cadete", "37.1–41 kg", grade_group="Novatos")
-        elif scenario == "not_open":
-            set_tournament_status(client, tournament["id"], "in_progress")
-        resp = register(who, target)
-        outcomes.append((resp.status_code, resp.json()["detail"]))
+    expected = {
+        "mismatch": (422, "El peso del atleta es mayor al máximo de la categoría"),
+        "same_category": (409, "El atleta ya está inscrito en esta categoría"),
+        "other_category": (409, "El atleta ya está inscrito en otra categoría de este torneo"),
+        "not_open": (409, NOT_OPEN),
+    }
+    novatos = find_category(tournament["id"], "male", "Cadete", "37.1–41 kg", grade_group="Novatos")
+    routes = {"account": lambda a, c: enroll(anon_client, ana, a, c), "admin": lambda a, c: admin_register(client, a, c)}
+    ci = iter(range(5000001, 5000100))
+    outcomes = {}
 
-    assert outcomes == [(status, detail)] * 2
-
-
-def test_caso_2_en_festival_nace_not_required(anon_client, db_session, ana, club, tournament):
     child = create_my_athlete(anon_client, ana, club, name="Pequeño", ci=None, birth_date="2018-03-01", grade="kup_1", weight_kg=30)
-
     resp = enroll(anon_client, ana, child, festival_category(db_session, tournament))
-
     assert (resp.status_code, resp.json()["weigh_in_status"]) == (201, "not_required")
 
+    for scenario in expected:
+        if scenario == "not_open":
+            set_tournament_status(client, tournament["id"], "in_progress")
+        for route, register in routes.items():
+            who = create_my_athlete(anon_client, ana, club, name=f"{scenario} {route}", ci=str(next(ci)))
+            target = category
+            if scenario == "mismatch":
+                who = client.patch(f"/api/v1/athletes/{who['id']}", json={"weight_kg": 50}).json()
+            elif scenario == "same_category":
+                assert register(who, category).status_code == 201
+            elif scenario == "other_category":
+                assert register(who, category).status_code == 201
+                _regrade_in_db_since_patch_refuses_a_grade_that_breaks_a_registration(db_session, who["id"], Grade.KUP_5)
+                target = novatos
+            resp = register(who, target)
+            outcomes.setdefault(scenario, []).append((resp.status_code, resp.json()["detail"]))
 
-def test_caso_3_atleta_ajeno_o_categoria_inexistente_es_404(anon_client, client, ana, beto, club, category, athlete):
-    foreign = create_my_athlete(anon_client, beto, club, ci="6000001")
-
-    for victim in (foreign, athlete, {"id": 999999}):
-        resp = enroll(anon_client, ana, victim, category)
-        assert (resp.status_code, resp.json()["detail"]) == (404, "Atleta no encontrado")
-    mine = create_my_athlete(anon_client, ana, club, ci="6000002")
-    resp = enroll(anon_client, ana, mine, {"id": 999999})
-    assert (resp.status_code, resp.json()["detail"]) == (404, "Categoría no encontrada")
-    assert client.get("/api/v1/registrations").json() == []
-
-
-def test_caso_4_dos_posts_del_mismo_atleta_dejan_una_sola_inscripcion(anon_client, client, ana, mine, category):
-    """La simultaneidad real (bloqueo del torneo) la prueba `tests/chaos/test_concurrent_accounts.py` en Postgres."""
-    first, second = enroll(anon_client, ana, mine, category), enroll(anon_client, ana, mine, category)
-
-    assert (first.status_code, second.status_code) == (201, 409)
-    assert len(client.get("/api/v1/registrations").json()) == 1
-
-
-@pytest.mark.parametrize("by", ["account", "organizer"])
-def test_caso_5_la_cuenta_retira_a_su_atleta_con_inscripciones_abiertas_aunque_lo_haya_inscrito_el_organizador(
-    anon_client, client, ana, mine, category, by
-):
-    registered = enroll(anon_client, ana, mine, category) if by == "account" else _admin_register(client, mine, category)
-
-    resp = anon_client.delete(f"{ACCOUNT}/registrations/{registered.json()['id']}", headers=ana)
-
-    assert resp.status_code == 204
-    assert client.get("/api/v1/registrations").json() == []
+    assert outcomes == {scenario: [result] * 2 for scenario, result in expected.items()}
 
 
-@pytest.mark.parametrize("stage", ["weigh_in", "in_progress"])
-def test_caso_6_desde_el_pesaje_la_cuenta_ya_no_retira(anon_client, client, ana, mine, category, tournament, set_tournament_status, stage):
-    registration = enroll(anon_client, ana, mine, category).json()
-    set_tournament_status(client, tournament["id"], stage)
-
-    resp = anon_client.delete(f"{ACCOUNT}/registrations/{registration['id']}", headers=ana)
-
-    assert (resp.status_code, resp.json()["detail"]) == (409, NOT_OPEN)
-    assert len(client.get("/api/v1/registrations").json()) == 1
-
-
-def test_caso_7_retirar_una_inscripcion_ajena_o_inexistente_es_404(anon_client, client, ana, beto, club, category):
+def test_casos_3_7_un_atleta_o_una_inscripcion_ajena_o_inexistente_es_404(anon_client, client, ana, beto, club, category, athlete):
     foreign = create_my_athlete(anon_client, beto, club, ci="6000001")
     foreign_registration = enroll(anon_client, beto, foreign, category).json()
 
+    for victim in (foreign, athlete, {"id": 999999}):
+        resp = enroll(anon_client, ana, victim, category)
+        assert (resp.status_code, resp.json()["detail"]) == (404, "Atleta no encontrado"), victim["id"]
+    mine = create_my_athlete(anon_client, ana, club, ci="6000002")
+    resp = enroll(anon_client, ana, mine, {"id": 999999})
+    assert (resp.status_code, resp.json()["detail"]) == (404, "Categoría no encontrada")
     for registration_id in (foreign_registration["id"], 999999):
         resp = anon_client.delete(f"{ACCOUNT}/registrations/{registration_id}", headers=ana)
-        assert (resp.status_code, resp.json()["detail"]) == (404, "Inscripción no encontrada")
+        assert (resp.status_code, resp.json()["detail"]) == (404, "Inscripción no encontrada"), registration_id
+    assert [r["id"] for r in client.get("/api/v1/registrations").json()] == [foreign_registration["id"]]
+
+
+def test_casos_5_6_la_cuenta_retira_con_inscripciones_abiertas_aunque_inscribiera_el_organizador_y_desde_el_pesaje_ya_no(
+    anon_client, client, ana, club, mine, category, tournament, set_tournament_status
+):
+    by_account = enroll(anon_client, ana, mine, category).json()
+    by_organizer = admin_register(client, create_my_athlete(anon_client, ana, club, name="Otro", ci="6000003"), category).json()
+
+    for registration in (by_account, by_organizer):
+        assert anon_client.delete(f"{ACCOUNT}/registrations/{registration['id']}", headers=ana).status_code == 204
+    assert client.get("/api/v1/registrations").json() == []
+
+    registration = enroll(anon_client, ana, mine, category).json()
+    for stage in ("weigh_in", "in_progress"):
+        set_tournament_status(client, tournament["id"], stage)
+        resp = anon_client.delete(f"{ACCOUNT}/registrations/{registration['id']}", headers=ana)
+        assert (resp.status_code, resp.json()["detail"]) == (409, NOT_OPEN), stage
     assert len(client.get("/api/v1/registrations").json()) == 1
 
 
@@ -167,12 +133,3 @@ def test_caso_8_la_cuenta_lista_las_inscripciones_de_sus_atletas_en_orden_con_su
     assert listed[0]["athlete"]["weight_kg"] == 40
     assert filtered == []
     assert len(anon_client.get(f"{ACCOUNT}/registrations", headers=ana, params={"tournament_id": tournament["id"]}).json()) == 2
-
-
-def test_caso_9_el_admin_sigue_inscribiendo_a_cualquiera_y_registered_by_account_id_queda_nulo(anon_client, client, ana, mine, category, athlete):
-    with_account = _admin_register(client, mine, category)
-    without_account = _admin_register(client, athlete, category)
-
-    assert (with_account.status_code, without_account.status_code) == (201, 201)
-    assert with_account.json()["registered_by_account_id"] is None
-    assert without_account.json()["registered_by_account_id"] is None

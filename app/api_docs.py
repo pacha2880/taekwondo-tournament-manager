@@ -1,10 +1,3 @@
-"""Texto de la documentación de la API (`/docs`, `/redoc`, `/openapi.json`).
-
-Va en español porque la consume gente ajena al proyecto. Los identificadores (rutas, campos,
-valores de enums) quedan en inglés. Los nombres de los grupos son parte del contrato: muchos
-generadores de clientes los usan para nombrar clases, así que no se renombran sin avisar.
-"""
-
 from app.schemas import ErrorResponse
 
 TAG_AUTH = "Autenticación"
@@ -70,10 +63,7 @@ TAGS_METADATA = [
         "description": "Categorías de un torneo, definidas por grupo de grado, edad, género y peso.",
     },
     {"name": TAG_CLUBS, "description": "Clubes a los que pertenecen los atletas."},
-    {
-        "name": TAG_ATHLETES,
-        "description": "Atletas. Incluyen fecha de nacimiento y peso, así que requieren token.",
-    },
+    {"name": TAG_ATHLETES, "description": "Atletas. Incluyen fecha de nacimiento y peso, así que requieren token."},
     {
         "name": TAG_REGISTRATIONS,
         "description": "Inscripción de un atleta en una categoría de un torneo. Valida género, peso, edad, grado y duplicados.",
@@ -110,11 +100,6 @@ _UNAUTHORIZED = "No autenticado: falta el token de acceso, es inválido o venci�
 
 
 def errors(codes: dict[int, str] | None = None, *, auth: bool = False) -> dict:
-    """Respuestas de error documentadas de un endpoint.
-
-    `auth=True` agrega el 401. El 422 no se declara acá: FastAPI ya documenta el de validación de
-    formato, y las reglas de negocio que responden 422 se explican en la descripción del endpoint.
-    """
     merged = {401: _UNAUTHORIZED} if auth else {}
     merged.update(codes or {})
     assert 422 not in merged, "el 422 se documenta en la descripción del endpoint"

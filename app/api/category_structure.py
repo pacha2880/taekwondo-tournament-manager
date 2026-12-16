@@ -17,12 +17,10 @@ router = APIRouter(prefix="/api/v1/tournaments", tags=[TAG_CATEGORIES])
     "/{tournament_id}/category-structure",
     response_model=CategoryStructureRead,
     summary="Obtener la estructura de categorías de un torneo",
-    description=(
-        "Devuelve los grupos de grado, las divisiones de edad y las divisiones de peso del torneo. Sus categorías "
-        "(`GET /categories?tournament_id=`) son todas las combinaciones de grupo, género, edad y peso; Festival (la "
-        "primera división de edad, fija) es una sola categoría por género. Es público, pero la de un torneo en "
-        "preparación (`draft`) solo existe para quien manda token: sin token responde 404."
-    ),
+    description="Devuelve los grupos de grado, las divisiones de edad y las divisiones de peso del torneo. Sus categorías "
+    "(`GET /categories?tournament_id=`) son todas las combinaciones de grupo, género, edad y peso; Festival (la "
+    "primera división de edad, fija) es una sola categoría por género. Es público, pero la de un torneo en "
+    "preparación (`draft`) solo existe para quien manda token: sin token responde 404.",
     responses=errors({404: "El torneo no existe (o está en preparación y no se envió token)."}, auth=True),
     openapi_extra=OPTIONAL_TOKEN,
 )
@@ -35,15 +33,13 @@ def get_category_structure(tournament_id: Int4, is_admin: bool = Depends(is_admi
     response_model=CategoryStructureResult,
     dependencies=ADMIN_ONLY,
     summary="Reemplazar la estructura de categorías de un torneo",
-    description=(
-        "Reemplaza de una vez los grupos de grado y las divisiones de edad y peso (Festival es fijo y no se envía), y "
-        "recalcula las categorías: las que siguen correspondiendo conservan su id, y las demás se crean o se borran. "
-        "Solo con el torneo en `draft`. Responde 422 si la estructura no es válida, sin cambiar nada: el primer grupo "
-        "empieza en `kup_10`, cada grupo y cada edad empieza después del anterior, el último grupo no se puede quitar "
-        "(sigue último, con su id), la primera edad empieza en 10, los nombres no se repiten y los pesos van de menor a "
-        "mayor. Con `validate_only=true` solo valida y devuelve cómo quedaría, sin guardar (los ids de lo nuevo no son "
-        "definitivos). Requiere token."
-    ),
+    description="Reemplaza de una vez los grupos de grado y las divisiones de edad y peso (Festival es fijo y no se envía), y "
+    "recalcula las categorías: las que siguen correspondiendo conservan su id, y las demás se crean o se borran. "
+    "Solo con el torneo en `draft`. Responde 422 si la estructura no es válida, sin cambiar nada: el primer grupo "
+    "empieza en `kup_10`, cada grupo y cada edad empieza después del anterior, el último grupo no se puede quitar "
+    "(sigue último, con su id), la primera edad empieza en 10, los nombres no se repiten y los pesos van de menor a "
+    "mayor. Con `validate_only=true` solo valida y devuelve cómo quedaría, sin guardar (los ids de lo nuevo no son "
+    "definitivos). Requiere token.",
     responses=errors(
         {404: "El torneo no existe.", 409: "El torneo ya no está en preparación (`draft`)."}, auth=True
     ),

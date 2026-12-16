@@ -1,9 +1,3 @@
-"""Invariantes del torneo, como funciones puras sobre el JSON que devuelve la API.
-
-No importan nada de `app`: son un oráculo independiente, así que una regla rota en el código no se «confirma» a sí
-misma. Cada `check_*` lanza `AssertionError` con el porqué; `expected_*` calcula lo que la API debería responder.
-"""
-
 from collections import Counter
 
 DISQUALIFIED = ("disqualified", "no_show")
@@ -14,12 +8,7 @@ ROUNDS_TO_WIN = 2
 GRADES = ["kup_10", "kup_9", "kup_8", "kup_7", "kup_6", "kup_5", "kup_4", "kup_3", "kup_2", "kup_1", "dan"]
 
 
-# --- Categorías ---------------------------------------------------------------------------------------------------
-
-
 def expected_category(athlete: dict, structure: dict, categories: list[dict], tournament_year: int) -> dict:
-    """La única categoría del torneo en la que encaja el atleta, calculada desde la estructura (`GET
-    /category-structure`) y no desde las reglas de inscripción."""
     age = tournament_year - int(athlete["birth_date"][:4])
     division = next(
         d for d in structure["age_divisions"] if d["from_age"] <= age and (d["to_age"] is None or age <= d["to_age"])
@@ -54,9 +43,6 @@ def fits_weight(weight_kg: float, category: dict) -> bool:
     )
 
 
-# --- Estructura de la llave ---------------------------------------------------------------------------------------
-
-
 def _by_position(bracket: dict) -> dict[tuple[int, int], dict]:
     return {(m["round_number"], m["slot"]): m for m in bracket["matches"]}
 
@@ -65,9 +51,8 @@ def _sides(match: dict) -> list[int]:
     return [a for a in (match["athlete_red_id"], match["athlete_blue_id"]) if a is not None]
 
 
-def check_bracket_structure(bracket: dict, registrations: list[dict]) -> None:
-    """B2–B6 recién sorteada. `registrations` son las de la categoría, con `weigh_in_status` ya cerrado."""
-    athletes = {r["athlete"]["id"]: r for r in registrations}
+def check_bracket_structure(bracket: dict, category_registrations_after_weigh_in: list[dict]) -> None:
+    athletes = {r["athlete"]["id"]: r for r in category_registrations_after_weigh_in}
     disqualified = {a for a, r in athletes.items() if r["weigh_in_status"] in DISQUALIFIED}
     n, size = len(athletes), bracket["size"]
     assert size >= n > size // 2, f"B2: llave de {size} para {n} inscritos"
@@ -88,9 +73,12 @@ def check_bracket_structure(bracket: dict, registrations: list[dict]) -> None:
     byes = [m for m in first_round if len(_sides(m)) == 1]
     assert all(_sides(m) for m in first_round), "B4: combate de primera ronda con dos lados vacíos"
     assert len(byes) == size - n, f"B4: {len(byes)} lugares vacíos, deberían ser {size - n}"
+    _check_draw_rules(first_round, byes, athletes, disqualified)
+    _check_first_round_initial_status(first_round, disqualified)
 
-    # B5: reglas del sorteo.
-    enabled_count = n - len(disqualified)
+
+def _check_draw_rules(first_round: list[dict], byes: list[dict], athletes: dict, disqualified: set[int]) -> None:
+    enabled_count = len(athletes) - len(disqualified)
     byes_to_disqualified = sum(1 for m in byes if _sides(m)[0] in disqualified)
     assert byes_to_disqualified == max(0, len(byes) - enabled_count), "B5: un descalificado tiene pase directo habiendo habilitados sin él"
     pairs = [m for m in first_round if len(_sides(m)) == 2]
@@ -105,7 +93,8 @@ def check_bracket_structure(bracket: dict, registrations: list[dict]) -> None:
         unavoidable = max(0, max(pool.values()) - sum(pool.values()) // 2)
         assert clashes == unavoidable, f"B5: {clashes} cruces del mismo club, el mínimo es {unavoidable}"
 
-    # B6: estado inicial de la primera ronda.
+
+def _check_first_round_initial_status(first_round: list[dict], disqualified: set[int]) -> None:
     for m in first_round:
         fighters = [a for a in _sides(m) if a not in disqualified]
         if len(_sides(m)) == 1 and fighters:
@@ -119,9 +108,6 @@ def check_bracket_structure(bracket: dict, registrations: list[dict]) -> None:
         assert m["status"] == expected, f"B6: combate {m['id']} está {m['status']}, debería estar {expected}"
 
 
-# --- Avance -------------------------------------------------------------------------------------------------------
-
-
 def _fought_loser(match: dict) -> int | None:
     if match["status"] != "finished":
         return None
@@ -129,20 +115,17 @@ def _fought_loser(match: dict) -> int | None:
 
 
 def check_bracket_progress(bracket: dict, disqualified: set[int]) -> None:
-    """P1–P7 en cualquier momento del torneo."""
     matches = _by_position(bracket)
     rounds = bracket["size"].bit_length() - 1
     for (r, s), m in matches.items():
         sides = _sides(m)
         where = f"combate {m['id']} (ronda {r}, slot {s}, {m['status']})"
-        # P1
         if m["status"] in ("bye", "walkover", "finished"):
             assert m["winner_id"] in sides, f"P1: {where} tiene ganador {m['winner_id']}, que no es uno de sus lados"
             assert m["winner_id"] not in disqualified, f"P1/P4: {where} lo gana un descalificado"
         else:
             assert m["winner_id"] is None, f"P1: {where} tiene ganador sin estar resuelto"
         assert len(set(sides)) == len(sides), f"P7: {where} enfrenta a un atleta consigo mismo"
-        # P3
         scores = m["round_scores"]
         assert [rs["round_number"] for rs in scores] == list(range(1, len(scores) + 1)), f"P3: {where} tiene rounds salteados"
         wins = Counter()
@@ -151,42 +134,37 @@ def check_bracket_progress(bracket: dict, disqualified: set[int]) -> None:
             expected = m["athlete_red_id"] if rs["red_points"] > rs["blue_points"] else m["athlete_blue_id"]
             assert rs["round_winner_id"] == expected, f"P3: {where} round {rs['round_number']} con ganador equivocado"
             wins[rs["round_winner_id"]] += 1
-        if m["status"] == "finished" and m["forfeited_athlete_id"] is None:
+        fought_to_the_end = m["status"] == "finished" and m["forfeited_athlete_id"] is None
+        withdrawn_mid_fight_or_corrected_keeping_rounds = m["status"] == "finished" and not fought_to_the_end
+        if fought_to_the_end:
             loser = _fought_loser(m)
             assert wins[m["winner_id"]] == ROUNDS_TO_WIN > wins[loser], f"P3: {where} terminado con rounds {dict(wins)}"
             assert scores[-1]["round_winner_id"] == m["winner_id"], f"P3: {where} el último round no es del ganador"
-        elif m["status"] == "finished":  # abandono o descalificación en medio del combate, o corregido: los rounds quedan
+        elif withdrawn_mid_fight_or_corrected_keeping_rounds:
             assert scores, f"P3: {where} terminado por abandono sin rounds (sería un walkover)"
             assert all(w < ROUNDS_TO_WIN for side, w in wins.items() if side != m["winner_id"]), f"P3: {where} lo pierde por abandono quien ya había ganado {dict(wins)}"
         else:
             assert all(w < ROUNDS_TO_WIN for w in wins.values()), f"P3: {where} sin terminar con {dict(wins)}"
-        # P5
         if m["status"] in NOT_FOUGHT:
             assert not scores, f"P5: {where} no se pelea y tiene rounds"
         if m["forfeited_athlete_id"] is not None:
             assert m["status"] in ("walkover", "finished") and m["forfeited_athlete_id"] in sides, f"P5: {where} con retiro inconsistente"
             assert (m["status"] == "finished") == bool(scores), f"P5: {where} con retiro: `finished` si y solo si tiene rounds"
             assert m["winner_id"] != m["forfeited_athlete_id"], f"P5: {where} lo gana quien se retiró"
-        # P4
         if r > 1:
             assert not (set(sides) & disqualified), f"P4: {where} tiene un descalificado después de la primera ronda"
-            # P2: cada lado es el ganador de su combate de origen.
             for side, origin_slot in (("athlete_red_id", 2 * s), ("athlete_blue_id", 2 * s + 1)):
                 origin = matches[(r - 1, origin_slot)]
                 assert m[side] == origin["winner_id"], f"P2: {where} {side}={m[side]}, su origen {origin['id']} dio {origin['winner_id']}"
-            # P6: cascada completa.
             origins = [matches[(r - 1, 2 * s)], matches[(r - 1, 2 * s + 1)]]
             if m["status"] == "pending" and all(o["status"] in FINAL_STATUSES for o in origins):
                 assert all(o["winner_id"] for o in origins), f"P6: {where} sigue pendiente con un origen sin ganador"
-    # P7: nadie pierde dos veces ni aparece dos veces en una ronda.
     for r in range(1, rounds + 1):
         in_round = [a for (rr, _), m in matches.items() if rr == r for a in _sides(m)]
         assert len(in_round) == len(set(in_round)), f"P7: un atleta aparece dos veces en la ronda {r}"
 
 
 def check_win_methods(bracket: dict) -> None:
-    """K1: `win_method` es `points` si terminó por los rounds, `withdrawal` o `disqualification` si hubo retiro
-    (`forfeited_athlete_id`), y nulo en lo demás (pase directo, `walkover` automático, `no_contest`, sin terminar)."""
     for m in bracket["matches"]:
         where = f"combate {m['id']} ({m['status']})"
         if m["forfeited_athlete_id"] is not None:
@@ -198,8 +176,6 @@ def check_win_methods(bracket: dict) -> None:
 
 
 def is_undoable_forfeit(match: dict, following: dict | None) -> bool:
-    """K4: se deshace un retiro si el combate tiene `forfeited_athlete_id`, ningún lado ganó ya por puntos los rounds
-    cargados y el combate siguiente sigue `pending` y sin rounds."""
     wins = Counter(r["round_winner_id"] for r in match["round_scores"])
     if match["forfeited_athlete_id"] is None or any(count >= ROUNDS_TO_WIN for count in wins.values()):
         return False
@@ -214,11 +190,7 @@ def ready_matches(bracket: dict) -> list[dict]:
     return [m for m in bracket["matches"] if m["status"] == "pending" and len(_sides(m)) == 2]
 
 
-# --- Podio y ranking ----------------------------------------------------------------------------------------------
-
-
 def expected_medals(bracket: dict | None, registrations: list[dict]) -> tuple[tuple, bool]:
-    """(oro, plata, bronce) y `without_fight`, según las reglas de Podios de `docs/API.md`."""
     if bracket is None:
         cleared = [r for r in registrations if r["weigh_in_status"] not in DISQUALIFIED]
         if len(registrations) == 1 and cleared:
@@ -250,7 +222,6 @@ def expected_medals(bracket: dict | None, registrations: list[dict]) -> tuple[tu
 
 
 def check_medals(medals: tuple, disqualified: set[int]) -> None:
-    """T2–T3: medallas distintas, sin descalificados, y sin plata ni bronce si no hay oro."""
     present = [a for a in medals if a is not None]
     assert len(present) == len(set(present)), f"T3: un atleta con dos medallas {medals}"
     assert not (set(present) & disqualified), f"T3: un descalificado con medalla {medals}"
@@ -259,7 +230,6 @@ def check_medals(medals: tuple, disqualified: set[int]) -> None:
 
 
 def expected_ranking(podiums: list[dict], festival_club_ids: list[int], categories_with_bracket: set[int], points: dict) -> dict:
-    """Ranking por club_id (sin el orden), contando medallas del podio y niños de Festival."""
     tally: dict[int, Counter] = {}
     for podium in podiums:
         for kind in ("gold", "silver", "bronze"):

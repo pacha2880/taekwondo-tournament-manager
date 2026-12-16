@@ -1,5 +1,3 @@
-"""Cuentas al azar por semilla (las mismas SIM_SEEDS / SIM_SEED del simulador de torneos)."""
-
 import pytest
 
 from tests.simulation.account_actions import AccountSimulation

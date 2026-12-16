@@ -1,11 +1,5 @@
-"""Estructura de categorías de un torneo y las categorías que se derivan de ella.
-
-Ver docs/DECISIONS.md, 2026-11-16: grupos de grado y divisiones de edad son cortes (cada uno empieza donde termina
-el anterior), los pesos son límites superiores por edad y género, y cada categoría es grupo × género × edad ×
-división de peso. Las categorías no se crean a mano: `sync_categories` las crea, conserva o borra.
-"""
-
 from collections import Counter
+from typing import NamedTuple
 
 from fastapi import HTTPException
 from sqlalchemy.orm import Session
@@ -16,26 +10,40 @@ from app.models import AgeDivision, Category, Gender, Grade, GradeGroup, Tournam
 GRADES = list(Grade)
 POOMSAE_MEDAL_MINIMUMS = ("poomsae_min_gold", "poomsae_min_silver", "poomsae_min_bronze")
 
-# Copa Diamante 2026 (convocatoria real del club, ver la plantilla en Notion). Es la estructura con la que nace todo
-# torneo nuevo hasta que existan plantillas editables.
-COPA_DIAMANTE_GRADE_GROUPS = [
-    ("Principiantes", Grade.KUP_10),
-    ("Novatos", Grade.KUP_5),
-    ("Avanzados", Grade.KUP_1),
-]
-# Festival (los más chicos) está siempre y es fijo: primera división de edad, hasta FESTIVAL_MAX_AGE años contados por
-# año de nacimiento, sin pesos ni grupos de grado; una lista general por género.
+COPA_DIAMANTE_GRADE_GROUPS = [("Principiantes", Grade.KUP_10), ("Novatos", Grade.KUP_5), ("Avanzados", Grade.KUP_1)]
 FESTIVAL_NAME = "Festival"
 FESTIVAL_MAX_AGE = 9
+_WT_WEIGHT_STEP_KG = 0.1
+
+
+class _AgeDivisionTemplate(NamedTuple):
+    name: str
+    from_age: int
+    male_upper_limits_or_none_without_weights: list[float] | None
+    female_upper_limits_or_none_without_weights: list[float] | None
+
+
 COPA_DIAMANTE_AGE_DIVISIONS = [
-    # nombre, desde qué edad, límites de peso masculinos, femeninos (None: sin divisiones de peso)
-    (FESTIVAL_NAME, 0, None, None),
-    ("Infantil", FESTIVAL_MAX_AGE + 1, [26, 29, 32, 35, 38, 41, 44, 47, 50, 53, 56], [26, 29, 32, 35, 38, 41, 44, 47, 50, 53, 56]),
-    ("Cadete", 12, [33, 37, 41, 45, 49, 53, 57, 61, 65], [29, 33, 37, 41, 44, 47, 51, 55, 59]),
-    ("Junior", 15, [48, 55, 63, 73], [44, 49, 55, 63]),
-    ("Mayores", 18, [58, 68, 80], [49, 57, 67]),
-    ("Senior", 30, [58, 68, 80], [49, 57, 67]),
+    _AgeDivisionTemplate(FESTIVAL_NAME, 0, None, None),
+    _AgeDivisionTemplate(
+        "Infantil",
+        FESTIVAL_MAX_AGE + 1,
+        [26, 29, 32, 35, 38, 41, 44, 47, 50, 53, 56],
+        [26, 29, 32, 35, 38, 41, 44, 47, 50, 53, 56],
+    ),
+    _AgeDivisionTemplate("Cadete", 12, [33, 37, 41, 45, 49, 53, 57, 61, 65], [29, 33, 37, 41, 44, 47, 51, 55, 59]),
+    _AgeDivisionTemplate("Junior", 15, [48, 55, 63, 73], [44, 49, 55, 63]),
+    _AgeDivisionTemplate("Mayores", 18, [58, 68, 80], [49, 57, 67]),
+    _AgeDivisionTemplate("Senior", 30, [58, 68, 80], [49, 57, 67]),
 ]
+
+
+def _weight_limit_rows(male: list[float], female: list[float]) -> list[WeightLimit]:
+    return [
+        WeightLimit(gender=gender, position=j, upper_limit=limit)
+        for gender, limits in ((Gender.MALE, male), (Gender.FEMALE, female))
+        for j, limit in enumerate(limits)
+    ]
 
 
 def add_default_structure(tournament: Tournament) -> None:
@@ -43,27 +51,18 @@ def add_default_structure(tournament: Tournament) -> None:
         GradeGroup(position=i, name=name, from_grade=from_grade)
         for i, (name, from_grade) in enumerate(COPA_DIAMANTE_GRADE_GROUPS)
     ]
-    tournament.age_divisions = []
-    for i, (name, from_age, male_limits, female_limits) in enumerate(COPA_DIAMANTE_AGE_DIVISIONS):
-        division = AgeDivision(position=i, name=name, from_age=from_age)
-        for gender, limits in ((Gender.MALE, male_limits), (Gender.FEMALE, female_limits)):
-            division.weight_limits += [
-                WeightLimit(gender=gender, position=j, upper_limit=limit) for j, limit in enumerate(limits or [])
-            ]
-        tournament.age_divisions.append(division)
+    tournament.age_divisions = [
+        AgeDivision(position=i, name=name, from_age=from_age, weight_limits=_weight_limit_rows(male or [], female or []))
+        for i, (name, from_age, male, female) in enumerate(COPA_DIAMANTE_AGE_DIVISIONS)
+    ]
 
 
 def grade_range(groups: list[GradeGroup], index: int) -> tuple[Grade, Grade]:
-    """Primer y último grado del grupo en `index` (los grupos van ordenados por `position`)."""
-    if index + 1 < len(groups):
-        last = GRADES[GRADES.index(groups[index + 1].from_grade) - 1]
-    else:
-        last = GRADES[-1]
+    last = GRADES[GRADES.index(groups[index + 1].from_grade) - 1] if index + 1 < len(groups) else GRADES[-1]
     return groups[index].from_grade, last
 
 
 def age_range(divisions: list[AgeDivision], index: int) -> tuple[int, int | None]:
-    """Edad mínima y máxima de la división en `index`; la última no tiene tope (None)."""
     if index + 1 < len(divisions):
         return divisions[index].from_age, divisions[index + 1].from_age - 1
     return divisions[index].from_age, None
@@ -74,8 +73,7 @@ def weight_limits(division: AgeDivision, gender: Gender) -> list[float]:
 
 
 def weight_range(limits: list[float], position: int) -> tuple[float | None, float | None]:
-    """Peso mínimo y máximo (ambos incluidos, en décimas como el reglamento WT) de la división en `position`."""
-    lower = round(limits[position - 1] + 0.1, 1) if position > 0 else None
+    lower = round(limits[position - 1] + _WT_WEIGHT_STEP_KG, 1) if position > 0 else None
     upper = limits[position] if position < len(limits) else None
     return lower, upper
 
@@ -92,7 +90,6 @@ def weight_label(limits: list[float], position: int) -> str:
 
 
 def describe_structure(tournament: Tournament) -> dict:
-    """La estructura en la forma de `CategoryStructureRead`, con los rangos ya calculados."""
     groups = tournament.grade_groups
     divisions = tournament.age_divisions
     return {
@@ -121,13 +118,11 @@ def describe_structure(tournament: Tournament) -> dict:
 
 
 def _desired_categories(tournament: Tournament) -> dict[tuple, dict]:
-    """Categorías que corresponden a la estructura, por clave (grupo, género, edad, posición de peso)."""
     desired = {}
     groups = tournament.grade_groups
     divisions = tournament.age_divisions
     for d, division in enumerate(divisions):
         min_age, max_age = age_range(divisions, d)
-        # Festival es una lista general por género: sin grupos de grado ni pesos.
         division_groups = [None] if division.is_festival else groups
         for group in division_groups:
             for gender in Gender:
@@ -203,21 +198,23 @@ def validate_structure(tournament: Tournament, payload: CategoryStructureUpdate)
                 _reject(f"Los pesos {gender} de «{division.name}» tienen que ser positivos, de menor a mayor y sin repetir")
 
 
-def apply_structure(db: Session, tournament: Tournament, payload: CategoryStructureUpdate) -> None:
-    """Valida y aplica una estructura completa (sin Festival) y recalcula las categorías."""
-    validate_structure(tournament, payload)
-    kept_groups = {g.id for g in payload.grade_groups if g.id is not None}
-    festival = tournament.age_divisions[0]
-    kept_divisions = {festival.id} | {d.id for d in payload.age_divisions if d.id is not None}
-
-    # Primero se van las categorías de los grupos y divisiones que se quitan, para que ninguna quede apuntando a una
-    # fila borrada.
+def _remove_categories_of_dropped_groups_and_divisions_before_their_rows(
+    db: Session, tournament: Tournament, kept_groups: set[int], kept_divisions: set[int]
+) -> None:
     for category in list(tournament.categories):
         if category.age_division_id not in kept_divisions or (
             category.grade_group_id is not None and category.grade_group_id not in kept_groups
         ):
             tournament.categories.remove(category)
     db.flush()
+
+
+def apply_structure(db: Session, tournament: Tournament, payload: CategoryStructureUpdate) -> None:
+    validate_structure(tournament, payload)
+    kept_groups = {g.id for g in payload.grade_groups if g.id is not None}
+    festival = tournament.age_divisions[0]
+    kept_divisions = {festival.id} | {d.id for d in payload.age_divisions if d.id is not None}
+    _remove_categories_of_dropped_groups_and_divisions_before_their_rows(db, tournament, kept_groups, kept_divisions)
 
     existing_groups = {g.id: g for g in tournament.grade_groups}
     groups = []
@@ -234,11 +231,7 @@ def apply_structure(db: Session, tournament: Tournament, payload: CategoryStruct
     for position, data in enumerate(payload.age_divisions, start=1):
         division = existing_divisions.get(data.id) or AgeDivision()
         division.position, division.name, division.from_age = position, data.name.strip(), data.from_age
-        division.weight_limits = [
-            WeightLimit(gender=gender, position=j, upper_limit=limit)
-            for gender, limits in ((Gender.MALE, data.weight_limits.male), (Gender.FEMALE, data.weight_limits.female))
-            for j, limit in enumerate(limits)
-        ]
+        division.weight_limits = _weight_limit_rows(data.weight_limits.male, data.weight_limits.female)
         divisions.append(division)
     tournament.age_divisions = divisions
 
@@ -260,10 +253,12 @@ def preview_categories(tournament: Tournament) -> list[dict]:
     ]
 
 
+def _give_new_groups_and_divisions_their_ids(db: Session) -> None:
+    db.flush()
+
+
 def sync_categories(db: Session, tournament: Tournament) -> None:
-    """Deja las categorías del torneo iguales a su estructura: conserva (con su id) las que siguen
-    correspondiendo, crea las que faltan y borra las que sobran."""
-    db.flush()  # para que grupos y divisiones nuevos tengan id
+    _give_new_groups_and_divisions_their_ids(db)
     desired = _desired_categories(tournament)
     for category in list(tournament.categories):
         key = (category.grade_group_id, category.gender, category.age_division_id, category.weight_position)
