@@ -1,9 +1,12 @@
 import math
+from http import HTTPStatus
 
 from fastapi import FastAPI, Request
 from fastapi.encoders import jsonable_encoder
+from fastapi.exception_handlers import http_exception_handler
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 WHOLE_NUMBER = "Tiene que ser un número entero"
 NUMBER = "Tiene que ser un número"
@@ -55,6 +58,8 @@ SPANISH_MESSAGES_WHEN_THE_MINIMUM_IS_ONE = {
     "too_short": "Tiene que tener al menos un elemento",
 }
 MISSING_BODY = "Falta el cuerpo de la petición"
+NO_SUCH_ROUTE = "No existe esa ruta"
+METHOD_NOT_ACCEPTED = "Esta ruta no acepta {method}; acepta {allowed}"
 
 
 def _non_finite_floats_as_text(value):
@@ -102,5 +107,26 @@ def validation_error_with_json_safe_input(request: Request, exc: RequestValidati
     return JSONResponse(status_code=422, content={"detail": _non_finite_floats_as_text(jsonable_encoder(errors))})
 
 
+def _still_has_the_default_english_text(exc: StarletteHTTPException) -> bool:
+    return exc.detail == HTTPStatus(exc.status_code).phrase
+
+
+def _routing_message(request: Request, exc: StarletteHTTPException) -> str | None:
+    if exc.status_code == 404:
+        return NO_SUCH_ROUTE
+    if exc.status_code == 405:
+        allowed = (exc.headers or {}).get("Allow", "")
+        return METHOD_NOT_ACCEPTED.format(method=request.method, allowed=allowed)
+    return None
+
+
+async def routing_errors_in_spanish(request: Request, exc: StarletteHTTPException):
+    message = _routing_message(request, exc) if _still_has_the_default_english_text(exc) else None
+    if message is not None:
+        exc = StarletteHTTPException(exc.status_code, detail=message, headers=exc.headers)
+    return await http_exception_handler(request, exc)
+
+
 def add_error_handlers(app: FastAPI) -> None:
     app.add_exception_handler(RequestValidationError, validation_error_with_json_safe_input)
+    app.add_exception_handler(StarletteHTTPException, routing_errors_in_spanish)

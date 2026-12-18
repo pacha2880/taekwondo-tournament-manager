@@ -139,6 +139,9 @@ minor. Las reglas de las migraciones de base de datos están en
   `points` en los `finished` y `withdrawal` en los `walkover` por retiro. Todo aditivo.
 
 ### Changed
+- Una ruta que no existe responde `404` «No existe esa ruta» y un método que la ruta no acepta, `405` «Esta ruta no
+  acepta DELETE; acepta POST» (antes «Not Found» y «Method Not Allowed», de FastAPI). Los códigos y la cabecera `Allow`
+  no cambian, y los `404` de un id que no existe siguen con su texto («Club no encontrado»).
 - Los `422` de formato traen `msg` en español («Falta este campo», «Puede tener hasta 120 caracteres», «Tiene que ser 250 o
   menos») y los de las reglas propias sin el prefijo «Value error,» («El CI debe tener de 5 a 9 dígitos…»). `loc`,
   `type`, `input` y `ctx` no cambian; quien decide por `type` no tiene que tocar nada.

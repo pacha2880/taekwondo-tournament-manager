@@ -672,7 +672,8 @@ Los errores responden `{"detail": "mensaje en español"}`, pensado para mostrarl
 | `400` | Falta algo previo para poder hacerlo | cargar un round sin los dos atletas definidos |
 | `401` | Falta el token, es inválido o venció | volver a iniciar sesión |
 | `403` | Lectura que sin token no se ve | lista de inscritos y filtro `has_registrants` antes del Pesaje, sin token |
-| `404` | No existe | id inexistente; llave todavía no sorteada |
+| `404` | No existe | id inexistente; llave todavía no sorteada; ruta mal escrita («No existe esa ruta») |
+| `405` | La ruta existe pero no con ese método | `DELETE /clubs`: «Esta ruta no acepta DELETE; acepta POST» (los métodos válidos también van en la cabecera `Allow`) |
 | `409` | Choca con datos existentes o con el estado actual | nombre de club o CI repetido; atleta ya inscrito en esa u otra categoría de su modalidad del torneo; combate ya terminado, o `bye`, `walkover` o `no_contest` (no admiten rounds); retiro de un combate que no está pendiente o sin sus dos atletas; corrección de un combate sin resultado corregible, fuera del plazo, con el torneo terminado o cuyo combate siguiente ya se peleó; deshacer un retiro cuyo combate siguiente ya avanzó; round que no es el siguiente; torneo que ya empezó o que todavía tiene combates por jugar; edición de atleta (ver arriba) |
 | `422` | No cumple una regla, o el cuerpo no tiene el formato esperado | atleta que no encaja en la categoría; round empatado; retiro de un atleta que no es lado del combate; fecha inválida |
 
