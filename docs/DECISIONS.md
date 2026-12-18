@@ -65,6 +65,7 @@ actualiza el estado acá.
 | 2026-12-16 | [Ausente en poomsae y decisiones de la revisión](#2026-12-16--ausente-en-poomsae-y-decisiones-de-la-revisión) | Vigente |
 | 2026-12-16 | [Código sin comentarios ni docstrings](#2026-12-16--código-sin-comentarios-ni-docstrings) | Vigente |
 | 2026-12-18 | [Los 422 de formato dicen en español qué está mal](#2026-12-18--los-422-de-formato-dicen-en-español-qué-está-mal) | Vigente |
+| 2026-12-18 | [Ruta inexistente y método no aceptado, en español](#2026-12-18--ruta-inexistente-y-método-no-aceptado-en-español) | Vigente |
 | 2026-12-18 | [Reenviar el mismo puntaje de poomsae es un 200](#2026-12-18--reenviar-el-mismo-puntaje-de-poomsae-es-un-200) | Vigente |
 
 ## 2026-09-11 — Render + Neon en vez de Railway/Fly.io/Render-Postgres
@@ -1377,6 +1378,15 @@ Migraciones y scripts:
 el frontend que decide por `type` o `loc` no cambia. Un `type` sin texto en español conserva el mensaje de Pydantic, así
 que un tipo nuevo nunca deja un `msg` vacío. No se agrega el nombre del campo al mensaje: lo da `loc`, y el frontend lo
 muestra junto a su input. Con un mínimo de 1, «No puede quedar vacío» y «al menos un elemento» en vez del número.
+
+## 2026-12-18 — Ruta inexistente y método no aceptado, en español
+
+Los `404` y `405` que arma el enrutador de FastAPI (no los de la app) llegaban como «Not Found» y «Method Not Allowed».
+`routing_errors_in_spanish` (`app/errors.py`) cambia el texto solo cuando sigue siendo la frase inglesa por defecto del
+código, así que un `HTTPException` de la app con su propio `detail` («Club no encontrado») pasa igual. El `405` nombra
+el método pedido y los que la ruta acepta (los mismos de la cabecera `Allow`), porque el error típico del frontend es
+el método equivocado sobre una ruta bien escrita. El resto del manejo lo sigue haciendo el de FastAPI (cabeceras,
+códigos sin cuerpo).
 
 ## 2026-12-18 — Reenviar el mismo puntaje de poomsae es un 200
 

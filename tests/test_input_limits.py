@@ -175,3 +175,23 @@ def test_spaces_around_a_name_are_trimmed_so_they_do_not_make_a_second_club(clie
     assert renamed.json()["name"] == "Dojang Norte"
     assert athlete_renamed.json()["name"] == "Ana Rojas"
     assert (tournament.json()["name"], tournament.json()["location"]) == ("Copa", "Sucre")
+
+
+def test_a_route_that_does_not_exist_says_so_in_spanish(client, anon_client):
+    for caller in (client, anon_client):
+        resp = caller.get("/api/v1/clubes")
+
+        assert resp.status_code == 404
+        assert resp.json() == {"detail": "No existe esa ruta"}
+
+
+def test_a_method_the_route_does_not_take_names_the_ones_it_does(client):
+    resp = client.delete("/api/v1/clubs")
+
+    assert resp.status_code == 405
+    assert resp.headers["allow"] == "POST"
+    assert resp.json() == {"detail": "Esta ruta no acepta DELETE; acepta POST"}
+
+
+def test_a_missing_row_keeps_its_own_404_text(client):
+    assert client.get("/api/v1/clubs/999").json() == {"detail": "Club no encontrado"}
