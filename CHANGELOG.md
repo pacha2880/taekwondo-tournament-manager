@@ -151,6 +151,8 @@ minor. Las reglas de las migraciones de base de datos están en
   puntaje distinto sigue dando `409` «El competidor ya tiene puntaje: lo corrige el admin».
 
 ### Fixed
+- Dos altas de atleta a la vez desde la misma cuenta ya no pasan el tope de 200 por cuenta: cada alta espera a la otra
+  para contar, y la que sobra recibe el mismo `422` «Una cuenta puede tener hasta 200 atletas».
 - Un pesaje cargado mientras corre `start` podía responder `200` y quedar igual en `no_show` (o un `failed_first`
   resuelto quedar `disqualified`): `start` lo pisaba. Ahora el pesaje espera a que termine `start` y responde el `409` de
   torneo fuera de pesaje, o entra antes y `start` lo respeta.

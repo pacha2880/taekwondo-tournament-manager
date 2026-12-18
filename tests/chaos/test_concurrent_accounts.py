@@ -1,9 +1,10 @@
 import pytest
 from sqlalchemy import func, select
 
-from app.models import Account, Registration
+from app.api import account as account_api
+from app.models import Account, Athlete, Registration
 from app.services.eligibility import category_mismatch
-from tests.account_scene import ACCOUNT, create_my_athlete
+from tests.account_scene import ACCOUNT, athlete_payload, create_my_athlete
 from tests.chaos.test_concurrent_requests import assert_consistent, assert_exactly_one_success, assert_no_crash, burst
 from tests.conftest import database_is_sqlite
 
@@ -53,3 +54,16 @@ def test_weight_patch_at_once_with_a_registration_never_leaves_registered_an_ath
     remaining = db_session.scalars(select(Registration)).all()
     assert len(remaining) <= 1
     assert all(category_mismatch(heavier_athlete, r.category) is None for r in remaining)
+
+
+def test_new_athletes_at_once_never_pass_the_account_limit(client, db_session, club, account_headers, monkeypatch):
+    limit = 2
+    monkeypatch.setattr(account_api, "MAX_ATHLETES_PER_ACCOUNT", limit)
+    headers = account_headers()
+    create_my_athlete(client, headers, club, ci=None)
+
+    results = burst(client, "POST", f"{ACCOUNT}/athletes", headers=headers, json=athlete_payload(club["id"], ci=None))
+
+    assert_no_crash(results)
+    assert sorted(results) == [201] + [422] * (len(results) - 1)
+    assert db_session.scalar(select(func.count()).select_from(Athlete)) == limit

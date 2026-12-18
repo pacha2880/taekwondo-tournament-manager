@@ -58,6 +58,10 @@ def list_my_athletes(account: Account = Depends(require_account), db: Session = 
     return db.scalars(select(Athlete).where(Athlete.account_id == account.id).order_by(Athlete.name)).all()
 
 
+def _lock_the_account_so_new_athletes_are_counted_one_after_another(db: Session, account: Account) -> None:
+    db.refresh(account, with_for_update=True)
+
+
 @router.post(
     "/athletes",
     response_model=AthleteSavedRead,
@@ -71,6 +75,7 @@ def list_my_athletes(account: Account = Depends(require_account), db: Session = 
 )
 def create_my_athlete(payload: AthleteCreate, account: Account = Depends(require_account), db: Session = Depends(get_db)):
     get_club_or_404(db, payload.club_id)
+    _lock_the_account_so_new_athletes_are_counted_one_after_another(db, account)
     owned = db.scalar(select(func.count()).select_from(Athlete).where(Athlete.account_id == account.id))
     if owned >= MAX_ATHLETES_PER_ACCOUNT:
         raise HTTPException(status_code=422, detail=f"Una cuenta puede tener hasta {MAX_ATHLETES_PER_ACCOUNT} atletas")

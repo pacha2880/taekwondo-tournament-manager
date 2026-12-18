@@ -141,7 +141,6 @@ Prioridad: **A** alta (afecta resultados o bloquea un torneo real), **M** media,
 
 ## Riesgos de código
 
-- **Tope de 200 atletas por cuenta** (`api/account.py`) se cuenta sin bloqueo: dos altas a la vez lo pasan por uno.
 - **Quién hace commit está mezclado**: `scoring`, `registration_rules` y `apply_athlete_update` commitean dentro del
   servicio; `corrections`, `queue`, `awards` y `team` dejan el commit al router. Un flujo con dos servicios que
   commitean suelta el bloqueo del torneo a mitad. Propuesta: commitea siempre el router.
