@@ -84,6 +84,11 @@ def test_medals_and_without_fight_of_every_scenario_at_once_each_in_its_own_cate
         "un campeón que solo ganó por un retiro no es sin pelea y quien se retiró en su semifinal es plata": (
             4, {(1, 0): forfeit(a[0], a[1], a[1]), (1, 1): NOBODY, (2, 0): automatic_walkover(a[0], None, a[0])},
             ((a[0], a[1], None), False)),
+        "quien se retira antes de la semifinal no tiene medalla aunque el bronce quede vacío": (
+            8, {(1, 0): forfeit(a[0], a[1], a[1]), (1, 1): NOBODY, (1, 2): fought(a[4], a[5], a[4]), (1, 3): NOBODY,
+                (2, 0): automatic_walkover(a[0], None, a[0]), (2, 1): automatic_walkover(a[4], None, a[4]),
+                (3, 0): fought(a[0], a[4], a[0])},
+            ((a[0], a[4], None), False)),
         "caso 9: una llave donde todos están descalificados no tiene medallas": (
             4, {(1, 0): NOBODY, (1, 1): NOBODY, (2, 0): NOBODY}, ((None, None, None), False)),
     }

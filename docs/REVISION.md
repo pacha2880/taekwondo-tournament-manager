@@ -151,8 +151,6 @@ Prioridad: **A** alta (afecta resultados o bloquea un torneo real), **M** media,
   los tests de llaves al hacerlo.
 - **`live_board._history` / `_events` son globales por id de torneo**: los tests reusan ids; si alguien reinicia la
   versión por test, la caché se filtra entre tests. Limpiarlos en un fixture autouse.
-- **Inconsistencia de contrato**: «el combate todavía no tiene ambos atletas» da `400` al cargar un round y `409` al
-  cargar un retiro (`api/matches.py`). No se cambia sin avisar a Kike; documentarlo en API.md.
 - **Escala**: `list_eligible_athletes` (`api/categories.py`) carga todo el padrón y filtra en Python.
 - **Versión de Python**: el venv de esta revisión fue 3.13; CI y Docker usan 3.10. El código parsea como 3.10 (verificado con
   `ast.parse(feature_version=(3, 10))`), pero en local conviene el mismo 3.10.
@@ -183,8 +181,6 @@ Prioridad: **A** alta (afecta resultados o bloquea un torneo real), **M** media,
 
 ## Contradicciones entre documentos
 
-- `docs/API.md` (Podio) dice que nunca lleva medalla «quien se retiró antes de la final», y la línea siguiente (y
-  DECISIONS 2026-11-30, `results.py`) dice que el que se retira en semifinal sí lleva bronce si nadie perdió peleando.
 - DECISIONS marca como vigentes las entradas 2026-11-26 y «Reglas de la 0.13.0», pero partes quedaron reemplazadas
   por 2026-12-09/10 (editar el peso en pesaje; el movimiento automático en vez de retirar y reinscribir).
 - `CLAUDE.md` dice «hoy solo se use SPARRING» y «Podio y ranking solo recorren llaves de categoría»: dejan de ser
