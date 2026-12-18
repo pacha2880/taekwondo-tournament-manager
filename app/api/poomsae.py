@@ -47,10 +47,11 @@ def _score_read(registration: Registration) -> PoomsaeScoreRead:
     summary="Cargar el puntaje de poomsae de un competidor",
     description="Carga el puntaje final (de 0 a 10, hasta 4 decimales) de una inscripción de poomsae, una sola vez y solo con "
     "el torneo en curso. Rol mesa de control o admin. Un puntaje igual al de otro competidor de la categoría es 422: "
-    "la mesa carga el que salió del desempate. Si el competidor ya tiene puntaje, 409: lo corrige el admin con "
+    "la mesa carga el que salió del desempate. Reenviar el mismo puntaje responde 200 con lo ya cargado, sin cambiar "
+    "nada (un reintento de la mesa es seguro). Si el competidor ya tiene otro puntaje, 409: lo corrige el admin con "
     "`POST .../poomsae-score/corrections`. Requiere token.",
     responses=errors(
-        {404: "La inscripción no existe.", 409: "El torneo no está en curso o el competidor ya tiene puntaje."}, auth=True
+        {404: "La inscripción no existe.", 409: "El torneo no está en curso o el competidor ya tiene otro puntaje."}, auth=True
     ),
 )
 def record_score(

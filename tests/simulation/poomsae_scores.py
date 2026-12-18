@@ -44,14 +44,19 @@ class PoomsaeScoreSimulation:
     def record(self) -> None:
         registration = self.rng.choice(list(self.category_of))
         score = self.random_score()
-        if self.finished or registration in self.scores or registration in self.absent:
+        resent = registration in self.scores and round(self.scores[registration], 4) == round(score, 4)
+        if self.finished or (registration in self.scores and not resent) or registration in self.absent:
             expected = 409
+        elif resent:
+            expected = 200
         elif self.tied(registration, score):
             expected = 422
         else:
             expected = 200
         body = self.call("PUT", f"/registrations/{registration}/poomsae-score", expected, json={"score": score})
-        if expected == 200:
+        if expected == 200 and resent:
+            assert body["score"] == score and [c["previous_score"] for c in body["corrections"]] == self.history[registration], f"P1: {body}"
+        elif expected == 200:
             assert body["score"] == score and [c["previous_score"] for c in body["corrections"]] == self.history[registration], f"P1: {body}"
             self.scores[registration] = score
             self.recorded_at[registration] = self.now

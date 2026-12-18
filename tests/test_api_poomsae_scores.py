@@ -139,6 +139,24 @@ def test_caso_7_una_sola_carga(client, scene):
     assert resp.status_code == 409 and resp.json()["detail"] == "El competidor ya tiene puntaje: lo corrige el admin"
 
 
+def test_caso_7_reenviar_el_mismo_puntaje_responde_200_sin_cambiar_nada(client, anon_client, scene, clock):
+    first = put(client, scene["a"], 7.835).json()
+    clock.advance(minutes=5)
+
+    resp = put(anon_client, scene["a"], 7.8350, headers=team_headers(client, "control_table"))
+
+    assert resp.status_code == 200 and resp.json() == first
+    assert log(client, scene["a"]).json() == []
+
+
+def test_caso_7_reenviar_el_mismo_puntaje_con_el_torneo_terminado_sigue_siendo_409(client, scene, db_session):
+    put(client, scene["a"], 7)
+    db_session.get(Tournament, scene["tournament"]).stored_status = TournamentStatus.FINISHED
+    db_session.commit()
+
+    assert put(client, scene["a"], 7).status_code == 409
+
+
 def test_caso_8_permisos(client, anon_client, scene, account_headers):
     assert anon_client.put(f"/api/v1/registrations/{scene['a']}/poomsae-score", json={"score": 7}).status_code == 401
     for role in ("inspector", "weigh_in", "awards"):
