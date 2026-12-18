@@ -1,7 +1,9 @@
 import os
+from collections.abc import Callable
 
 from sqlalchemy import create_engine
-from sqlalchemy.orm import DeclarativeBase, sessionmaker
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 
 def normalize_database_url(url: str) -> str:
     for prefix in ("postgres://", "postgresql://"):
@@ -31,3 +33,12 @@ def get_db():
         yield db
     finally:
         db.close()
+
+
+def commit_or_raise_what_was_taken_meanwhile(db: Session, recheck_what_must_be_free: Callable[[], None]) -> None:
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        recheck_what_must_be_free()
+        raise

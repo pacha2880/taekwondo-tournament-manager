@@ -5,6 +5,7 @@ from typing import TypeVar
 from fastapi import HTTPException
 from sqlalchemy.orm import Session
 
+from app.database import commit_or_raise_what_was_taken_meanwhile
 from app.models import Tournament
 from app.services.tournament_access import lock_tournament_or_404
 
@@ -27,8 +28,11 @@ def lock_and_reread_or_404(
     return row_as_of_lock, tournament
 
 
-def commit_and_refresh(db: Session, row: Row) -> Row:
-    db.commit()
+def commit_and_refresh(db: Session, row: Row, recheck_what_must_be_free: Callable[[], None] | None = None) -> Row:
+    if recheck_what_must_be_free is None:
+        db.commit()
+    else:
+        commit_or_raise_what_was_taken_meanwhile(db, recheck_what_must_be_free)
     db.refresh(row)
     return row
 

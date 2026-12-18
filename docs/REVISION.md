@@ -145,8 +145,6 @@ Prioridad: **A** alta (afecta resultados o bloquea un torneo real), **M** media,
 
 ## Riesgos de código
 
-- **500 en vez de 409 con altas simultáneas**: `api/clubs.py` y `ensure_ci_is_free` (`services/athlete_updates.py`)
-  revisan «libre» antes de insertar sin capturar `IntegrityError` (`team.py` y `accounts.py` sí lo hacen).
 - **Tope de 200 atletas por cuenta** (`api/account.py`) se cuenta sin bloqueo: dos altas a la vez lo pasan por uno.
 - **Quién hace commit está mezclado**: `scoring`, `registration_rules` y `apply_athlete_update` commitean dentro del
   servicio; `corrections`, `queue`, `awards` y `team` dejan el commit al router. Un flujo con dos servicios que
