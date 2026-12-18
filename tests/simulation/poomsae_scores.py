@@ -72,10 +72,10 @@ class PoomsaeScoreSimulation:
 
     def unmark_absent(self) -> None:
         registration = self.rng.choice(list(self.category_of))
-        expected = 204 if registration in self.absent and not self.finished else 409
+        expected = 409 if self.finished else 204
         self.call("DELETE", f"/registrations/{registration}/poomsae-absence", expected)
         if expected == 204:
-            del self.absent[registration]
+            self.absent.pop(registration, None)
 
     def correct(self) -> None:
         registration = self.rng.choice(list(self.category_of))

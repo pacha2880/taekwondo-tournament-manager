@@ -480,7 +480,7 @@ Una categoría de poomsae (`discipline` `poomsae`) no tiene llave: es una lista 
 - `PUT /registrations/{id}/poomsae-absence` con `{"reason": "no_show"}` o `"withdrawn"` (mesa de control o admin, torneo en
   curso): marca que el competidor no se presentó o se retiró; `200` con `registration_id` y `reason`. `409` si ya tiene
   puntaje (el admin lo corrige a nulo primero) o si el torneo no está en curso; `422` en una inscripción de combate. A un
-  ausente no se le carga puntaje (`409`). `DELETE` (`204`) quita la marca (`409` si no la tiene). `GET /registrations`
+  ausente no se le carga puntaje (`409`). `DELETE` (`204`) quita la marca; sin marca también da `204`, así un reintento no falla. `GET /registrations`
   trae `poomsae_absence` (`no_show`, `withdrawn` o `null`).
 - `GET /categories/{id}/poomsae-ranking`: `registration_id`, `athlete_id`, `name`, `club_name`, `score`, `place` y
   `absence`, por puntaje descendente; después los sin puntaje (por nombre, con `score` y `place` nulos) y al final los

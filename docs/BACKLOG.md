@@ -821,7 +821,7 @@ mesa carga, son provisionales, como el ranking en vivo.
 | 1 | Inscripción de poomsae sin puntaje, torneo en curso, `{"reason": "no_show"}` | `200` con `registration_id` y `reason`. `GET /registrations` trae `poomsae_absence` (`no_show`, `withdrawn` o nulo) y la clasificación trae `absence`. Marcar otra vez con otro motivo cambia el motivo (`200`). |
 | 2 | Competidor con puntaje cargado | `409` «El competidor ya tiene puntaje: el admin lo corrige a nulo primero». No cambia nada. |
 | 3 | Cargar el puntaje (`PUT .../poomsae-score`) a un ausente | `409` «El competidor está marcado ausente: quitá la marca para cargarle puntaje». |
-| 4 | `DELETE /registrations/{id}/poomsae-absence` | `204`: vuelve a competir (sin puntaje, se le puede cargar). Sin marca: `409` «El competidor no está marcado ausente». |
+| 4 | `DELETE /registrations/{id}/poomsae-absence` | `204`: vuelve a competir (sin puntaje, se le puede cargar). Sin marca (reintento): también `204`, sin cambiar nada (2026-12-18). |
 | 5 | Torneo fuera de `in_progress` (`PUT` y `DELETE`) | `409`. Inscripción de combate: `422` «La inscripción no es de poomsae». Inexistente: `404`. `reason` inválido o ausente: `422`. |
 | 6 | `finish` | Pasa si cada competidor de poomsae tiene puntaje o marca de ausente. El `409` «Faltan puntajes de poomsae en: …» nombra solo las categorías con algún competidor sin puntaje y sin marca. |
 | 7 | Clasificación, medallas y premiación | La clasificación pone a los ausentes al final (después de los que aún no tienen puntaje, por nombre), con `score` y `place` nulos y su `absence`. Sin medalla, sin lugar en la premiación (lugar nulo; marcar la entrega: `409`). El «único inscrito» de los mínimos no cambia: sigue contando inscritos, ausentes incluidos. |
