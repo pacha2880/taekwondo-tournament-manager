@@ -154,6 +154,12 @@ minor. Las reglas de las migraciones de base de datos están en
   puntaje distinto sigue dando `409` «El competidor ya tiene puntaje: lo corrige el admin».
 
 ### Fixed
+- Nombres vacíos o con espacios alrededor: crear o editar un club, atleta (también desde la cuenta), torneo (nombre y
+  lugar) o llave de exhibición con `""` o solo espacios (área: solo espacios) respondía `201` y dejaba el nombre en
+  blanco; ahora da
+  `422` «No puede quedar vacío». Los espacios del principio y del final se recortan antes de guardar, así un club
+  «Dojang Central » ya no se crea al lado de «Dojang Central» (da el `409` de nombre repetido) y el ranking no se
+  parte en dos clubes. Los datos ya guardados no cambian.
 - Dos altas de atleta a la vez desde la misma cuenta ya no pasan el tope de 200 por cuenta: cada alta espera a la otra
   para contar, y la que sobra recibe el mismo `422` «Una cuenta puede tener hasta 200 atletas».
 - Un pesaje cargado mientras corre `start` podía responder `200` y quedar igual en `no_show` (o un `failed_first`

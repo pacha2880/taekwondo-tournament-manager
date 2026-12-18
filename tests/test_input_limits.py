@@ -134,3 +134,44 @@ def test_a_validation_error_without_spanish_text_keeps_the_original_message():
     assert spanish_message({"type": "uuid_parsing", "loc": ("body", "x"), "msg": "Input should be a valid UUID"}) == (
         "Input should be a valid UUID"
     )
+
+
+BLANK_TEXTS = ["", "   "]
+LEFT_BLANK = [
+    ("post", "/api/v1/clubs", lambda ids, blank: {"name": blank}),
+    ("patch", "/api/v1/clubs/{club}", lambda ids, blank: {"name": blank}),
+    ("post", "/api/v1/athletes", lambda ids, blank: {**ATHLETE, "club_id": ids["club"], "name": blank}),
+    ("patch", "/api/v1/athletes/{athlete}", lambda ids, blank: {"name": blank}),
+    ("post", "/api/v1/tournaments", lambda ids, blank: {**TOURNAMENT, "name": blank}),
+    ("post", "/api/v1/tournaments", lambda ids, blank: {**TOURNAMENT, "location": blank}),
+    ("patch", "/api/v1/tournaments/{tournament}", lambda ids, blank: {"name": blank}),
+    ("patch", "/api/v1/tournaments/{tournament}", lambda ids, blank: {"location": blank}),
+    ("post", "/api/v1/tournaments/{tournament}/areas", lambda ids, blank: {"name": blank, "color": "#1E88E5"}),
+]
+
+
+def test_names_left_blank_or_only_spaces_are_422_and_not_saved(client, club, athlete, tournament):
+    ids = {"club": club["id"], "athlete": athlete["id"], "tournament": tournament["id"]}
+
+    not_rejected = [
+        (method, path, blank, resp.status_code)
+        for method, path, body in LEFT_BLANK
+        for blank in BLANK_TEXTS
+        if (resp := getattr(client, method)(path.format(**ids), json=body(ids, blank))).status_code != 422
+        or resp.json()["detail"][0]["msg"] != "No puede quedar vacío"
+    ]
+
+    assert not_rejected == []
+    assert [c["name"] for c in client.get("/api/v1/clubs").json()] == ["Dojang Central"]
+
+
+def test_spaces_around_a_name_are_trimmed_so_they_do_not_make_a_second_club(client, club, athlete):
+    assert client.post("/api/v1/clubs", json={"name": "  Dojang Central "}).status_code == 409
+
+    renamed = client.patch(f"/api/v1/clubs/{club['id']}", json={"name": " Dojang Norte  "})
+    athlete_renamed = client.patch(f"/api/v1/athletes/{athlete['id']}", json={"name": " Ana Rojas "})
+    tournament = client.post("/api/v1/tournaments", json={**TOURNAMENT, "name": " Copa ", "location": " Sucre "})
+
+    assert renamed.json()["name"] == "Dojang Norte"
+    assert athlete_renamed.json()["name"] == "Ana Rojas"
+    assert (tournament.json()["name"], tournament.json()["location"]) == ("Copa", "Sucre")
