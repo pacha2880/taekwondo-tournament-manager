@@ -61,6 +61,24 @@ def test_correo_caso_7_un_error_http_o_de_red_levanta_mailer_error_y_401_o_403_s
 def test_correo_caso_7_la_clave_no_aparece_en_el_mensaje_de_error():
     assert "clave-secreta-777" not in str(_send_error(httpx.Response(401, text="clave-secreta-777"), "clave-secreta-777"))
 
+    echoed = httpx.Response(401, json={"message": "Key clave-secreta-777 not found"})
+    assert str(_send_error(echoed, "clave-secreta-777")) == "Brevo respondió 401: Key [clave oculta] not found"
+
+
+def test_correo_caso_7_la_clave_que_brevo_repite_no_llega_a_last_error_ni_al_log(db_session, tournament, caplog):
+    key = "xkeysib-secreta-777"
+    echoed = {"message": f"Key {key} not found"}
+    mailer = BrevoMailer(key, "torneos@club.test", brevo_client(lambda request: httpx.Response(401, json=echoed)))
+    email = enqueue(db_session, tournament["id"], "ana@correo.test", "Asunto", "Cuerpo", None, NOW, mailer_configured=True)
+    db_session.commit()
+
+    with caplog.at_level(logging.WARNING):
+        send_pending(db_session, mailer, NOW)
+
+    db_session.refresh(email)
+    assert email.status == OutboxStatus.HELD
+    assert key not in email.last_error and key not in caplog.text
+
 
 def test_correo_caso_6_mailer_from_env_sin_clave_es_none_y_con_clave_sin_remitente_falla_rapido(monkeypatch):
     monkeypatch.delenv("BREVO_API_KEY", raising=False)

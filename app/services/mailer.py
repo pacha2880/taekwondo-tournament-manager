@@ -55,14 +55,18 @@ class BrevoMailer:
             raise MailerError(f"No se pudo contactar a Brevo ({type(error).__name__})") from error
         if response.status_code >= 400:
             error = MailerAuthError if response.status_code in (401, 403) else MailerError
-            raise error(f"Brevo respondió {response.status_code}: {_brevo_message(response)}")
+            raise error(f"Brevo respondió {response.status_code}: {_brevo_message(response, self._api_key)}")
 
 
-def _brevo_message(response: httpx.Response) -> str:
+API_KEY_PLACEHOLDER = "[clave oculta]"
+
+
+def _brevo_message(response: httpx.Response, api_key: str) -> str:
     try:
-        return str(response.json()["message"])[:300]
+        message = str(response.json()["message"])
     except (ValueError, KeyError, TypeError):
         return "sin detalle"
+    return message.replace(api_key, API_KEY_PLACEHOLDER)[:300]
 
 
 def mailer_from_env() -> Mailer | None:

@@ -151,8 +151,6 @@ Prioridad: **A** alta (afecta resultados o bloquea un torneo real), **M** media,
   los tests de llaves al hacerlo.
 - **`live_board._history` / `_events` son globales por id de torneo**: los tests reusan ids; si alguien reinicia la
   versión por test, la caché se filtra entre tests. Limpiarlos en un fixture autouse.
-- **`mailer.py` copia el `message` de Brevo** al error que termina en `last_error` y en el log; si Brevo devolviera la
-  clave ahí, se filtraría.
 - **Inconsistencia de contrato**: «el combate todavía no tiene ambos atletas» da `400` al cargar un round y `409` al
   cargar un retiro (`api/matches.py`). No se cambia sin avisar a Kike; documentarlo en API.md.
 - **Escala**: `list_eligible_athletes` (`api/categories.py`) carga todo el padrón y filtra en Python.

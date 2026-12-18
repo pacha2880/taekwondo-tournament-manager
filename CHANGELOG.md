@@ -160,6 +160,8 @@ minor. Las reglas de las migraciones de base de datos están en
   el `409`; una inscripción de combate, `422`.
 
 ### Fixed
+- Si Brevo devolvía la clave en el `message` de su error, la clave quedaba en `last_error` (visible en `GET .../outbox`) y
+  en el log; ahora se reemplaza por «[clave oculta]» antes de guardar el error.
 - Nombres vacíos o con espacios alrededor: crear o editar un club, atleta (también desde la cuenta), torneo (nombre y
   lugar) o llave de exhibición con `""` o solo espacios (área: solo espacios) respondía `201` y dejaba el nombre en
   blanco; ahora da
