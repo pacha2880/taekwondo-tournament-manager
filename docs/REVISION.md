@@ -111,10 +111,6 @@ Prioridad: **A** alta (afecta resultados o bloquea un torneo real), **M** media,
 16. **(A) `finish` corta el plazo de reclamos de las finales.** Solo exige que no queden combates; finalizar 2 minutos
     después de la final quita los 30 minutos de corrección justo donde más medallas se mueven. **Propuesta:** `409`
     mientras algún resultado esté dentro de `correction_window_minutes`, o `?force=true` explícito.
-17. **(M) Carrera entre `start` y el pesaje.** El pesaje bloquea solo la inscripción (`get_registration_for_weigh_in`
-    en `api/registrations.py`) y `close_weigh_in` (`registrants.py`) lee sin bloqueo y sobrescribe: un pesaje
-    confirmado mientras corre `start` puede quedar `no_show`. **Propuesta:** el pesaje bloquea primero el torneo
-    (respetando el orden torneo → inscripción) y un caso en el modo caos.
 18. **(M) Después de `start` no hay corrección de categoría.** La mesa de inspección es donde se descubre la categoría
     o el grado equivocado. **Propuesta:** mover y re-sortear una categoría mientras ningún combate real de su llave
     tenga rounds o resultado, con bitácora.

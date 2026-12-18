@@ -2,7 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException, Response
 from sqlalchemy import Select, select
 from sqlalchemy.orm import Session, selectinload
 
-from app.api._common import commit_and_refresh, get_or_404
+from app.api._common import commit_and_refresh, lock_and_reread_or_404
 from app.api.athletes import get_athlete_or_404
 from app.api.categories import CATEGORY_READ_OPTIONS
 from app.api.lifecycle import require_tournament_status
@@ -90,9 +90,16 @@ WEIGH_IN_STATUS_TEXT = {
 
 
 def get_registration_for_weigh_in(db: Session, registration_id: int, *allowed: WeighInStatus) -> Registration:
-    registration = get_or_404(db, Registration, registration_id, "Inscripción no encontrada", with_for_update=True)
+    registration, tournament = lock_and_reread_or_404(
+        db,
+        Registration,
+        registration_id,
+        "Inscripción no encontrada",
+        lambda registration: registration.category.tournament_id,
+        with_for_update=True,
+    )
     require_tournament_status(
-        registration.category.tournament, TournamentStatus.WEIGH_IN, "El pesaje solo se carga con el torneo en pesaje"
+        tournament, TournamentStatus.WEIGH_IN, "El pesaje solo se carga con el torneo en pesaje"
     )
     status = registration.weigh_in_status
     if status == WeighInStatus.NOT_REQUIRED:
