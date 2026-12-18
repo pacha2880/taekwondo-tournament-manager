@@ -155,6 +155,9 @@ minor. Las reglas de las migraciones de base de datos están en
 - `PUT /registrations/{id}/poomsae-score` repetido con el mismo puntaje (reintento de la mesa con mala señal) responde
   `200` con el puntaje ya cargado, sin cambiar `recorded_by` ni `recorded_at` (no reinicia el plazo de corrección). Un
   puntaje distinto sigue dando `409` «El competidor ya tiene puntaje: lo corrige el admin».
+- `DELETE /registrations/{id}/poomsae-absence` sobre un competidor sin marca (reintento de la mesa, o la marca ya la quitó
+  otro) responde `204` en vez de `409` «El competidor no está marcado ausente». Con el torneo fuera de `in_progress` sigue
+  el `409`; una inscripción de combate, `422`.
 
 ### Fixed
 - Nombres vacíos o con espacios alrededor: crear o editar un club, atleta (también desde la cuenta), torneo (nombre y

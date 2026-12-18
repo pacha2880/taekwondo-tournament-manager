@@ -81,8 +81,6 @@ def mark_poomsae_absence(db: Session, registration_id: int, reason: PoomsaeAbsen
 def clear_poomsae_absence(db: Session, registration_id: int) -> None:
     registration = _lock_poomsae_registration(db, registration_id)
     _require_in_progress(registration, "El ausente de poomsae solo se quita con el torneo en curso")
-    if registration.poomsae_absence is None:
-        raise HTTPException(status_code=409, detail="El competidor no está marcado ausente")
     registration.poomsae_absence = None
     db.flush()
 

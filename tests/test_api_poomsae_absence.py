@@ -57,10 +57,22 @@ def test_caso_4_quitar_la_marca_lo_devuelve_a_competir(client, scene):
     assert put(client, scene["a"], 7).status_code == 200
 
 
-def test_caso_4_quitar_sin_marca_da_409(client, scene):
-    resp = unmark(client, scene["a"])
+def test_caso_4_quitar_sin_marca_es_un_204_para_que_el_reintento_no_falle(client, scene):
+    mark(client, scene["a"])
+    assert unmark(client, scene["a"]).status_code == 204
 
-    assert resp.status_code == 409 and resp.json()["detail"] == "El competidor no está marcado ausente"
+    assert unmark(client, scene["a"]).status_code == 204
+    assert registration_absence(client, scene["a"]) is None
+    assert put(client, scene["a"], 7).status_code == 200
+
+
+def test_caso_4_quitar_sin_marca_no_toca_el_puntaje_cargado(client, scene):
+    assert put(client, scene["a"], 7).status_code == 200
+
+    assert unmark(client, scene["a"]).status_code == 204
+    assert registration_absence(client, scene["a"]) is None
+    ranking = client.get(f"/api/v1/categories/{scene['category']}/poomsae-ranking").json()
+    assert next(r["score"] for r in ranking if r["registration_id"] == scene["a"]) == 7
 
 
 @pytest.mark.parametrize("status", [TournamentStatus.WEIGH_IN, TournamentStatus.FINISHED])

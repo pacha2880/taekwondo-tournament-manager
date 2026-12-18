@@ -67,6 +67,7 @@ actualiza el estado acá.
 | 2026-12-18 | [Los 422 de formato dicen en español qué está mal](#2026-12-18--los-422-de-formato-dicen-en-español-qué-está-mal) | Vigente |
 | 2026-12-18 | [Ruta inexistente y método no aceptado, en español](#2026-12-18--ruta-inexistente-y-método-no-aceptado-en-español) | Vigente |
 | 2026-12-18 | [Reenviar el mismo puntaje de poomsae es un 200](#2026-12-18--reenviar-el-mismo-puntaje-de-poomsae-es-un-200) | Vigente |
+| 2026-12-18 | [Quitar la marca de ausente dos veces es un 204](#2026-12-18--quitar-la-marca-de-ausente-dos-veces-es-un-204) | Vigente |
 
 ## 2026-09-11 — Render + Neon en vez de Railway/Fly.io/Render-Postgres
 
@@ -1396,6 +1397,14 @@ estaba bien (REVISION #14). Ahora el mismo puntaje (comparado a 4 decimales, com
 cargado: es lo que promete un `PUT`. No toca `recorded_by` ni `recorded_at`, para que un reenvío no reinicie el plazo de
 corrección ni cambie quién lo cargó. Un puntaje distinto sigue siendo `409` (cambiarlo es una corrección del admin, con
 bitácora), y con el torneo fuera de `in_progress` el reenvío también es `409`: el estado del torneo se revisa primero.
+
+## 2026-12-18 — Quitar la marca de ausente dos veces es un 204
+
+Mismo caso que el reenvío del puntaje: si la respuesta del `DELETE /registrations/{id}/poomsae-absence` se pierde por
+mala señal, la mesa reintenta, y antes el reintento daba `409` «El competidor no está marcado ausente» aunque el
+competidor ya estaba como la mesa quería. Un `DELETE` promete el estado final, no el cambio: sin marca responde `204` y
+no toca nada (tampoco un puntaje cargado). Lo mismo cuando dos mesas quitan la marca a la vez. El estado del torneo se
+revisa primero, así que fuera de `in_progress` sigue el `409`; una inscripción de combate, `422`.
 
 ## 2026-12-18 — `in_combat` en cada combate
 

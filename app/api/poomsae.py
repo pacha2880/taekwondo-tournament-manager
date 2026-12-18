@@ -96,9 +96,10 @@ def mark_absence(
     status_code=204,
     summary="Quitar la marca de ausente de un competidor de poomsae",
     description="Vuelve a competir al competidor marcado ausente: se le puede cargar puntaje. Rol mesa de control o admin, "
-    "solo con el torneo en curso. Sin marca, 409. Una inscripción de combate responde 422. Requiere token.",
+    "solo con el torneo en curso. Sin marca también responde 204: un reintento no falla. Una inscripción de combate "
+    "responde 422. Requiere token.",
     responses=errors(
-        {404: "La inscripción no existe.", 409: "El torneo no está en curso o el competidor no está marcado ausente."}, auth=True
+        {404: "La inscripción no existe.", 409: "El torneo no está en curso."}, auth=True
     ),
 )
 def clear_absence(
