@@ -176,6 +176,12 @@ Prioridad: **A** alta (afecta resultados o bloquea un torneo real), **M** media,
   estados, extender esos recorridos.
 - `started_bracket` (conftest) y `semifinals` (`schedule_fixtures.py`) se solapan; `awards` y `podiums` repiten
   `start_with`, `matches` y `play_round`.
+- El simulador de cuentas (`tests/simulation/account_actions.py`) modela una sola inscripción de combate por atleta:
+  sortea la «categoría equivocada» solo entre las de combate. Antes sorteaba entre todas y, desde las categorías de
+  poomsae (0.14.0), elegía a veces una de poomsae donde el atleta sí encaja y esperaba `422` (semillas 44, 53, 78 y
+  99). La inscripción de poomsae por cuenta (y su traslado al editar el atleta) la cubren el simulador de modalidades
+  y los tests de la API, no este simulador: sumarla pide modelar una inscripción por modalidad en `register`,
+  `edit_athlete` y `final_check`.
 
 ## Contradicciones entre documentos
 
