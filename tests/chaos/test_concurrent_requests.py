@@ -295,3 +295,18 @@ def test_category_change_at_once_with_a_weigh_in_of_the_same_athlete_judges_the_
     assert final["category"]["id"] == other["id"]
     assert (final["weigh_in_status"], final["first_weight_kg"]) in {("pending", None), ("cleared", 43.0)}, final
     assert_consistent(db_session)
+
+
+def test_same_new_club_at_once(client):
+    results = burst(client, "POST", "/api/v1/clubs", json={"name": "Dojang Simultáneo"})
+
+    assert_exactly_one_success(results, 201)
+    assert set(results) == {201, 409}
+
+
+def test_same_new_ci_at_once(client, club):
+    payload = {"name": "Ana Rojas", "ci": "7654321", "birth_date": "2011-02-03", "gender": "female", "grade": "kup_4", "weight_kg": 36, "club_id": club["id"]}
+    results = burst(client, "POST", "/api/v1/athletes", json=payload)
+
+    assert_exactly_one_success(results, 201)
+    assert set(results) == {201, 409}
