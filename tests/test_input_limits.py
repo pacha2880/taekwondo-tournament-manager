@@ -3,6 +3,7 @@ import re
 import pytest
 from pydantic import ValidationError
 
+from app.errors import spanish_message
 from app.main import app
 from app.schemas import INT4_MAX, RoundScoreCreate
 
@@ -86,3 +87,50 @@ def test_ids_inside_int4_that_do_not_exist_are_404(client):
     for value in [INT4_MAX, 0, -1]:
         assert client.get(f"/api/v1/clubs/{value}").status_code == 404
         assert client.get(f"/api/v1/athletes/{value}/eligible-categories", params={"tournament_id": value}).status_code == 404
+
+
+CI_RULE = "El CI debe tener de 5 a 9 dígitos y, si corresponde, un complemento (ej. 1234567-1A)"
+GRADES_LISTED = "Tiene que ser uno de: 'kup_10', 'kup_9'"
+FORMAT_422_IN_SPANISH = [
+    ("/api/v1/clubs", {}, ("body", "name"), "missing", "Falta este campo"),
+    ("/api/v1/clubs", {"name": "x" * 121}, ("body", "name"), "string_too_long", "Puede tener hasta 120 caracteres"),
+    ("/api/v1/clubs", {"name": 5}, ("body", "name"), "string_type", "Tiene que ser un texto"),
+    ("/api/v1/clubs", None, ("body",), "missing", "Falta el cuerpo de la petición"),
+    ("/api/v1/athletes", {**ATHLETE, "gender": "otro"}, ("body", "gender"), "enum",
+     "Tiene que ser uno de: 'male' o 'female'"),
+    ("/api/v1/athletes", {**ATHLETE, "ci": "12"}, ("body", "ci"), "value_error", CI_RULE),
+    ("/api/v1/athletes", {**ATHLETE, "grade": "cinturon"}, ("body", "grade"), "enum", GRADES_LISTED),
+    ("/api/v1/athletes", {**ATHLETE, "birth_date": "ayer"}, ("body", "birth_date"), "date_from_datetime_parsing",
+     "Tiene que ser una fecha AAAA-MM-DD"),
+    ("/api/v1/athletes", {**ATHLETE, "weight_kg": "mucho"}, ("body", "weight_kg"), "float_parsing",
+     "Tiene que ser un número"),
+    ("/api/v1/athletes", {**ATHLETE, "club_id": 1.5}, ("body", "club_id"), "int_from_float",
+     "Tiene que ser un número entero"),
+]
+
+
+@pytest.mark.parametrize(("path", "body", "loc", "kind", "message"), FORMAT_422_IN_SPANISH)
+def test_format_422_says_in_spanish_what_is_wrong_and_keeps_loc_and_type(client, club, path, body, loc, kind, message):
+    if body is not None and "gender" in body:
+        body = {**body, "club_id": body.get("club_id", club["id"])}
+
+    resp = client.post(path, json=body)
+
+    assert resp.status_code == 422
+    [error] = [error for error in resp.json()["detail"] if tuple(error["loc"]) == loc]
+    assert error["type"] == kind
+    assert error["msg"].startswith(message)
+
+
+def test_format_422_shows_limits_as_written_without_a_trailing_zero(client):
+    duration = client.patch("/api/v1/tournaments/1", json={"match_duration_minutes": 61})
+    weight = client.post("/api/v1/registrations/1/weigh-in", json={"weight_kg": 0})
+
+    assert duration.json()["detail"][0]["msg"] == "Tiene que ser 60 o menos"
+    assert weight.json()["detail"][0]["msg"] == "Tiene que ser mayor que 0"
+
+
+def test_a_validation_error_without_spanish_text_keeps_the_original_message():
+    assert spanish_message({"type": "uuid_parsing", "loc": ("body", "x"), "msg": "Input should be a valid UUID"}) == (
+        "Input should be a valid UUID"
+    )

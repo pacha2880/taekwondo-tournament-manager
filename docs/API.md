@@ -674,8 +674,11 @@ Los errores responden `{"detail": "mensaje en español"}`, pensado para mostrarl
 | `422` | No cumple una regla, o el cuerpo no tiene el formato esperado | atleta que no encaja en la categoría; round empatado; retiro de un atleta que no es lado del combate; fecha inválida |
 
 En los `422` de formato (campo faltante, tipo incorrecto), `detail` no es un texto sino una **lista** con
-el formato estándar de FastAPI (`loc`, `msg`, `type` por cada error). Cada endpoint de `/docs` lista los
-códigos que puede devolver.
+el formato estándar de FastAPI (`loc`, `msg`, `type` por cada error). `msg` viene en español y se puede mostrar junto al
+campo que nombra `loc` (por ejemplo `["body", "name"]`): «Falta este campo», «Puede tener hasta 120 caracteres»,
+«Tiene que ser 250 o menos», «Tiene que ser uno de: 'male' o 'female'», o el texto de la regla, como el del CI. Sin
+cuerpo, `loc` es `["body"]` y `msg` «Falta el cuerpo de la petición». Para decidir en código, usar `type`, que sigue en
+inglés y no cambia. Cada endpoint de `/docs` lista los códigos que puede devolver.
 
 Cada texto tiene un largo máximo, que `/docs` muestra como `maxLength` (por ejemplo 120 para el nombre de un club o
 atleta y 150 para el nombre de un torneo): conviene usarlo como `maxlength` del input. Pasarse responde `422`.

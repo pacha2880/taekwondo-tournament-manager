@@ -64,6 +64,7 @@ actualiza el estado acá.
 | 2026-12-16 | [Medallas, ranking y premiación de poomsae](#2026-12-16--medallas-ranking-y-premiación-de-poomsae) | Vigente |
 | 2026-12-16 | [Ausente en poomsae y decisiones de la revisión](#2026-12-16--ausente-en-poomsae-y-decisiones-de-la-revisión) | Vigente |
 | 2026-12-16 | [Código sin comentarios ni docstrings](#2026-12-16--código-sin-comentarios-ni-docstrings) | Vigente |
+| 2026-12-18 | [Los 422 de formato dicen en español qué está mal](#2026-12-18--los-422-de-formato-dicen-en-español-qué-está-mal) | Vigente |
 
 ## 2026-09-11 — Render + Neon en vez de Railway/Fly.io/Render-Postgres
 
@@ -1366,3 +1367,12 @@ Migraciones y scripts:
   salen del año de la fecha provisoria y pueden quedar corridas un año (aceptado: es la demo).
 - `load_test_live.py`: clientes y servidor comparten máquina, así que la latencia es una cota pesimista; el objetivo
   p95 < 1 s con 300 clientes viene de la 0.11.0.
+
+## 2026-12-18 — Los 422 de formato dicen en español qué está mal
+
+`detail` está pensado para mostrarlo tal cual, pero el `msg` de los `422` de formato llegaba en inglés de Pydantic
+(«Field required», «String should have at most 60 characters») y los validadores propios con el prefijo «Value error,».
+`app/errors.py` reescribe solo `msg`, según `type` y los límites de `ctx`, y deja igual `loc`, `type`, `input` y `ctx`:
+el frontend que decide por `type` o `loc` no cambia. Un `type` sin texto en español conserva el mensaje de Pydantic, así
+que un tipo nuevo nunca deja un `msg` vacío. No se agrega el nombre del campo al mensaje: lo da `loc`, y el frontend lo
+muestra junto a su input. Con un mínimo de 1, «No puede quedar vacío» y «al menos un elemento» en vez del número.

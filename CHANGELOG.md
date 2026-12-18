@@ -136,6 +136,9 @@ minor. Las reglas de las migraciones de base de datos están en
   `points` en los `finished` y `withdrawal` en los `walkover` por retiro. Todo aditivo.
 
 ### Changed
+- Los `422` de formato traen `msg` en español («Falta este campo», «Puede tener hasta 120 caracteres», «Tiene que ser 250 o
+  menos») y los de las reglas propias sin el prefijo «Value error,» («El CI debe tener de 5 a 9 dígitos…»). `loc`,
+  `type`, `input` y `ctx` no cambian; quien decide por `type` no tiene que tocar nada.
 - Cambio de comportamiento de `PATCH /api/v1/athletes/{id}` y `/account/athletes/{id}` con `confirm_withdrawal=true`
   (con inscripciones abiertas, y para el admin también en pesaje): confirmar ya no borra la inscripción si el atleta
   encaja en otra categoría del torneo; la inscripción pasa sola a ella (pesaje `pending` sin pesos, `not_required` en
