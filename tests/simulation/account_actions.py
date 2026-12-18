@@ -68,6 +68,9 @@ class AccountSimulation:
         self.request(self.admin, "POST", f"{url}/open-registration", 200)
         self.structure = self.request(self.admin, "GET", f"{url}/category-structure", 200)
         self.categories = self.request(self.admin, "GET", f"/categories?tournament_id={self.tournament_id}", 200)
+        self.sparring_categories_since_this_model_tracks_one_sparring_registration_per_athlete = [
+            c for c in self.categories if c["discipline"] == "sparring"
+        ]
         for index in range(ACCOUNTS):
             uid = f"uid-sim-{index}"
             headers = {"Authorization": f"Bearer {self.firebase.id_token(uid=uid, email=f'cuenta{index}@example.com', name=f'Cuenta {index}')}"}
@@ -149,7 +152,7 @@ class AccountSimulation:
             return
         athlete = self.rng.choice(mine)
         right = self.expected_category(athlete)
-        category = right if self.rng.random() < 0.7 else self.rng.choice(self.categories)
+        category = right if self.rng.random() < 0.7 else self.rng.choice(self.sparring_categories_since_this_model_tracks_one_sparring_registration_per_athlete)
         payload = {"athlete_id": athlete["id"], "category_id": category["id"]}
         fit_is_checked_before_the_duplicate = category["id"] != right["id"]
         if fit_is_checked_before_the_duplicate:
