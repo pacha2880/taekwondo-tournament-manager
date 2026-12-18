@@ -446,6 +446,10 @@ class Match(Base):
         return None if self.status in FINAL_MATCH_STATUSES else self.stored_phase
 
     @property
+    def in_combat(self) -> bool:
+        return self.status == MatchStatus.PENDING and bool(self.round_scores)
+
+    @property
     def has_both_athletes(self) -> bool:
         return self.athlete_red_id is not None and self.athlete_blue_id is not None
 

@@ -21,6 +21,7 @@ def check_queues(queues: dict[int, list[dict]]) -> None:
         for match in queue:
             assert match["area_id"] == area_id, f"Q2: el combate {match['id']} está en la cola {area_id} y dice área {match['area_id']}"
             assert match["status"] != "bye", f"Q1: el pase directo {match['id']} está en la cola del área {area_id}"
+            assert match["in_combat"] == is_in_combat(match), f"Q2: el combate {match['id']} dice in_combat={match['in_combat']}"
             assert match["id"] not in seen, f"Q1: el combate {match['id']} está en las áreas {seen[match['id']]} y {area_id}"
             seen[match["id"]] = area_id
 

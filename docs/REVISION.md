@@ -155,8 +155,6 @@ Prioridad: **A** alta (afecta resultados o bloquea un torneo real), **M** media,
   clave ahí, se filtraría.
 - **Inconsistencia de contrato**: «el combate todavía no tiene ambos atletas» da `400` al cargar un round y `409` al
   cargar un retiro (`api/matches.py`). No se cambia sin avisar a Kike; documentarlo en API.md.
-- **«En combate» no es un estado**: un combate con rounds sigue `status=pending`; fácil de malinterpretar en el
-  frontend. Un campo derivado (`in_combat`) sería aditivo.
 - **Escala**: `list_eligible_athletes` (`api/categories.py`) carga todo el padrón y filtra en Python.
 - **Versión de Python**: el venv de esta revisión fue 3.13; CI y Docker usan 3.10. El código parsea como 3.10 (verificado con
   `ast.parse(feature_version=(3, 10))`), pero en local conviene el mismo 3.10.
