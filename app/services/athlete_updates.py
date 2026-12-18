@@ -4,6 +4,7 @@ from fastapi import HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.database import commit_or_raise_what_was_taken_meanwhile
 from app.models import Account, Athlete, TournamentStatus
 from app.schemas import AthleteRead, AthleteSavedRead, AthleteUpdate, MovedRegistration
 from app.services.athlete_duplicates import similar_athlete_ids
@@ -109,8 +110,9 @@ def apply_athlete_update(
     }
     ensure_ci_is_free(db, changes.get("ci"), athlete.id, ci_taken_detail)
     outcome = withdraw_registrations_that_no_longer_fit(db, athlete, changes, confirm_withdrawal, is_admin=account is None)
+    athlete_id = athlete.id
     for field, value in changes.items():
         setattr(athlete, field, value)
-    db.commit()
+    commit_or_raise_what_was_taken_meanwhile(db, lambda: ensure_ci_is_free(db, changes.get("ci"), athlete_id, ci_taken_detail))
     db.refresh(athlete)
     return outcome

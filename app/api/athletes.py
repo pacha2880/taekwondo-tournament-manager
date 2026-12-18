@@ -28,7 +28,7 @@ def save_new_athlete(db: Session, payload: AthleteCreate, ci_taken_detail: str, 
     ensure_ci_is_free(db, payload.ci, None, ci_taken_detail)
     athlete = Athlete(**payload.model_dump(), **fields)
     db.add(athlete)
-    return saved_athlete(db, commit_and_refresh(db, athlete))
+    return saved_athlete(db, commit_and_refresh(db, athlete, lambda: ensure_ci_is_free(db, payload.ci, None, ci_taken_detail)))
 
 
 def save_athlete_update(

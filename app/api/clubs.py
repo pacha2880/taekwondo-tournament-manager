@@ -34,7 +34,7 @@ def create_club(payload: ClubCreate, db: Session = Depends(get_db)):
     _ensure_name_is_free(db, payload.name)
     club = Club(**payload.model_dump())
     db.add(club)
-    return commit_and_refresh(db, club)
+    return commit_and_refresh(db, club, lambda: _ensure_name_is_free(db, payload.name))
 
 
 @router.get(
@@ -72,4 +72,4 @@ def update_club(club_id: Int4, payload: ClubUpdate, db: Session = Depends(get_db
     if payload.name is not None:
         _ensure_name_is_free(db, payload.name, club_id)
         club.name = payload.name
-    return commit_and_refresh(db, club)
+    return commit_and_refresh(db, club, lambda: _ensure_name_is_free(db, payload.name, club_id))

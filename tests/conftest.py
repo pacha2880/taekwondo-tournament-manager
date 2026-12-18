@@ -294,3 +294,19 @@ def account_headers(firebase):
         return {"Authorization": f"Bearer {firebase.id_token(uid=uid, **claims)}"}
 
     return _headers
+
+
+@pytest.fixture
+def check_runs_before_the_rival_commits(monkeypatch):
+    def first_call_finds_it_free(module, check_name: str) -> None:
+        real_check = getattr(module, check_name)
+        calls = []
+
+        def check(*args, **kwargs):
+            calls.append(args)
+            if len(calls) > 1:
+                real_check(*args, **kwargs)
+
+        monkeypatch.setattr(module, check_name, check)
+
+    return first_call_finds_it_free
