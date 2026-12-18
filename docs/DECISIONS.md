@@ -65,6 +65,7 @@ actualiza el estado acá.
 | 2026-12-16 | [Ausente en poomsae y decisiones de la revisión](#2026-12-16--ausente-en-poomsae-y-decisiones-de-la-revisión) | Vigente |
 | 2026-12-16 | [Código sin comentarios ni docstrings](#2026-12-16--código-sin-comentarios-ni-docstrings) | Vigente |
 | 2026-12-18 | [Los 422 de formato dicen en español qué está mal](#2026-12-18--los-422-de-formato-dicen-en-español-qué-está-mal) | Vigente |
+| 2026-12-18 | [Reenviar el mismo puntaje de poomsae es un 200](#2026-12-18--reenviar-el-mismo-puntaje-de-poomsae-es-un-200) | Vigente |
 
 ## 2026-09-11 — Render + Neon en vez de Railway/Fly.io/Render-Postgres
 
@@ -1376,3 +1377,12 @@ Migraciones y scripts:
 el frontend que decide por `type` o `loc` no cambia. Un `type` sin texto en español conserva el mensaje de Pydantic, así
 que un tipo nuevo nunca deja un `msg` vacío. No se agrega el nombre del campo al mensaje: lo da `loc`, y el frontend lo
 muestra junto a su input. Con un mínimo de 1, «No puede quedar vacío» y «al menos un elemento» en vez del número.
+
+## 2026-12-18 — Reenviar el mismo puntaje de poomsae es un 200
+
+La mesa de control carga desde el celular con mala señal: si la respuesta del `PUT .../poomsae-score` se pierde, reenvía.
+Antes el reenvío daba `409` «ya tiene puntaje: lo corrige el admin» y la mesa llamaba al admin por un puntaje que ya
+estaba bien (REVISION #14). Ahora el mismo puntaje (comparado a 4 decimales, como el empate) responde `200` con lo ya
+cargado: es lo que promete un `PUT`. No toca `recorded_by` ni `recorded_at`, para que un reenvío no reinicie el plazo de
+corrección ni cambie quién lo cargó. Un puntaje distinto sigue siendo `409` (cambiarlo es una corrección del admin, con
+bitácora), y con el torneo fuera de `in_progress` el reenvío también es `409`: el estado del torneo se revisa primero.

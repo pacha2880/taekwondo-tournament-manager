@@ -146,6 +146,9 @@ minor. Las reglas de las migraciones de base de datos están en
   respuesta trae `moved_registrations` y `withdrawn_category_ids` (campos nuevos, aditivos).
 - `PATCH /api/v1/tournaments/{id}`: con atletas inscritos, la fecha del torneo no puede pasar a otro año (`409`). La
   edad se cuenta por el año del torneo y el cambio dejaba a los inscritos fuera de su división de edad.
+- `PUT /registrations/{id}/poomsae-score` repetido con el mismo puntaje (reintento de la mesa con mala señal) responde
+  `200` con el puntaje ya cargado, sin cambiar `recorded_by` ni `recorded_at` (no reinicia el plazo de corrección). Un
+  puntaje distinto sigue dando `409` «El competidor ya tiene puntaje: lo corrige el admin».
 
 ### Fixed
 - Un pesaje cargado mientras corre `start` podía responder `200` y quedar igual en `no_show` (o un `failed_first`

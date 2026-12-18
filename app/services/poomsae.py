@@ -38,20 +38,27 @@ def _require_in_progress(registration: Registration, detail: str) -> None:
     require_tournament_status(registration.category.tournament, TournamentStatus.IN_PROGRESS, detail)
 
 
+def _same_score(a: float, b: float) -> bool:
+    return round(a, 4) == round(b, 4)
+
+
 def _reject_tied_score(db: Session, registration: Registration, score: float) -> None:
     others = db.scalars(
         select(PoomsaeScore.score)
         .join(Registration, PoomsaeScore.registration_id == Registration.id)
         .where(Registration.category_id == registration.category_id, Registration.id != registration.id)
     ).all()
-    if round(score, 4) in {round(other, 4) for other in others}:
+    if any(_same_score(score, other) for other in others):
         raise HTTPException(status_code=422, detail=TIED_SCORE)
 
 
 def record_poomsae_score(db: Session, registration_id: int, score: float, username: str) -> PoomsaeScore:
     registration = _lock_poomsae_registration(db, registration_id)
     _require_in_progress(registration, "El puntaje de poomsae solo se carga con el torneo en curso")
-    if registration.poomsae_score:
+    already_recorded = registration.poomsae_score
+    if already_recorded and _same_score(already_recorded.score, score):
+        return already_recorded
+    if already_recorded:
         raise HTTPException(status_code=409, detail="El competidor ya tiene puntaje: lo corrige el admin")
     if registration.poomsae_absence:
         raise HTTPException(status_code=409, detail="El competidor está marcado ausente: quitá la marca para cargarle puntaje")

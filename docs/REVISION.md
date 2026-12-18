@@ -101,7 +101,7 @@ Prioridad: **A** alta (afecta resultados o bloquea un torneo real), **M** media,
     mínimo según los competidores con puntaje, y que el único con mínimos nulos sume `points_without_fight`.
 13. **(M) Un solo puntaje por inscripción, sin rondas de corte ni orden de salida.** Si Abel no los usa, escribirlo
     como descarte; si podría, agregar `phase` (default `final`) ahora que la tabla es nueva.
-14. **(B) Repetir el `PUT` del puntaje con el mismo valor da `409`.** Con mala señal la mesa reenvía y llama al admin
+14. **[RESUELTO 2026-12-18: mismo valor → `200` sin cambiar nada; ver DECISIONS]** **(B) Repetir el `PUT` del puntaje con el mismo valor da `409`.** Con mala señal la mesa reenvía y llama al admin
     por nada: mismo valor → `200`.
 15. **(B) Corregir a `null` y recargar reinicia el plazo de corrección** (BACKLOG 0.14), contra DECISIONS 2026-12-10
     («desde la carga original»). Guardar `first_recorded_at`.

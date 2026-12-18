@@ -716,7 +716,7 @@ con el torneo `in_progress`. Bloquea el torneo antes de revisar.
 | 4 | Torneo antes de iniciar o `finished` | `409`. |
 | 5 | Inscripción de una categoría de combate | `422` «La inscripción no es de poomsae». Inexistente: `404`. |
 | 6 | Igual al de otro competidor de la misma categoría (7.835 y 7.8350 son iguales) | `422` «Otro competidor de la categoría ya tiene ese puntaje: cargá el del desempate»; no cambia nada. El mismo puntaje en otra categoría: `200`. |
-| 7 | `PUT` sobre una inscripción que ya tiene puntaje | `409` «El competidor ya tiene puntaje: lo corrige el admin». |
+| 7 | `PUT` sobre una inscripción que ya tiene puntaje | `409` «El competidor ya tiene puntaje: lo corrige el admin». Con el mismo puntaje (reintento): `200` con lo ya cargado, sin cambiar quién ni cuándo (2026-12-18). |
 | 8 | Sin token | `401`. Rol inspector, pesaje o premiación: `403`. Token de una cuenta de Firebase: `403`. |
 | 9 | Dos competidores de la misma categoría cargados a la vez con el mismo puntaje (Postgres) | Uno `200` y el otro `422`: el bloqueo del torneo los ordena. |
 

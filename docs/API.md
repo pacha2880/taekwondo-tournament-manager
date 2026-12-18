@@ -465,7 +465,8 @@ Una categoría de poomsae (`discipline` `poomsae`) no tiene llave: es una lista 
 
 - `PUT /registrations/{id}/poomsae-score` con `{"score": 7.835}` (mesa de control o admin): carga el puntaje, una sola
   vez y solo con el torneo `in_progress`. Responde `registration_id`, `score`, `recorded_by`, `recorded_at` (UTC) y
-  `corrections`. `409` si el torneo no está en curso o el competidor ya tiene puntaje; `422` si la inscripción es de
+  `corrections`. Reenviar el mismo puntaje (un reintento) responde `200` con lo ya cargado y no cambia nada. `409` si el
+  torneo no está en curso o el competidor ya tiene otro puntaje; `422` si la inscripción es de
   combate, el puntaje tiene más de 4 decimales, sale de 0 a 10 o es igual al de otro competidor de la categoría (se carga
   el del desempate); `404` si no existe.
 - `POST /registrations/{id}/poomsae-score/corrections` con `{"score": 7.9}` o `{"score": null}` (solo admin): reemplaza
