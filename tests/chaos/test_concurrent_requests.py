@@ -310,3 +310,22 @@ def test_same_new_ci_at_once(client, club):
 
     assert_exactly_one_success(results, 201)
     assert set(results) == {201, 409}
+
+
+def test_weigh_ins_while_the_tournament_starts_no_confirmed_weigh_in_ends_as_no_show(
+    client, db_session, tournament, category, club, register_n_athletes
+):
+    registrations = register_n_athletes(client, club, category, COPIES - 1)
+    assert client.post(f"/api/v1/tournaments/{tournament['id']}/close-registration").status_code == 200
+    start = ("POST", f"/api/v1/tournaments/{tournament['id']}/start", {})
+    weigh_ins = [("POST", f"/api/v1/registrations/{r['id']}/weigh-in", {"json": {"weight_kg": 40}}) for r in registrations]
+
+    results = burst_mixed(client, [start, *weigh_ins])
+
+    assert_no_crash(results)
+    assert results[0] == 200, results
+    db_session.expire_all()
+    for registration, result in zip(registrations, results[1:]):
+        expected = "cleared" if result == 200 else "no_show"
+        assert db_session.get(Registration, registration["id"]).weigh_in_status.value == expected, (result, results)
+    assert_consistent(db_session)

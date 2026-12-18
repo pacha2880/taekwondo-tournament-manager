@@ -148,6 +148,9 @@ minor. Las reglas de las migraciones de base de datos están en
   edad se cuenta por el año del torneo y el cambio dejaba a los inscritos fuera de su división de edad.
 
 ### Fixed
+- Un pesaje cargado mientras corre `start` podía responder `200` y quedar igual en `no_show` (o un `failed_first`
+  resuelto quedar `disqualified`): `start` lo pisaba. Ahora el pesaje espera a que termine `start` y responde el `409` de
+  torneo fuera de pesaje, o entra antes y `start` lo respeta.
 - Dos altas o cambios simultáneos con el mismo nombre de club o el mismo CI de atleta daban `500` en el segundo; ahora dan el
   mismo `409` que da el caso sin carrera («Ya existe un club con ese nombre», «Ya existe un atleta con ese CI»).
 - El mismo request enviado varias veces a la vez (doble clic, reintento) ya no responde `500` ni se aplica dos veces:
