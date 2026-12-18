@@ -686,6 +686,10 @@ inglés y no cambia. Cada endpoint de `/docs` lista los códigos que puede devol
 Cada texto tiene un largo máximo, que `/docs` muestra como `maxLength` (por ejemplo 120 para el nombre de un club o
 atleta y 150 para el nombre de un torneo): conviene usarlo como `maxlength` del input. Pasarse responde `422`.
 
+Los nombres de club, atleta, torneo (y su lugar), área y llave de exhibición se guardan sin los espacios del principio
+y del final, y no pueden quedar vacíos ni ser solo espacios: `422` con `msg` «No puede quedar vacío» (`type`
+`string_too_short`). Así «Dojang Central » choca con «Dojang Central» (`409`) en vez de crear un segundo club.
+
 Los ids (en la ruta o en filtros como `?tournament_id=`) van de -2147483648 a 2147483647; fuera de ese rango responde
 `422`. Un id dentro del rango que no existe sigue dando `404`.
 

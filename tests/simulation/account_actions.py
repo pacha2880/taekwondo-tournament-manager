@@ -131,8 +131,9 @@ class AccountSimulation:
         same_name_other_case_and_spaces_same_birth_date = roll > 0.8
         if same_name_other_case_and_spaces_same_birth_date:
             twin = self.rng.choice(list(self.athletes.values()))
-            padding_that_keeps_it_unique = " " * self.next_athlete
-            body["name"] = "  " + twin.get("base", twin["name"]).upper().replace(" ", "   ") + padding_that_keeps_it_unique
+            inner_padding_that_keeps_it_unique_since_the_outer_one_is_trimmed = " " * self.next_athlete
+            spread_out = twin.get("base", twin["name"]).upper().replace(" ", "   ")
+            body["name"] = "  " + spread_out.replace(" ", " " + inner_padding_that_keeps_it_unique_since_the_outer_one_is_trimmed, 1) + "  "
             body["birth_date"] = twin["birth_date"]
         created = self.act(who, "POST", "/athletes", 201, json=body)
         assert created["account_id"] == self.accounts[who]["id"], f"N1: el atleta nuevo quedó en la cuenta {created['account_id']}"

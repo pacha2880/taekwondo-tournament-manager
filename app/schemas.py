@@ -3,7 +3,7 @@ import math
 import re
 from typing import Annotated
 
-from pydantic import AfterValidator, AwareDatetime, BeforeValidator, BaseModel, ConfigDict, Field, field_validator
+from pydantic import AfterValidator, AwareDatetime, BeforeValidator, BaseModel, ConfigDict, Field, StringConstraints, field_validator
 
 from app.models import (
     USERNAME_LENGTH,
@@ -25,6 +25,17 @@ from app.models import (
 INT4_MAX = 2_147_483_647
 Int4 = Annotated[int, Field(ge=-INT4_MAX - 1, le=INT4_MAX)]
 Int4Id = Annotated[int, Field(ge=1, le=INT4_MAX)]
+
+
+def name_up_to(max_length: int):
+    return Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=max_length)]
+
+
+ClubName = name_up_to(120)
+AthleteName = name_up_to(120)
+TournamentText = name_up_to(150)
+ExhibitionName = name_up_to(60)
+AreaName = name_up_to(60)
 
 
 def as_utc(value):
@@ -111,12 +122,12 @@ class ClubBase(BaseModel):
 
 
 class ClubCreate(ClubBase):
-    pass
+    name: ClubName = Field(description="Nombre del club. No puede repetirse.", examples=["Dojang Central"])
 
 
 class ClubUpdate(BaseModel):
-    name: str | None = Field(
-        default=None, max_length=120, description="Nuevo nombre. No puede repetirse. Si no se envía, no cambia."
+    name: ClubName | None = Field(
+        default=None, description="Nuevo nombre. No puede repetirse. Si no se envía, no cambia."
     )
 
 
@@ -183,11 +194,12 @@ class AthleteBase(BaseModel):
 
 
 class AthleteCreate(AthleteBase):
+    name: AthleteName = Field(description="Nombre completo del atleta.", examples=["Mateo Quispe Mamani"])
     _check_weight = field_validator("weight_kg")(check_one_decimal)
 
 
 class AthleteUpdate(BaseModel):
-    name: str | None = Field(default=None, max_length=120, description="Nuevo nombre. Si no se envía, no cambia.")
+    name: AthleteName | None = Field(default=None, description="Nuevo nombre. Si no se envía, no cambia.")
     ci: NormalizedCi = Field(
         default=None,
         description=(
@@ -274,7 +286,8 @@ class TournamentBase(BaseModel):
 
 
 class TournamentCreate(TournamentBase):
-    pass
+    name: TournamentText = Field(description="Nombre del torneo.", examples=["Copa Cochabamba"])
+    location: TournamentText = Field(description="Lugar donde se realiza.", examples=["Cochabamba, Bolivia"])
 
 
 PointsField = Annotated[int, Field(ge=0, le=1000)]
@@ -333,9 +346,9 @@ class TournamentUpdate(BaseModel):
         "Solo en `draft` (409 en otro estado). Si no se envía, no cambia.",
     )
 
-    name: str | None = Field(default=None, max_length=150, description="Nuevo nombre. Si no se envía, no cambia.")
+    name: TournamentText | None = Field(default=None, description="Nuevo nombre. Si no se envía, no cambia.")
     date: datetime.date | None = Field(default=None, description="Nueva fecha (`YYYY-MM-DD`). Si no se envía, no cambia.")
-    location: str | None = Field(default=None, max_length=150, description="Nuevo lugar. Si no se envía, no cambia.")
+    location: TournamentText | None = Field(default=None, description="Nuevo lugar. Si no se envía, no cambia.")
     registration_deadline: AwareDatetime | None = Field(
         default=None,
         description="Nueva fecha límite de inscripción, en ISO 8601 con zona horaria obligatoria (ej. "
@@ -436,10 +449,8 @@ class ExhibitionBracketCreate(BaseModel):
         min_length=2,
         description="Ids de los atletas de la llave: 2 o más, sin repetir. Todos tienen que ser campeones sin pelea del torneo.",
     )
-    name: str | None = Field(
+    name: ExhibitionName | None = Field(
         default=None,
-        min_length=1,
-        max_length=60,
         description="Nombre de la llave. Si no se envía, es «Exhibición N» (N: las llaves de exhibición del torneo más una).",
         examples=["Exhibición 1"],
     )
@@ -823,12 +834,12 @@ class AreaBase(BaseModel):
 
 
 class AreaCreate(AreaBase):
-    pass
+    name: AreaName = Field(description="Nombre del área. No puede repetirse en el torneo.", examples=["Área 1"])
 
 
 class AreaUpdate(BaseModel):
-    name: str | None = Field(
-        default=None, min_length=1, max_length=60, description="Nuevo nombre. No puede repetirse. Si no se envía, no cambia."
+    name: AreaName | None = Field(
+        default=None, description="Nuevo nombre. No puede repetirse. Si no se envía, no cambia."
     )
     color: str | None = Field(
         default=None, pattern=HEX_COLOR_REGEX, description="Nuevo color `#RRGGBB`. Si no se envía, no cambia."
