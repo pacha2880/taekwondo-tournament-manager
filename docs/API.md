@@ -205,6 +205,7 @@ actualizado, con `win_method`. Se guarda quién lo registró (`result_recorded_b
 día del evento: `pending` (en la cola), `called` (llamado a la mesa de inspección, una sola para todas las áreas) y
 `ready` (los dos lados inspeccionados; se cumple solo, nadie lo marca). «En combate» no es una fase: es `status`
 `pending` con rounds cargados (el primer round lo marca; no hay botón «iniciar»), y la `phase` no cambia al cargarlo.
+Para no deducirlo, cada combate trae `in_combat` (`true` justo en ese caso).
 En un combate terminado (`status` distinto de `pending`) `phase` es `null`; si se deshace un retiro, vuelve a leerse la
 fase que tenía. Un round se carga aunque el combate no haya sido llamado.
 
@@ -314,7 +315,8 @@ cola y su reparto (más abajo); la inspección, la hora estimada y la pantalla e
 - Las categorías suman `area_id` (nulo mientras no se asigna).
 - Los combates suman `area_id` y `queue_position` (área y número en su cola; nulos fuera de la cola), `phase`
   (`pending`, `called` o `ready`; aparte de `status`, que no cambia; `null` en un combate terminado), `red_inspected`, `blue_inspected` y
-  `finished_at` (hora real de fin, en UTC). «En combate» es `status` `pending` con algún round; no es una fase.
+  `finished_at` (hora real de fin, en UTC). «En combate» es `status` `pending` con algún round; no es una fase (lo
+  dice `in_combat`).
 
 **Áreas** (se pueden crear, editar y borrar en cualquier estado del torneo):
 

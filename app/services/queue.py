@@ -17,10 +17,6 @@ def is_pending(match: Match) -> bool:
     return match.status == MatchStatus.PENDING and not match.round_scores
 
 
-def is_in_combat(match: Match) -> bool:
-    return match.status == MatchStatus.PENDING and bool(match.round_scores)
-
-
 def area_queue(db: Session, area_id: int) -> list[Match]:
     db.flush()
     return list(db.scalars(select(Match).where(Match.area_id == area_id).order_by(Match.queue_position, Match.id)))
@@ -164,7 +160,7 @@ def delete_area(db: Session, area: Area) -> None:
     if not others:
         raise HTTPException(status_code=409, detail="No se puede borrar la única área del torneo")
     queue = area_queue(db, area.id)
-    if any(is_in_combat(match) for match in queue):
+    if any(match.in_combat for match in queue):
         raise HTTPException(status_code=409, detail="El área tiene un combate en curso: no se puede borrar")
     for category in area.categories:
         category.area_id = None

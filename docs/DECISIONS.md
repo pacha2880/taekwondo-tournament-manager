@@ -1386,3 +1386,11 @@ estaba bien (REVISION #14). Ahora el mismo puntaje (comparado a 4 decimales, com
 cargado: es lo que promete un `PUT`. No toca `recorded_by` ni `recorded_at`, para que un reenvío no reinicie el plazo de
 corrección ni cambie quién lo cargó. Un puntaje distinto sigue siendo `409` (cambiarlo es una corrección del admin, con
 bitácora), y con el torneo fuera de `in_progress` el reenvío también es `409`: el estado del torneo se revisa primero.
+
+## 2026-12-18 — `in_combat` en cada combate
+
+«En combate» es `status` `pending` con algún round, y el frontend tenía que deducirlo (fácil de leer mal: un combate
+peleándose dice `pending`, como uno que ni empezó). Se suma `in_combat` a `MatchRead` en vez de un `status` nuevo: es
+aditivo, no cambia `status` ni `phase` para quien ya los usa, y no se guarda (lo calcula `Match.in_combat`, la misma
+regla que usan la foto en vivo para elegir el combate actual y el `DELETE` de un área). La revisión lo proponía
+(«Riesgos de código»).

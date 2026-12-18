@@ -15,12 +15,14 @@ def test_rounds_are_numbered_by_the_server_and_a_match_can_go_to_a_third_round(
     skipping_a_round = _round(client, match, 3, 10, 5)
     assert tied_round.status_code == 422
     assert skipping_a_round.status_code == 409
-    assert client.get(f"/api/v1/matches/{match['id']}").json()["round_scores"] == []
+    not_started = client.get(f"/api/v1/matches/{match['id']}").json()
+    assert (not_started["round_scores"], not_started["in_combat"]) == ([], False)
     first = _round(client, match, 1, 10, 5)
     resent_is_rejected_instead_of_saved_as_the_next = _round(client, match, 1, 10, 5)
     assert resent_is_rejected_instead_of_saved_as_the_next.status_code == 409
     assert resent_is_rejected_instead_of_saved_as_the_next.json()["detail"] == "El round que sigue es el 2, no el 1; recargá el combate"
-    assert len(client.get(f"/api/v1/matches/{match['id']}").json()["round_scores"]) == 1
+    the_first_round_puts_it_in_combat = client.get(f"/api/v1/matches/{match['id']}").json()
+    assert (len(the_first_round_puts_it_in_combat["round_scores"]), the_first_round_puts_it_in_combat["in_combat"]) == (1, True)
 
     second = _round(client, match, 2, 3, 8)
     assert client.get(f"/api/v1/matches/{match['id']}").json()["status"] == "pending"
@@ -29,7 +31,7 @@ def test_rounds_are_numbered_by_the_server_and_a_match_can_go_to_a_third_round(
     assert third.status_code == 201
     assert [resp.json()["round_number"] for resp in (first, second, third)] == [1, 2, 3]
     finished = client.get(f"/api/v1/matches/{match['id']}").json()
-    assert finished["status"] == "finished"
+    assert (finished["status"], finished["in_combat"]) == ("finished", False)
     assert finished["winner_id"] == match["athlete_blue_id"]
     after_the_match_finished = _round(client, match, 4, 1, 9)
     assert after_the_match_finished.status_code == 409

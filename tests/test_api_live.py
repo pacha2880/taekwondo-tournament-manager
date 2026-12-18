@@ -55,10 +55,10 @@ def test_casos_2_a_5_y_12_combate_en_curso_cola_por_numero_rounds_cargados_etag_
     etag = resp.headers["etag"]
 
     assert area["current_match"] is None
-    assert [(m["id"], m["phase"], m["estimated_start_at"]) for m in area["next_matches"]] == [
-        (second["id"], "pending", iso(13, 0)),
-        (first["id"], "pending", iso(13, 10)),
-        (final["id"], "pending", iso(13, 20)),
+    assert [(m["id"], m["phase"], m["estimated_start_at"], m["in_combat"]) for m in area["next_matches"]] == [
+        (second["id"], "pending", iso(13, 0), False),
+        (first["id"], "pending", iso(13, 10), False),
+        (final["id"], "pending", iso(13, 20), False),
     ]
     same = anon_client.get(url, headers={"If-None-Match": etag})
     assert (same.status_code, same.content) == (304, b"")
@@ -69,8 +69,8 @@ def test_casos_2_a_5_y_12_combate_en_curso_cola_por_numero_rounds_cargados_etag_
     area = changed.json()["areas"][0]
 
     assert changed.status_code == 200 and changed.headers["etag"] != etag
-    assert area["current_match"]["id"] == second["id"]
-    assert [m["id"] for m in area["next_matches"]] == [first["id"], final["id"]]
+    assert (area["current_match"]["id"], area["current_match"]["in_combat"]) == (second["id"], True)
+    assert [(m["id"], m["in_combat"]) for m in area["next_matches"]] == [(first["id"], True), (final["id"], False)]
     assert "live" not in set(keys_of(changed.json()))
     assert [(r["round_number"]) for r in area["current_match"]["round_scores"]] == [1]
 

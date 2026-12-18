@@ -105,7 +105,7 @@ def build_board(db: Session, tournament_id: int) -> LiveBoardRead | None:
     areas = []
     for area in tournament.areas:
         pending = by_area[area.id]
-        current = next((read for read in pending if read.round_scores), None)
+        current = next((read for read in pending if read.in_combat), None)
         areas.append(
             LiveAreaRead(
                 id=area.id,

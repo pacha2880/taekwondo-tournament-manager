@@ -11,6 +11,9 @@ minor. Las reglas de las migraciones de base de datos están en
 ## [Unreleased]
 
 ### Added
+- Los combates suman `in_combat` (aditivo, en todo `MatchRead`: combate, llave, colas, «mis combates» y la foto en
+  vivo): `true` mientras se pelea, es decir `status` `pending` con al menos un round cargado. Antes el frontend tenía
+  que deducirlo de `status` y `round_scores`. No cambia ningún campo existente.
 - El admin corrige hasta iniciar (0.13.0): con el torneo en `weigh_in`, `POST` y `DELETE /registrations` ya no dan `409`
   para el admin (inscribe, con las mismas reglas de encaje, y retira con pesaje cargado o sin él), y `PATCH
   /athletes/{id}` pide confirmar (`confirm_withdrawal`) cuando el cambio saca al atleta de su categoría, como con las

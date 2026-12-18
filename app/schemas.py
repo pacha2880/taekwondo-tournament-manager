@@ -743,6 +743,12 @@ class MatchRead(OrmRead):
         "presentó; el ganador avanza) o `no_contest` (sin combate: nadie para pelear, no hay ganador y nadie avanza)."
     )
     round_scores: list[RoundScoreRead] = Field(description="Resultado de cada round cargado, en orden.")
+    in_combat: bool = Field(
+        default=False,
+        description="`true` mientras el combate se está peleando: `status` `pending` con al menos un round cargado. "
+        "Es un dato derivado, no un estado ni una fase: lo prende el primer round cargado y se apaga cuando el combate "
+        "termina (cualquier otro `status`).",
+    )
     area_id: int | None = Field(
         default=None,
         description="Id del área donde se pelea. Es nulo en los pases directos y en los combates que no entraron a la "
