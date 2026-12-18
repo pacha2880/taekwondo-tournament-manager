@@ -160,6 +160,12 @@ minor. Las reglas de las migraciones de base de datos están en
   el `409`; una inscripción de combate, `422`.
 
 ### Fixed
+- Documentación de medallas por retiro: `/docs` de `POST /matches/{id}/forfeit` decía que quien se retira en una
+  semifinal no lleva bronce, y `docs/API.md` (Podios) que nunca lleva medalla quien se retiró antes de la final. Las dos
+  contradecían lo que la API calcula desde la 0.10.0 y no cambia: se retira en semifinal y lleva bronce si nadie perdió
+  peleando una semifinal, o plata si se retiró ante el campeón y la final fue un walkover automático; antes de la
+  semifinal no lleva medalla. `docs/API.md` (Errores) explica que «sin los dos atletas» da `400` al cargar un round y
+  `409` al registrar un retiro o llamar el combate (sin cambio de códigos).
 - Si Brevo devolvía la clave en el `message` de su error, la clave quedaba en `last_error` (visible en `GET .../outbox`) y
   en el log; ahora se reemplaza por «[clave oculta]» antes de guardar el error.
 - Nombres vacíos o con espacios alrededor: crear o editar un club, atleta (también desde la cuenta), torneo (nombre y

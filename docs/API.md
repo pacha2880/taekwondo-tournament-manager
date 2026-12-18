@@ -197,7 +197,9 @@ actualizado, con `win_method`. Se guarda quién lo registró (`result_recorded_b
   sigue `pending` y sin rounds (`409` si el ganador ya avanzó y peleó, o si el siguiente se resolvió solo: por ejemplo,
   un `walkover` en cascada porque el otro lado era `no_contest`; ese caso no se puede deshacer por la API).
 - **Medallas** (ver Podios): quien se retira en la final conserva la plata; quien se retira en una semifinal lleva
-  bronce solo si nadie perdió peleando una semifinal. Un campeón que ganó por retiro de su rival no es «sin pelea».
+  bronce solo si nadie perdió peleando una semifinal, o la plata si se retiró ante el campeón y la final fue un
+  walkover automático; quien se retira antes de la semifinal no lleva medalla. Un campeón que ganó por retiro de su
+  rival no es «sin pelea».
 
 ### Fases del combate e inspección
 
@@ -244,7 +246,8 @@ evento todos llevan medalla de oro); cada niño suma `points_festival` al rankin
 - **Un solo bronce** (llaves de 4 o más): quien perdió peleando con el campeón en su semifinal, si no es ya la plata; si
   no (pase directo, rival descalificado o retiro en esa semifinal), quien perdió peleando la otra semifinal, si no es la
   plata; si tampoco hubo, `null`. No hay combate por el bronce. Quien se retira en una semifinal lleva el bronce solo si nadie perdió peleando una semifinal (por ejemplo, llave de 3 con bye del campeón).
-- **Nunca llevan medalla** los descalificados ni quien se retiró antes de la final.
+- **Nunca llevan medalla** los descalificados ni quien se retiró antes de la semifinal (por ejemplo, en cuartos), aunque el
+  bronce quede vacío. Quien se retira en una semifinal o en la final sí puede llevarla, como dicen las líneas de arriba.
 - **Sin llave** (un solo inscrito): si está habilitado, es oro; si está descalificado, todo `null`.
 - **Poomsae** (0.14.0): una entrada por categoría de poomsae, sin llave. Con los puntajes cargados en ese momento: oro, plata
   y un solo bronce para los puntajes 1.º, 2.º y 3.º de `GET /categories/{id}/poomsae-ranking`. Con un solo inscrito, la
@@ -676,6 +679,11 @@ Los errores responden `{"detail": "mensaje en español"}`, pensado para mostrarl
 | `405` | La ruta existe pero no con ese método | `DELETE /clubs`: «Esta ruta no acepta DELETE; acepta POST» (los métodos válidos también van en la cabecera `Allow`) |
 | `409` | Choca con datos existentes o con el estado actual | nombre de club o CI repetido; atleta ya inscrito en esa u otra categoría de su modalidad del torneo; combate ya terminado, o `bye`, `walkover` o `no_contest` (no admiten rounds); retiro de un combate que no está pendiente o sin sus dos atletas; corrección de un combate sin resultado corregible, fuera del plazo, con el torneo terminado o cuyo combate siguiente ya se peleó; deshacer un retiro cuyo combate siguiente ya avanzó; round que no es el siguiente; torneo que ya empezó o que todavía tiene combates por jugar; edición de atleta (ver arriba) |
 | `422` | No cumple una regla, o el cuerpo no tiene el formato esperado | atleta que no encaja en la categoría; round empatado; retiro de un atleta que no es lado del combate; fecha inválida |
+
+Un combate que todavía no tiene sus dos atletas responde distinto según la acción: `400` al cargar un round y `409` al
+registrar un retiro o llamarlo a la mesa de inspección. Se dejó así para no cambiar códigos ya publicados: conviene
+tratar los dos igual («todavía no se puede») y mostrar el `detail`, que en los tres casos empieza con «El combate
+todavía no tiene ambos atletas definidos».
 
 En los `422` de formato (campo faltante, tipo incorrecto), `detail` no es un texto sino una **lista** con
 el formato estándar de FastAPI (`loc`, `msg`, `type` por cada error). `msg` viene en español y se puede mostrar junto al
