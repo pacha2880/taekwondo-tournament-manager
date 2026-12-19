@@ -1413,3 +1413,14 @@ peleándose dice `pending`, como uno que ni empezó). Se suma `in_combat` a `Mat
 aditivo, no cambia `status` ni `phase` para quien ya los usa, y no se guarda (lo calcula `Match.in_combat`, la misma
 regla que usan la foto en vivo para elegir el combate actual y el `DELETE` de un área). La revisión lo proponía
 («Riesgos de código»).
+
+## 2026-12-18 — Con Brevo caído, la vuelta de correos se corta en el primero
+
+Antes cualquier fallo al enviar sumaba un intento y la vuelta seguía con el próximo correo. Si Brevo no respondía
+(sin red, `429` o `5xx`), cada vuelta del vigilante gastaba un intento de **todos** los `pending` (y esperaba 10 s por
+cada uno, así que una bandeja de 300 tardaba casi una hora por vuelta): con 5 minutos de caída toda la bandeja quedaba
+`failed` y el admin tenía que reintentarla a mano. Ahora `BrevoMailer` levanta `MailerUnavailableError` en esos casos
+y `send_pending` corta la vuelta ahí: solo el primer correo suma el intento, como sonda. Se sigue contando el intento
+de la sonda para que un correo que siempre provoca un `5xx` no frene la bandeja para siempre: a los 5 intentos queda
+`failed` y el siguiente pasa a ser la sonda. Un `4xx` que no es de la clave (dirección inválida) es del correo, no de
+Brevo, y sigue sin frenar a los demás.

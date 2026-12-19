@@ -8,7 +8,9 @@ from sqlalchemy import select
 
 from app.models import OutboxEmail, OutboxStatus
 from app.services import mailer as mailer_module
-from app.services.mailer import BrevoMailer, MailerAuthError, MailerError, enqueue, mailer_from_env, send_pending
+from app.services.mailer import (
+    BrevoMailer, MailerAuthError, MailerError, MailerUnavailableError, enqueue, mailer_from_env, send_pending,
+)
 
 NOW = datetime.datetime(2026, 12, 10, 12, 0, tzinfo=datetime.timezone.utc)
 
@@ -50,11 +52,12 @@ def test_correo_caso_7_un_error_http_o_de_red_levanta_mailer_error_y_401_o_403_s
 
         assert f"Brevo respondió {status}: no" == str(error)
         assert (type(error) is MailerAuthError) == (status in (401, 403)), status
+        assert (type(error) is MailerUnavailableError) == (status in (429, 500, 503)), status
 
     def handler(request):
         raise httpx.ConnectError("sin red")
 
-    with pytest.raises(MailerError):
+    with pytest.raises(MailerUnavailableError):
         BrevoMailer("clave", "torneos@club.test", brevo_client(handler)).send("ana@correo.test", "Asunto", "Cuerpo")
 
 
@@ -163,6 +166,34 @@ def test_correo_caso_7_cualquier_excepcion_al_enviar_cuenta_como_intento_y_se_re
     first, second = db_session.scalars(select(OutboxEmail).order_by(OutboxEmail.id))
     assert (first.status, first.attempts) == (OutboxStatus.PENDING, 1) and second.status == OutboxStatus.SENT
     assert "No se pudo enviar el correo" in caplog.text
+
+
+def test_correo_caso_7_con_brevo_caido_solo_el_primer_correo_gasta_un_intento_y_la_vuelta_se_corta(
+    db_session, tournament, caplog
+):
+    _queue(db_session, tournament["id"], 3)
+    calls = []
+
+    class BrevoDown:
+        def send(self, to, subject, body):
+            calls.append(to)
+            raise MailerUnavailableError("Brevo respondió 503: Service Unavailable")
+
+    with caplog.at_level(logging.WARNING):
+        for _ in range(mailer_module.MAX_ATTEMPTS):
+            assert send_pending(db_session, BrevoDown(), NOW) == 0
+
+    emails = list(db_session.scalars(select(OutboxEmail).order_by(OutboxEmail.id)))
+    assert [(e.status, e.attempts) for e in emails] == [
+        (OutboxStatus.FAILED, mailer_module.MAX_ATTEMPTS),
+        (OutboxStatus.PENDING, 0),
+        (OutboxStatus.PENDING, 0),
+    ]
+    assert calls == ["0@correo.test"] * mailer_module.MAX_ATTEMPTS
+    assert "503" in emails[0].last_error and "Brevo no está disponible" in caplog.text
+
+    assert send_pending(db_session, BrevoDown(), NOW) == 0
+    assert calls[-1] == "1@correo.test"
 
 
 def test_correo_caso_5_un_correo_ya_tomado_por_otra_vuelta_se_salta(db_session, tournament, _test_db):

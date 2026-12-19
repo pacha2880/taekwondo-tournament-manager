@@ -27,7 +27,7 @@ class RecordingMailer:
 
     def send(self, to, subject, body):
         if to in self.failing_for:
-            raise MailerError("Brevo respondió 503")
+            raise MailerError("Brevo respondió 400: invalid email")
         self.sent.append((to, subject, body))
 
 
@@ -278,7 +278,7 @@ def test_correo_casos_6_7_con_clave_salen_con_sent_at_y_un_fallo_se_reintenta_ha
     }
     sent = next(email for email in emails() if email.to_email == "bien@correo.test")
     assert sent.sent_at == clock.utc_now().replace(tzinfo=None)
-    assert all("503" in email.last_error for email in emails() if email.status == OutboxStatus.PENDING)
+    assert all("400" in email.last_error for email in emails() if email.status == OutboxStatus.PENDING)
     assert [to for to, _, _ in mailer.sent] == ["bien@correo.test"]
 
     mailer.failing_for.discard("recupera@correo.test")
