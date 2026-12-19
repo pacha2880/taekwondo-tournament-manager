@@ -160,6 +160,10 @@ minor. Las reglas de las migraciones de base de datos están en
   el `409`; una inscripción de combate, `422`.
 
 ### Fixed
+- Correos de cierre con Brevo caído: si Brevo no respondía (sin red, `429` o `5xx`), cada vuelta del vigilante gastaba
+  un intento de todos los correos pendientes y en 5 minutos la bandeja entera quedaba `failed`. Ahora la vuelta se
+  corta en el primer correo (que suma su intento) y el resto sigue `pending` sin gastar intentos. Un error propio del
+  correo (otro `4xx`) sigue sin frenar a los demás. Sin cambio en la API.
 - Documentación de medallas por retiro: `/docs` de `POST /matches/{id}/forfeit` decía que quien se retira en una
   semifinal no lleva bronce, y `docs/API.md` (Podios) que nunca lleva medalla quien se retiró antes de la final. Las dos
   contradecían lo que la API calcula desde la 0.10.0 y no cambia: se retira en semifinal y lleva bronce si nadie perdió

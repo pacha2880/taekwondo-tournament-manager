@@ -654,7 +654,7 @@ cada cuenta. Una cuenta desactivada no recibe el suyo, pero sus atletas van en l
 (verificación, contraseña) no pasan por acá.
 
 Todo correo se guarda primero en una bandeja que ve el admin. Con la clave de Brevo configurada en el servidor sale solo
-(`pending` → `sent`; si Brevo falla se reintenta cada minuto, hasta 5 veces, y queda `failed`; el plan gratis permite
+(`pending` → `sent`; si Brevo falla se reintenta cada minuto, hasta 5 veces, y queda `failed`; si Brevo está caído, sin red o con `429`/`5xx`, solo el primer correo gasta su intento y el resto espera `pending`; el plan gratis permite
 300 por día y lo que sobra sale al día siguiente). Si Brevo rechaza la clave (`401`/`403`) el correo queda `held`
 con el error en `last_error`, sin gastar intentos. Sin clave quedan `held`, sin enviarse, y no salen solos si la clave
 se configura después.
