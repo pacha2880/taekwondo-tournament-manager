@@ -1,23 +1,22 @@
 from fastapi import APIRouter, Depends
-from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.api._common import get_or_404
 from app.api_docs import TAG_TEAM, errors
 from app.auth import ADMIN_ONLY
-from app.database import get_db
+from app.database import commit_and_refresh, get_db
 from app.models import TeamUser
-from app.schemas import Int4, TeamUserCreate, TeamUserRead, TeamUserUpdate
+from app.schemas.base import Int4
+from app.schemas.team import TeamUserCreate, TeamUserRead, TeamUserUpdate
 from app.services import team
 
-def as_read(user: TeamUser) -> TeamUserRead:
+router = APIRouter(prefix="/api/v1", tags=[TAG_TEAM], dependencies=ADMIN_ONLY)
+
+
+def _as_read(user: TeamUser) -> TeamUserRead:
     roles_in_same_order_on_any_database = sorted(user.roles)
     return TeamUserRead(
         id=user.id, username=user.username, roles=roles_in_same_order_on_any_database, is_active=user.is_active
     )
-
-
-router = APIRouter(prefix="/api/v1", tags=[TAG_TEAM], dependencies=ADMIN_ONLY)
 
 
 @router.post(
@@ -29,9 +28,7 @@ router = APIRouter(prefix="/api/v1", tags=[TAG_TEAM], dependencies=ADMIN_ONLY)
     responses=errors({409: "El usuario ya existe o es el del administrador del servidor."}, auth=True),
 )
 def create_team_user(payload: TeamUserCreate, db: Session = Depends(get_db)):
-    user = team.create_team_user(db, payload.username, payload.password, payload.roles)
-    db.commit()
-    return as_read(user)
+    return _as_read(commit_and_refresh(db, team.create_team_user(db, payload)))
 
 
 @router.get(
@@ -42,7 +39,7 @@ def create_team_user(payload: TeamUserCreate, db: Session = Depends(get_db)):
     responses=errors(auth=True),
 )
 def list_team_users(db: Session = Depends(get_db)):
-    return [as_read(user) for user in db.scalars(select(TeamUser).order_by(TeamUser.id))]
+    return [_as_read(user) for user in team.list_team_users(db)]
 
 
 @router.patch(
@@ -53,7 +50,4 @@ def list_team_users(db: Session = Depends(get_db)):
     responses=errors({404: "Usuario no encontrado."}, auth=True),
 )
 def update_team_user(user_id: Int4, payload: TeamUserUpdate, db: Session = Depends(get_db)):
-    user = get_or_404(db, TeamUser, user_id, "Usuario no encontrado")
-    team.update_team_user(db, user, payload.password, payload.roles, payload.is_active)
-    db.commit()
-    return as_read(user)
+    return _as_read(commit_and_refresh(db, team.update_team_user(db, user_id, payload)))

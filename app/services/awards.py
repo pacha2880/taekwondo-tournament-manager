@@ -2,13 +2,14 @@ from fastapi import HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.models import Category, Match, MatchStatus, Registration, Tournament
 from app.clock import utc_now_naive
-from app.schemas import AwardPlaceRead, ScoresheetRead
-from app.services.brackets import DISQUALIFIED_STATUSES
-from app.services.poomsae import poomsae_places
+from app.models import Category, Match, MatchStatus, Registration, Tournament
+from app.schemas.results import AwardPlaceRead, ScoresheetRead
+from app.services.access import get_or_404, lock_and_reread_or_404, require_results_known
 from app.services.live_board import load_matches, scheduled_match_reads
+from app.services.poomsae import poomsae_places
 from app.services.results import category_medals, load_categories, podium_athletes
+from app.services.weigh_in import DISQUALIFIED_STATUSES
 
 Place = tuple[int, int] | None
 LOST_MATCH_STATUSES = (MatchStatus.FINISHED, MatchStatus.WALKOVER)
@@ -87,29 +88,32 @@ def competitor_places(db: Session, tournament: Tournament) -> list[AwardPlaceRea
     return _award_rows(db, load_categories(db, tournament))
 
 
-def category_places(db: Session, category: Category) -> list[AwardPlaceRead]:
-    return _award_rows(db, [category])
-
-
-def set_award_delivered(db: Session, registration: Registration, delivered: bool, by: str) -> None:
-    if not delivered:
+def set_award_delivered(db: Session, registration_id: int, delivered_by: str | None) -> AwardPlaceRead:
+    registration, tournament = lock_and_reread_or_404(db, Registration, registration_id)
+    require_results_known(tournament)
+    if delivered_by is None:
         registration.award_delivered_at = registration.award_delivered_by = None
     elif registration.award_delivered_at is None:
-        category = registration.category
-        if registration.poomsae_absence:
-            raise HTTPException(status_code=409, detail="Está marcado ausente en poomsae: no tiene lugar")
-        if not category.is_festival and _places_by_registration([category])[registration.id] is None:
-            raise HTTPException(
-                status_code=409,
-                detail="Todavía no tiene lugar: sigue compitiendo o quedó descalificado en el pesaje",
-            )
+        _require_a_place(registration)
         registration.award_delivered_at = utc_now_naive()
-        registration.award_delivered_by = by
-    db.flush()
+        registration.award_delivered_by = delivered_by
+    return next(row for row in _award_rows(db, [registration.category]) if row.registration_id == registration.id)
 
 
-def category_scoresheet(db: Session, category: Category) -> ScoresheetRead:
+def _require_a_place(registration: Registration) -> None:
+    if registration.poomsae_absence:
+        raise HTTPException(409, "Está marcado ausente en poomsae: no tiene lugar")
+    category = registration.category
+    if not category.is_festival and _places_by_registration([category])[registration.id] is None:
+        raise HTTPException(409, "Todavía no tiene lugar: sigue compitiendo o quedó descalificado en el pesaje")
+
+
+def category_scoresheet(db: Session, category_id: int) -> ScoresheetRead:
+    category = get_or_404(db, Category, category_id)
     tournament = category.tournament
+    require_results_known(tournament)
+    if category.is_poomsae:
+        raise HTTPException(422, "El acta es de combates: la de poomsae todavía no está disponible")
     matches = []
     if category.bracket is not None:
         query = select(Match).where(Match.bracket_id == category.bracket.id).order_by(Match.round_number, Match.slot)
@@ -122,5 +126,5 @@ def category_scoresheet(db: Session, category: Category) -> ScoresheetRead:
         category_name=category.name,
         area_name=category.area.name if category.area else None,
         matches=matches,
-        places=category_places(db, category),
+        places=_award_rows(db, [category]),
     )

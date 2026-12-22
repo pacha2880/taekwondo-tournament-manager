@@ -1,16 +1,13 @@
 from fastapi import APIRouter, Depends
-from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.api._common import errors_as_http, get_or_404, lock_and_reread_or_404
 from app.api_docs import TAG_MATCHES, errors
 from app.auth import ADMIN_ONLY, CONTROL_TABLE, INSPECTOR, require_api_admin, require_control_table
-from app.database import get_db
-from app.api.lifecycle import require_tournament_status
-from app.models import Match, MatchCorrection, TournamentStatus
-from app.schemas import (
+from app.database import commit_and_refresh, get_db
+from app.models import Match
+from app.schemas.base import Int4
+from app.schemas.matches import (
     ForfeitCreate,
-    Int4,
     MatchCorrectionCreate,
     MatchCorrectionRead,
     MatchInspectionUpdate,
@@ -18,42 +15,11 @@ from app.schemas import (
     RoundScoreCreate,
     RoundScoreRead,
 )
-from app.services.brackets import fill_athlete_details
-from app.services.corrections import CorrectionNotAllowed, InvalidCorrection, correct_match
-from app.services.scoring import (
-    AthleteNotInMatch,
-    ForfeitNotAllowed,
-    MatchAlreadyFinished,
-    MatchNotReady,
-    MatchWithoutFight,
-    PhaseChangeNotAllowed,
-    RoundOutOfOrder,
-    TiedRound,
-    record_forfeit,
-    call_match,
-    record_round,
-    revert_forfeit,
-    set_inspection,
-    undo_call,
-)
+from app.services import corrections, scoring
+from app.services.access import get_or_404
+from app.services.brackets import read_match
 
 router = APIRouter(prefix="/api/v1/matches", tags=[TAG_MATCHES])
-
-MATCH_NOT_FOUND = "Combate no encontrado"
-
-
-def _lock_match_in_progress_or_404(db: Session, match_id: int, not_in_progress: str) -> Match:
-    match, tournament = lock_and_reread_or_404(
-        db, Match, match_id, MATCH_NOT_FOUND, lambda match: match.bracket.tournament_id, with_for_update=True
-    )
-    require_tournament_status(tournament, TournamentStatus.IN_PROGRESS, not_in_progress)
-    return match
-
-
-def match_read(db: Session, match: Match) -> MatchRead:
-    read = MatchRead.model_validate(match)
-    fill_athlete_details(db, match.bracket.category_id, [read])
-    return read
 
 
 @router.get(
@@ -64,7 +30,7 @@ def match_read(db: Session, match: Match) -> MatchRead:
     responses=errors({404: "El combate no existe."}),
 )
 def get_match(match_id: Int4, db: Session = Depends(get_db)):
-    return match_read(db, get_or_404(db, Match, match_id, MATCH_NOT_FOUND))
+    return read_match(db, get_or_404(db, Match, match_id))
 
 
 @router.post(
@@ -79,10 +45,7 @@ def get_match(match_id: Int4, db: Session = Depends(get_db)):
 def create_round_score(
     match_id: Int4, payload: RoundScoreCreate, db: Session = Depends(get_db), username: str = Depends(require_control_table)
 ):
-    match = _lock_match_in_progress_or_404(db, match_id, "Solo se pueden cargar resultados con el torneo en curso")
-    round_errors = {MatchNotReady: 400, MatchAlreadyFinished: 409, MatchWithoutFight: 409, RoundOutOfOrder: 409, TiedRound: 422}
-    with errors_as_http(round_errors):
-        return record_round(db, match, payload.round_number, payload.red_points, payload.blue_points, username)
+    return commit_and_refresh(db, scoring.record_round(db, match_id, payload, username))
 
 
 @router.post(
@@ -94,10 +57,7 @@ def create_round_score(
     responses=errors({404: "El combate no existe.", 409: "El torneo no está en curso, el combate no está pendiente o todavía no tiene a sus dos atletas definidos."}, auth=True),
 )
 def forfeit_match(match_id: Int4, payload: ForfeitCreate, db: Session = Depends(get_db), username: str = Depends(require_control_table)):
-    match = _lock_match_in_progress_or_404(db, match_id, "Solo se puede registrar un retiro con el torneo en curso")
-    with errors_as_http({ForfeitNotAllowed: 409, AthleteNotInMatch: 422}):
-        record_forfeit(db, match, payload.athlete_id, payload.win_method, username)
-    return match_read(db, match)
+    return read_match(db, commit_and_refresh(db, scoring.record_forfeit(db, match_id, payload, username)))
 
 
 @router.delete(
@@ -109,10 +69,7 @@ def forfeit_match(match_id: Int4, payload: ForfeitCreate, db: Session = Depends(
     responses=errors({404: "El combate no existe.", 409: "El torneo no está en curso, el combate no tiene un retiro para deshacer (o sus rounds ya dan la victoria por puntos) o el combate siguiente ya se resolvió o tiene rounds."}, auth=True),
 )
 def undo_forfeit(match_id: Int4, db: Session = Depends(get_db)):
-    match = _lock_match_in_progress_or_404(db, match_id, "Solo se puede deshacer un retiro con el torneo en curso")
-    with errors_as_http({ForfeitNotAllowed: 409}):
-        revert_forfeit(db, match)
-    return match_read(db, match)
+    return read_match(db, commit_and_refresh(db, scoring.undo_forfeit(db, match_id)))
 
 
 @router.post(
@@ -129,11 +86,7 @@ def undo_forfeit(match_id: Int4, db: Session = Depends(get_db)):
 def create_match_correction(
     match_id: Int4, payload: MatchCorrectionCreate, db: Session = Depends(get_db), username: str = Depends(require_api_admin)
 ):
-    match = _lock_match_in_progress_or_404(db, match_id, "Solo se puede corregir un combate con el torneo en curso")
-    with errors_as_http({CorrectionNotAllowed: 409, InvalidCorrection: 422}):
-        correct_match(db, match, payload, username)
-    db.commit()
-    return match_read(db, match)
+    return read_match(db, commit_and_refresh(db, corrections.correct_match(db, match_id, payload, username)))
 
 
 @router.get(
@@ -145,17 +98,7 @@ def create_match_correction(
     responses=errors({404: "El combate no existe."}, auth=True),
 )
 def list_match_corrections(match_id: Int4, db: Session = Depends(get_db)):
-    get_or_404(db, Match, match_id, MATCH_NOT_FOUND)
-    return db.scalars(
-        select(MatchCorrection).where(MatchCorrection.match_id == match_id).order_by(MatchCorrection.corrected_at, MatchCorrection.id)
-    ).all()
-
-
-def _phase_change(db: Session, match_id: int, message: str, change) -> MatchRead:
-    match = _lock_match_in_progress_or_404(db, match_id, message)
-    with errors_as_http({PhaseChangeNotAllowed: 409}):
-        change(match)
-    return match_read(db, match)
+    return corrections.list_corrections(db, match_id)
 
 
 @router.post(
@@ -167,7 +110,7 @@ def _phase_change(db: Session, match_id: int, message: str, change) -> MatchRead
     responses=errors({404: "El combate no existe.", 409: "El torneo no está en curso, el combate ya fue llamado, ya tiene rounds o terminó, o todavía no tiene a sus dos atletas definidos."}, auth=True),
 )
 def call_match_to_inspection(match_id: Int4, db: Session = Depends(get_db)):
-    return _phase_change(db, match_id, "Solo se puede llamar un combate con el torneo en curso", lambda match: call_match(db, match))
+    return read_match(db, commit_and_refresh(db, scoring.call_match(db, match_id)))
 
 
 @router.delete(
@@ -179,7 +122,7 @@ def call_match_to_inspection(match_id: Int4, db: Session = Depends(get_db)):
     responses=errors({404: "El combate no existe.", 409: "El torneo no está en curso, el combate no fue llamado, ya tiene rounds o terminó."}, auth=True),
 )
 def undo_match_call(match_id: Int4, db: Session = Depends(get_db)):
-    return _phase_change(db, match_id, "Solo se puede deshacer un llamado con el torneo en curso", lambda match: undo_call(db, match))
+    return read_match(db, commit_and_refresh(db, scoring.undo_call(db, match_id)))
 
 
 @router.put(
@@ -191,9 +134,4 @@ def undo_match_call(match_id: Int4, db: Session = Depends(get_db)):
     responses=errors({404: "El combate no existe.", 409: "El torneo no está en curso, el combate no fue llamado, ya tiene rounds o terminó."}, auth=True),
 )
 def set_match_inspection(match_id: Int4, payload: MatchInspectionUpdate, db: Session = Depends(get_db)):
-    return _phase_change(
-        db,
-        match_id,
-        "Solo se puede marcar la inspección con el torneo en curso",
-        lambda match: set_inspection(db, match, payload.red_inspected, payload.blue_inspected),
-    )
+    return read_match(db, commit_and_refresh(db, scoring.set_inspection(db, match_id, payload)))

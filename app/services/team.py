@@ -1,4 +1,5 @@
 import secrets
+from collections.abc import Sequence
 from functools import cache
 from typing import NamedTuple
 
@@ -11,6 +12,8 @@ from sqlalchemy.orm import Session
 
 from app.config import admin_credentials
 from app.models import TeamRole, TeamUser, TeamUserRole
+from app.schemas.team import TeamUserCreate, TeamUserUpdate
+from app.services.access import get_or_404
 
 _hasher = PasswordHasher()
 
@@ -71,16 +74,19 @@ def current_user(db: Session, username: str, team_token: bool = False) -> Curren
     return _as_current_user(user) if user and user.is_active else None
 
 
-def create_team_user(db: Session, username: str, password: str, roles: list[TeamRole]) -> TeamUser:
-    taken = HTTPException(status_code=409, detail="Ya existe un usuario con ese nombre")
-    if username.lower() == admin_credentials()[0].lower() or db.scalars(
-        select(TeamUser).where(func.lower(TeamUser.username) == username.lower())
-    ).first():
+def list_team_users(db: Session) -> Sequence[TeamUser]:
+    return db.scalars(select(TeamUser).order_by(TeamUser.id)).all()
+
+
+def create_team_user(db: Session, payload: TeamUserCreate) -> TeamUser:
+    taken = HTTPException(409, "Ya existe un usuario con ese nombre")
+    same_name = select(TeamUser).where(func.lower(TeamUser.username) == payload.username.lower())
+    if payload.username.lower() == admin_credentials()[0].lower() or db.scalars(same_name).first():
         raise taken
     user = TeamUser(
-        username=username,
-        password_hash=hash_password(password),
-        role_rows=[TeamUserRole(role=role) for role in roles],
+        username=payload.username,
+        password_hash=hash_password(payload.password),
+        role_rows=[TeamUserRole(role=role) for role in payload.roles],
     )
     db.add(user)
     try:
@@ -96,18 +102,12 @@ def _touch_only_the_role_rows_that_change(user: TeamUser, roles: list[TeamRole])
     user.role_rows += [TeamUserRole(role=role) for role in roles if role not in user.roles]
 
 
-def update_team_user(
-    db: Session,
-    user: TeamUser,
-    password: str | None = None,
-    roles: list[TeamRole] | None = None,
-    is_active: bool | None = None,
-) -> TeamUser:
-    if password is not None:
-        user.password_hash = hash_password(password)
-    if is_active is not None:
-        user.is_active = is_active
-    if roles is not None:
-        _touch_only_the_role_rows_that_change(user, roles)
-    db.flush()
+def update_team_user(db: Session, user_id: int, payload: TeamUserUpdate) -> TeamUser:
+    user = get_or_404(db, TeamUser, user_id)
+    if payload.password is not None:
+        user.password_hash = hash_password(payload.password)
+    if payload.is_active is not None:
+        user.is_active = payload.is_active
+    if payload.roles is not None:
+        _touch_only_the_role_rows_that_change(user, payload.roles)
     return user

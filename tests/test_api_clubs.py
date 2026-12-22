@@ -1,4 +1,4 @@
-import app.api.clubs
+from app.services import clubs
 
 NAME_TAKEN = "Ya existe un club con ese nombre"
 
@@ -33,9 +33,9 @@ def test_update_club(client, club):
 
 def test_name_taken_by_a_simultaneous_request_is_409_not_500(client, club, check_runs_before_the_rival_commits):
     rival = client.post("/api/v1/clubs", json={"name": "Dojang Norte"})
-    check_runs_before_the_rival_commits(app.api.clubs, "_ensure_name_is_free")
+    check_runs_before_the_rival_commits(clubs, "_require_free_name")
     created = client.post("/api/v1/clubs", json={"name": "Dojang Norte"})
-    check_runs_before_the_rival_commits(app.api.clubs, "_ensure_name_is_free")
+    check_runs_before_the_rival_commits(clubs, "_require_free_name")
     renamed = client.patch(f"/api/v1/clubs/{club['id']}", json={"name": "Dojang Norte"})
 
     assert rival.status_code == 201

@@ -1,14 +1,14 @@
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
-from app.api.lifecycle import require_tournament_status
-from app.api.tournaments import get_visible_tournament_or_404, lock_tournament_or_404
 from app.api_docs import TAG_CATEGORIES, errors
 from app.auth import ADMIN_ONLY, OPTIONAL_TOKEN, is_admin_request
 from app.database import get_db
-from app.models import TournamentStatus
-from app.schemas import CategoryStructureRead, CategoryStructureResult, CategoryStructureUpdate, Int4
-from app.services.category_structure import apply_structure, describe_structure, preview_categories
+from app.models import Tournament
+from app.schemas.base import Int4
+from app.schemas.categories import CategoryStructureRead, CategoryStructureResult, CategoryStructureUpdate
+from app.services import category_structure
+from app.services.access import get_visible_or_404
 
 router = APIRouter(prefix="/api/v1/tournaments", tags=[TAG_CATEGORIES])
 
@@ -25,7 +25,7 @@ router = APIRouter(prefix="/api/v1/tournaments", tags=[TAG_CATEGORIES])
     openapi_extra=OPTIONAL_TOKEN,
 )
 def get_category_structure(tournament_id: Int4, is_admin: bool = Depends(is_admin_request), db: Session = Depends(get_db)):
-    return describe_structure(get_visible_tournament_or_404(db, tournament_id, is_admin))
+    return category_structure.describe_structure(get_visible_or_404(db, Tournament, tournament_id, is_admin))
 
 
 @router.put(
@@ -50,12 +50,7 @@ def update_category_structure(
     validate_only: bool = Query(default=False, description="Si es `true`, valida y devuelve el resultado sin guardarlo."),
     db: Session = Depends(get_db),
 ):
-    tournament = lock_tournament_or_404(db, tournament_id)
-    require_tournament_status(
-        tournament, TournamentStatus.DRAFT, "La estructura de categorías solo se cambia con el torneo en preparación"
-    )
-    apply_structure(db, tournament, payload)
-    result = {**describe_structure(tournament), "categories": preview_categories(tournament)}
+    result = category_structure.replace_structure(db, tournament_id, payload)
     if validate_only:
         db.rollback()
     else:

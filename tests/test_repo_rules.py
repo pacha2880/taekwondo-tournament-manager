@@ -12,6 +12,7 @@ SOURCES = sorted(path for folder in ("app", "tests", "alembic", "scripts") for p
 DESTRUCTIVE_OPERATIONS = {"drop_table", "drop_column", "rename_table"}
 ACCEPTED_DESTRUCTIVE_MIGRATIONS = {"e5c7a3f90b18_drop_legacy_columns.py"}
 SIMULATION_HELPERS_THAT_READ_APP_CONSTANTS = {"generator.py"}
+SERVICES_THAT_COMMIT_IN_THEIR_OWN_BACKGROUND_SESSION = {"closing_emails.py", "outbox.py"}
 
 
 def _comments(path: Path) -> list[str]:
@@ -25,14 +26,22 @@ def _docstrings(path: Path) -> list[str]:
     return [docstring for node in nodes if (docstring := ast.get_docstring(node))]
 
 
-def _imports_app(path: Path) -> bool:
+def _imported_modules(path: Path) -> set[str]:
     imported = set()
     for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
         if isinstance(node, ast.ImportFrom):
-            imported.add(node.module or "")
+            imported.update({node.module or "", *(f"{node.module}.{alias.name}" for alias in node.names)})
         elif isinstance(node, ast.Import):
             imported.update(alias.name for alias in node.names)
-    return any(module.split(".")[0] == "app" for module in imported)
+    return imported
+
+
+def _imports_from(path: Path, package: str) -> bool:
+    return any(module == package or module.startswith(f"{package}.") for module in _imported_modules(path))
+
+
+def _methods_called(tree: ast.AST) -> set[str]:
+    return {node.func.attr for node in ast.walk(tree) if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)}
 
 
 def test_the_code_has_no_comments_or_docstrings():
@@ -43,9 +52,24 @@ def test_the_code_has_no_comments_or_docstrings():
 
 def test_the_simulator_does_not_import_the_code_it_judges():
     judges = [path for path in (ROOT / "tests" / "simulation").glob("*.py") if not path.name.startswith("test_")]
-    importers = {path.name for path in judges if _imports_app(path)}
+    importers = {path.name for path in judges if _imports_from(path, "app")}
 
     assert importers == SIMULATION_HELPERS_THAT_READ_APP_CONSTANTS
+
+
+def test_routers_only_translate_http():
+    routers = list((ROOT / "app" / "api").glob("*.py"))
+
+    assert [path.name for path in routers if _imports_from(path, "app.api")] == []
+    assert [path.name for path in routers if _imported_modules(path) & {"sqlalchemy", "sqlalchemy.select"}] == []
+
+
+def test_services_know_nothing_of_the_routers_and_leave_the_commit_to_them():
+    services = list((ROOT / "app" / "services").glob("*.py"))
+    committers = {path.name for path in services if "commit" in _methods_called(ast.parse(path.read_text(encoding="utf-8")))}
+
+    assert [path.name for path in services if _imports_from(path, "app.api") or _imports_from(path, "app.auth")] == []
+    assert committers == SERVICES_THAT_COMMIT_IN_THEIR_OWN_BACKGROUND_SESSION
 
 
 def test_migrations_only_add():
@@ -53,8 +77,7 @@ def test_migrations_only_add():
     for path in (ROOT / "alembic" / "versions").glob("*.py"):
         functions = [node for node in ast.parse(path.read_text(encoding="utf-8")).body if isinstance(node, ast.FunctionDef)]
         upgrade = next(function for function in functions if function.name == "upgrade")
-        called = {node.func.attr for node in ast.walk(upgrade) if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)}
-        if called & DESTRUCTIVE_OPERATIONS:
+        if _methods_called(upgrade) & DESTRUCTIVE_OPERATIONS:
             destructive.add(path.name)
 
     assert destructive == ACCEPTED_DESTRUCTIVE_MIGRATIONS

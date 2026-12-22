@@ -2,9 +2,8 @@ import json
 import threading
 import time
 
-from app.api import live
 from app.models import Area, Match, MatchStatus, Tournament, TournamentStatus
-from app.services import live_board
+from app.services import live_board, live_stream
 from tests.schedule_fixtures import *  # noqa: F403
 from tests.schedule_fixtures import SENSITIVE_FIELDS, iso, keys_of, place_in_queue, set_start
 
@@ -80,7 +79,7 @@ def test_combate_en_curso_cola_por_numero_rounds_cargados_etag_y_sin_datos_perso
     assert [m["id"] for m in anon_client.get(url).json()["areas"][0]["next_matches"]] == [final["id"]]
 
     close_the_stream_right_after_the_snapshot = 0
-    monkeypatch.setattr(live, "STREAM_MAX_SECONDS", close_the_stream_right_after_the_snapshot)
+    monkeypatch.setattr(live_stream, "STREAM_MAX_SECONDS", close_the_stream_right_after_the_snapshot)
     photo = anon_client.get(url).json()
     streamed = [data for _, data in _parse_sse(anon_client.get(f"{url}/stream").text)]
 
@@ -111,8 +110,8 @@ def test_el_stream_manda_el_snapshot_y_luego_solo_el_area_del_combate_que_cambio
     place_in_queue(db_session, areas[0].id, first["id"])
     place_in_queue(db_session, areas[1].id, second["id"])
     before = _snapshot(_test_db, category["tournament_id"])
-    monkeypatch.setattr(live, "CHANGE_CHECK_SECONDS", 0.02)
-    monkeypatch.setattr(live, "STREAM_MAX_SECONDS", 1.5)
+    monkeypatch.setattr(live_stream, "CHANGE_CHECK_SECONDS", 0.02)
+    monkeypatch.setattr(live_stream, "STREAM_MAX_SECONDS", 1.5)
     received = {}
 
     def read_stream():

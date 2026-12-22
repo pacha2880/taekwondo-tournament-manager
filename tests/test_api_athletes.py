@@ -3,8 +3,7 @@ import json
 import pytest
 from sqlalchemy import delete
 
-import app.api.athletes
-import app.services.athlete_updates
+from app.services import athletes
 from app.models import Category, Gender
 
 CI_TAKEN = "Ya existe un atleta con ese CI"
@@ -92,9 +91,9 @@ def test_ci_is_unique_ignoring_case_and_spaces_but_the_complement_makes_another_
 
 def test_ci_taken_by_a_simultaneous_request_is_409_not_500(client, club, athlete, check_runs_before_the_rival_commits):
     other = client.post("/api/v1/athletes", json=_athlete_payload(club, ci="7654321")).json()
-    check_runs_before_the_rival_commits(app.api.athletes, "ensure_ci_is_free")
+    check_runs_before_the_rival_commits(athletes, "_require_free_ci")
     created = client.post("/api/v1/athletes", json=_athlete_payload(club, name="Otra Más", ci="7654321"))
-    check_runs_before_the_rival_commits(app.services.athlete_updates, "ensure_ci_is_free")
+    check_runs_before_the_rival_commits(athletes, "_require_free_ci")
     updated = client.patch(f"/api/v1/athletes/{athlete['id']}", json={"ci": "7654321", "name": "Juan Cambiado"})
 
     assert (created.status_code, created.json()["detail"]) == (409, CI_TAKEN)

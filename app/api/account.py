@@ -1,33 +1,24 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Response
-from sqlalchemy import func, select
+from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
-from app.api.athletes import list_eligible_categories, save_athlete_update, save_new_athlete
-from app.api.clubs import get_club_or_404
-from app.api.registrations import select_registrations
 from app.api_docs import TAG_ACCOUNT, errors
-from app.database import get_db
-from app.models import Account, Athlete, Registration
-from app.schemas import (
-    AccountRead,
-    AthleteCreate,
-    AthleteRead,
-    AthleteSavedRead,
-    AthleteUpdate,
-    CategoryRead,
-    Int4,
-    RegistrationCreate,
-    RegistrationRead,
-)
-from app.services.accounts import MAX_ATHLETES_PER_ACCOUNT, owned_athlete_or_404, require_account
-from app.services.registration_rules import register_athlete, withdraw_registration_of_account
-from app.services.tournament_access import get_visible_tournament_or_404
+from app.auth import require_account
+from app.database import commit_and_refresh, get_db
+from app.models import Account, Tournament
+from app.schemas.accounts import AccountRead
+from app.schemas.athletes import AthleteCreate, AthleteRead, AthleteSavedRead, AthleteUpdate
+from app.schemas.base import Int4
+from app.schemas.categories import CategoryRead
+from app.schemas.registrations import RegistrationCreate, RegistrationRead
+from app.services import athletes, categories, registrations
+from app.services.access import get_visible_or_404
+from app.services.accounts import owned_athlete_or_404
 
 router = APIRouter(prefix="/api/v1/account", tags=[TAG_ACCOUNT])
 
-CI_TAKEN = "Ya existe un atleta con ese CI. Pídele al organizador que lo vincule a tu cuenta"
+
 SESSION_ERRORS = {
     403: "El correo de la cuenta no está verificado, o el token es del login del admin o del equipo (no de una cuenta).",
     503: "No se pudieron bajar las claves de Google para verificar el token.",
@@ -55,11 +46,7 @@ def read_my_account(account: Account = Depends(require_account)):
     responses=errors(SESSION_ERRORS, auth=True),
 )
 def list_my_athletes(account: Account = Depends(require_account), db: Session = Depends(get_db)):
-    return db.scalars(select(Athlete).where(Athlete.account_id == account.id).order_by(Athlete.name)).all()
-
-
-def _lock_the_account_so_new_athletes_are_counted_one_after_another(db: Session, account: Account) -> None:
-    db.refresh(account, with_for_update=True)
+    return athletes.list_athletes_of_account(db, account)
 
 
 @router.post(
@@ -74,12 +61,7 @@ def _lock_the_account_so_new_athletes_are_counted_one_after_another(db: Session,
     responses=errors({**SESSION_ERRORS, 404: "El club no existe.", 409: "Ya existe un atleta con ese CI."}, auth=True),
 )
 def create_my_athlete(payload: AthleteCreate, account: Account = Depends(require_account), db: Session = Depends(get_db)):
-    get_club_or_404(db, payload.club_id)
-    _lock_the_account_so_new_athletes_are_counted_one_after_another(db, account)
-    owned = db.scalar(select(func.count()).select_from(Athlete).where(Athlete.account_id == account.id))
-    if owned >= MAX_ATHLETES_PER_ACCOUNT:
-        raise HTTPException(status_code=422, detail=f"Una cuenta puede tener hasta {MAX_ATHLETES_PER_ACCOUNT} atletas")
-    return save_new_athlete(db, payload, CI_TAKEN, account_id=account.id)
+    return athletes.saved_athlete(db, commit_and_refresh(db, athletes.create_athlete(db, payload, account)))
 
 
 @router.get(
@@ -107,9 +89,9 @@ def list_my_athlete_eligible_categories(
     account: Account = Depends(require_account),
     db: Session = Depends(get_db),
 ):
-    owned_athlete_or_404(db, account, athlete_id)
-    get_visible_tournament_or_404(db, tournament_id, is_admin=False)
-    return list_eligible_categories(athlete_id, tournament_id, db)
+    athlete = owned_athlete_or_404(db, account, athlete_id)
+    get_visible_or_404(db, Tournament, tournament_id, is_admin=False)
+    return categories.eligible_categories(db, athlete, tournament_id)
 
 
 @router.patch(
@@ -144,7 +126,8 @@ def update_my_athlete(
     db: Session = Depends(get_db),
 ):
     athlete = owned_athlete_or_404(db, account, athlete_id)
-    return save_athlete_update(db, athlete, payload, confirm_withdrawal, CI_TAKEN, account=account)
+    moved, withdrawn = athletes.update_athlete(db, athlete, payload, confirm_withdrawal, account)
+    return athletes.saved_athlete(db, commit_and_refresh(db, athlete), moved, withdrawn)
 
 
 @router.get(
@@ -158,8 +141,7 @@ def update_my_athlete(
 def list_my_registrations(
     tournament_id: Int4 | None = None, account: Account = Depends(require_account), db: Session = Depends(get_db)
 ):
-    query = select_registrations(tournament_id).join(Athlete, Registration.athlete_id == Athlete.id)
-    return db.scalars(query.where(Athlete.account_id == account.id)).all()
+    return registrations.list_registrations_of_account(db, account, tournament_id)
 
 
 @router.post(
@@ -184,7 +166,7 @@ def create_my_registration(
     payload: RegistrationCreate, account: Account = Depends(require_account), db: Session = Depends(get_db)
 ):
     athlete = owned_athlete_or_404(db, account, payload.athlete_id)
-    return register_athlete(db, athlete, payload.category_id, by_account=account)
+    return commit_and_refresh(db, registrations.register_athlete(db, athlete, payload.category_id, by_account=account))
 
 
 @router.delete(
@@ -200,5 +182,5 @@ def create_my_registration(
     ),
 )
 def delete_my_registration(registration_id: Int4, account: Account = Depends(require_account), db: Session = Depends(get_db)):
-    withdraw_registration_of_account(db, account, registration_id)
-    return Response(status_code=204)
+    registrations.withdraw_registration_of_account(db, account, registration_id)
+    db.commit()

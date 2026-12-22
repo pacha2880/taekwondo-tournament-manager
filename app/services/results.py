@@ -5,9 +5,9 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session, joinedload, selectinload
 
 from app.models import Athlete, Bracket, Category, Club, Match, MatchStatus, Registration, Tournament
-from app.services.brackets import DISQUALIFIED_STATUSES
+from app.schemas.results import CategoryPodiumRead, ClubRankingRead, PodiumAthleteRead
 from app.services.poomsae import poomsae_medals
-from app.schemas import CategoryPodiumRead, ClubRankingRead, ExhibitionCandidateRead, PodiumAthleteRead
+from app.services.weigh_in import DISQUALIFIED_STATUSES
 
 Medals = tuple[int | None, int | None, int | None]
 NO_MEDALS: Medals = (None, None, None)
@@ -115,28 +115,6 @@ def list_podiums(db: Session, tournament: Tournament) -> list[CategoryPodiumRead
             without_fight=r.without_fight,
         )
         for r in results
-    ]
-
-
-def exhibition_candidates(db: Session, tournament: Tournament) -> list[ExhibitionCandidateRead]:
-    champions = [(r.category, r.medals[0]) for r in category_medals(load_categories(db, tournament)) if r.without_fight]
-    in_brackets = Counter(
-        athlete_id
-        for bracket in tournament.exhibition_brackets
-        for match in bracket.matches
-        if match.round_number == 1
-        for athlete_id in (match.athlete_red_id, match.athlete_blue_id)
-        if athlete_id is not None
-    )
-    athletes = podium_athletes(db, {athlete_id for _, athlete_id in champions})
-    return [
-        ExhibitionCandidateRead(
-            **athletes[athlete_id].model_dump(),
-            category_id=category.id,
-            category_name=category.name,
-            exhibition_brackets=in_brackets[athlete_id],
-        )
-        for category, athlete_id in champions
     ]
 
 

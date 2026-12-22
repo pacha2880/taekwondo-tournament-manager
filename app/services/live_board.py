@@ -6,11 +6,13 @@ from dataclasses import dataclass
 from functools import cached_property
 from typing import Literal
 
-from sqlalchemy import event, select
+from sqlalchemy import event, or_, select
 from sqlalchemy.orm import Session, selectinload
 
 from app.models import Athlete, Bracket, Category, Club, Match, MatchStatus, Tournament
-from app.schemas import LiveAreaRead, LiveBoardRead, MatchRead, ScheduledMatchRead, as_utc
+from app.schemas.areas import LiveAreaRead, LiveBoardRead
+from app.schemas.base import as_utc
+from app.schemas.matches import MatchRead, ScheduledMatchRead
 from app.services.brackets import fill_athlete_details
 from app.services.schedule import estimated_start_times
 
@@ -71,6 +73,25 @@ def load_matches(db: Session, statement) -> list[Match]:
             )
         )
     )
+
+
+def matches_of_athletes(db: Session, tournament: Tournament, athlete_ids) -> list[ScheduledMatchRead]:
+    matches = load_matches(
+        db,
+        select(Match)
+        .join(Bracket)
+        .where(
+            Bracket.tournament_id == tournament.id,
+            Match.status != MatchStatus.BYE,
+            or_(Match.athlete_red_id.in_(athlete_ids), Match.athlete_blue_id.in_(athlete_ids)),
+        )
+        .order_by(Match.area_id.is_(None), Match.area_id, Match.queue_position, Match.round_number, Match.id),
+    )
+    return scheduled_match_reads(db, tournament, matches)
+
+
+def matches_of_club(db: Session, tournament: Tournament, club_id: int) -> list[ScheduledMatchRead]:
+    return matches_of_athletes(db, tournament, select(Athlete.id).where(Athlete.club_id == club_id))
 
 
 def _fill_athlete_details(db: Session, matches: list[Match], reads: list[ScheduledMatchRead]) -> None:

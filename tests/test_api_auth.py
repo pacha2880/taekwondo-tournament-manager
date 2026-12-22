@@ -1,7 +1,6 @@
 from datetime import datetime, timedelta, timezone
 
 import jwt
-import pytest
 
 from app.auth import ALGORITHM, TOKEN_TTL, create_access_token
 from app.config import secret_key

@@ -35,9 +35,15 @@ def get_db():
         db.close()
 
 
-def commit_or_raise_what_was_taken_meanwhile(db: Session, recheck_what_must_be_free: Callable[[], None]) -> None:
+def commit_and_refresh(db: Session, row: Base) -> Base:
+    db.commit()
+    db.refresh(row)
+    return row
+
+
+def flush_or_raise_what_was_taken_meanwhile(db: Session, recheck_what_must_be_free: Callable[[], None]) -> None:
     try:
-        db.commit()
+        db.flush()
     except IntegrityError:
         db.rollback()
         recheck_what_must_be_free()

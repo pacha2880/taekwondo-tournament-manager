@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from app.api import tournaments as tournaments_api
+from app.services import tournaments
 from tests.simulation.generator import generate_tournament
 from tests.simulation.corrections import CorrectingSimulation as Simulation
 
@@ -24,11 +24,11 @@ def seeds_to_run() -> list[int]:
 
 @pytest.fixture()
 def seeded_draw(monkeypatch):
-    generate_bracket = tournaments_api.generate_bracket
+    generate_bracket = tournaments.generate_bracket
 
     def _seed(seed: int) -> None:
         rng = random.Random(f"draw-{seed}")
-        monkeypatch.setattr(tournaments_api, "generate_bracket", lambda db, category: generate_bracket(db, category, rng=rng))
+        monkeypatch.setattr(tournaments, "generate_bracket", lambda db, category: generate_bracket(db, category, rng=rng))
 
     return _seed
 

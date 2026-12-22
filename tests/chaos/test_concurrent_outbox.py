@@ -7,7 +7,7 @@ import pytest
 from sqlalchemy import select
 
 from app.models import OutboxEmail, OutboxStatus
-from app.services.mailer import enqueue, send_pending
+from app.services.outbox import enqueue, send_pending
 from tests.conftest import database_is_sqlite
 
 pytestmark = [

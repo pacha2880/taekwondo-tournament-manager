@@ -2,19 +2,12 @@ from fastapi import HTTPException
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.models import Area, Bracket, Category, Match, MatchStatus, Tournament
-from app.schemas import ScheduledMatchRead
+from app.models import Area, Bracket, Match, MatchStatus, Tournament, TournamentStatus
+from app.schemas.matches import ScheduledMatchRead
+from app.services.access import area_of_tournament_or_422, lock_and_reread_or_404, require_status
 from app.services.live_board import scheduled_match_reads
 
-DEFAULT_AREAS = [("Área 1", "#1E88E5"), ("Área 2", "#43A047")]
-
-
-def add_default_areas(tournament: Tournament) -> None:
-    tournament.areas = [Area(name=name, color=color) for name, color in DEFAULT_AREAS]
-
-
-def is_pending(match: Match) -> bool:
-    return match.status == MatchStatus.PENDING and not match.round_scores
+NOT_IN_PROGRESS = "La cola solo se mueve y se reordena con el torneo en curso"
 
 
 def area_queue(db: Session, area_id: int) -> list[Match]:
@@ -40,11 +33,11 @@ def area_loads(db: Session, areas: list[Area]) -> dict[int, int]:
     return loads
 
 
-def _least_loaded(loads: dict[int, int]) -> int:
+def least_loaded(loads: dict[int, int]) -> int:
     return min(loads, key=lambda area_id: (loads[area_id], area_id))
 
 
-def _append_to_queue(db: Session, matches: list[Match], area: Area) -> None:
+def append_to_queue(db: Session, matches: list[Match], area: Area) -> None:
     old_area_ids = {match.area_id for match in matches}
     for match in matches:
         match.area_id = None
@@ -78,7 +71,7 @@ def distribute_matches(db: Session, tournament: Tournament) -> None:
             loads[categories[category_id].area_id] += len(matches)
     unassigned = [category_id for category_id in by_category if categories[category_id].area_id is None]
     for category_id in sorted(unassigned, key=lambda category_id: (-len(by_category[category_id]), category_id)):
-        area_id = _least_loaded(loads)
+        area_id = least_loaded(loads)
         categories[category_id].area_id = area_id
         loads[area_id] += len(by_category[category_id])
 
@@ -103,89 +96,31 @@ def enqueue_exhibition(db: Session, bracket: Bracket, area: Area | None) -> None
     )
     if area is None:
         tournament = bracket.tournament
-        area = db.get(Area, _least_loaded(area_loads(db, tournament.areas)))
-    _append_to_queue(db, matches, area)
+        area = db.get(Area, least_loaded(area_loads(db, tournament.areas)))
+    append_to_queue(db, matches, area)
 
 
-def assign_category_areas(db: Session, categories: list[Category], area: Area | None) -> list[Category]:
-    area_id = area.id if area else None
-    changed = [category for category in categories if category.area_id != area_id]
-    for category in changed:
-        category.area_id = area_id
-    if area is not None and changed:
-        db.flush()
-        to_move = list(
-            db.scalars(
-                select(Match)
-                .join(Bracket, Match.bracket_id == Bracket.id)
-                .where(
-                    Bracket.category_id.in_([category.id for category in changed]),
-                    Match.status == MatchStatus.PENDING,
-                    ~Match.round_scores.any(),
-                    Match.area_id.is_not(None),
-                    Match.area_id != area.id,
-                )
-                .order_by(Match.area_id, Match.queue_position)
-            )
-        )
-        if to_move:
-            _append_to_queue(db, to_move, area)
-    return changed
+def move_match(db: Session, match_id: int, area_id: int) -> Match:
+    match, tournament = lock_and_reread_or_404(db, Match, match_id)
+    require_status(tournament, TournamentStatus.IN_PROGRESS, NOT_IN_PROGRESS)
+    area = area_of_tournament_or_422(db, tournament, area_id)
+    if match.area_id is None or not match.not_started:
+        raise HTTPException(409, "Solo se puede mover un combate pendiente de la cola, sin rounds cargados")
+    append_to_queue(db, [match], area)
+    return match
 
 
-def move_match(db: Session, match: Match, area: Area) -> None:
-    if match.area_id is None or not is_pending(match):
-        raise HTTPException(status_code=409, detail="Solo se puede mover un combate pendiente de la cola, sin rounds cargados")
-    _append_to_queue(db, [match], area)
-
-
-def reorder_queue(db: Session, area: Area, match_ids: list[int]) -> None:
-    db.get(Area, area.id, populate_existing=True, with_for_update=True)
-    pending = [match for match in area_queue(db, area.id) if is_pending(match)]
+def reorder_queue(db: Session, area_id: int, match_ids: list[int]) -> None:
+    area, tournament = lock_and_reread_or_404(db, Area, area_id)
+    require_status(tournament, TournamentStatus.IN_PROGRESS, NOT_IN_PROGRESS)
+    pending = [match for match in area_queue(db, area.id) if match.not_started]
     if sorted(match_ids) != sorted(match.id for match in pending):
-        raise HTTPException(
-            status_code=422, detail="`match_ids` tiene que ser exactamente los combates pendientes del área, sin rounds"
-        )
+        raise HTTPException(422, "`match_ids` tiene que ser exactamente los combates pendientes del área, sin rounds")
     by_id = {match.id: match for match in pending}
     for position, match_id in zip(sorted(match.queue_position for match in pending), match_ids):
         by_id[match_id].queue_position = position
 
 
-def _forget_collections_read_before_moving_so_the_delete_does_not_touch_them(db: Session, area: Area) -> None:
-    db.expire(area)
-
-
-def delete_area(db: Session, area: Area) -> None:
-    others = [other for other in area.tournament.areas if other.id != area.id]
-    if not others:
-        raise HTTPException(status_code=409, detail="No se puede borrar la única área del torneo")
-    queue = area_queue(db, area.id)
-    if any(match.in_combat for match in queue):
-        raise HTTPException(status_code=409, detail="El área tiene un combate en curso: no se puede borrar")
-    for category in area.categories:
-        category.area_id = None
-    loads = area_loads(db, others)
-    areas = {other.id: other for other in others}
-    by_bracket: dict[int, list[Match]] = {}
-    for match in queue:
-        if is_pending(match):
-            by_bracket.setdefault(match.bracket_id, []).append(match)
-        else:
-            match.area_id = None
-            match.queue_position = None
-    for bracket_id, matches in by_bracket.items():
-        target_id = _least_loaded(loads)
-        loads[target_id] += len(matches)
-        category_id = db.get(Bracket, bracket_id).category_id
-        if category_id is not None:
-            db.get(Category, category_id).area_id = target_id
-        _append_to_queue(db, matches, areas[target_id])
-    db.flush()
-    _forget_collections_read_before_moving_so_the_delete_does_not_touch_them(db, area)
-    db.delete(area)
-
-
-def read_queue(db: Session, matches: list[Match]) -> list[ScheduledMatchRead]:
-    if not matches:
-        return []
-    return scheduled_match_reads(db, matches[0].bracket.tournament, matches)
+def read_queue(db: Session, area_id: int) -> list[ScheduledMatchRead]:
+    matches = area_queue(db, area_id)
+    return scheduled_match_reads(db, matches[0].bracket.tournament, matches) if matches else []

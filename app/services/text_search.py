@@ -1,11 +1,6 @@
 import unicodedata
 from collections.abc import Callable, Sequence
 
-from sqlalchemy import select
-from sqlalchemy.orm import Session
-
-from app.models import Athlete
-
 
 def fold(text: str) -> str:
     without_accents = "".join(c for c in unicodedata.normalize("NFD", text) if not unicodedata.combining(c))
@@ -17,7 +12,3 @@ def matching(items: Sequence, query: str | None, texts: Callable[..., tuple[str 
     if not needle:
         return items
     return [item for item in items if any(needle in fold(text or "") for text in texts(item))]
-
-
-def search_athletes(db: Session, query: str | None) -> Sequence[Athlete]:
-    return matching(db.scalars(select(Athlete).order_by(Athlete.name)).all(), query, lambda a: (a.name, a.ci))

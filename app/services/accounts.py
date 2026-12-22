@@ -1,37 +1,15 @@
-from fastapi import Depends, HTTPException
-from sqlalchemy import select
+from fastapi import HTTPException
+from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.auth import token_claims, oauth2_scheme
-from app.config import firebase_project_id
-from app.database import get_db
-from app.models import Account, Athlete, Registration
 from app.clock import utc_now_naive
-from app.services.athlete_search import fold, matching
-from app.services.firebase_auth import FirebaseIdentity, SigningKey, get_signing_key, is_firebase_token, unauthorized, verify_id_token
+from app.models import Account, Athlete, Registration
+from app.services.access import not_found
+from app.services.firebase_auth import FirebaseIdentity
+from app.services.text_search import fold, matching
 
 MAX_ATHLETES_PER_ACCOUNT = 200
-
-
-def require_account(
-    token: str | None = Depends(oauth2_scheme),
-    db: Session = Depends(get_db),
-    signing_key: SigningKey = Depends(get_signing_key),
-) -> Account:
-    if token is None:
-        raise unauthorized("No autenticado: falta el token de acceso")
-    if not is_firebase_token(token):
-        token_claims(token)
-        raise HTTPException(status_code=403, detail="Esta acción es solo para cuentas")
-    identity = verify_id_token(token, firebase_project_id(), signing_key)
-    if not identity.email_verified:
-        raise HTTPException(status_code=403, detail="Verifica tu correo para continuar")
-    account = account_for_identity(db, identity)
-    db.commit()
-    if not account.is_active:
-        raise unauthorized()
-    return account
 
 
 def _account_by_uid(db: Session, uid: str) -> Account | None:
@@ -55,7 +33,7 @@ def account_for_identity(db: Session, identity: FirebaseIdentity) -> Account:
 def owned_athlete_or_404(db: Session, account: Account, athlete_id: int) -> Athlete:
     athlete = db.scalar(select(Athlete).where(Athlete.id == athlete_id, Athlete.account_id == account.id))
     if athlete is None:
-        raise HTTPException(status_code=404, detail="Atleta no encontrado")
+        raise not_found(Athlete)
     return athlete
 
 
@@ -66,22 +44,17 @@ def owned_registration_or_404(db: Session, account: Account, registration_id: in
         .where(Registration.id == registration_id, Athlete.account_id == account.id)
     )
     if registration is None:
-        raise HTTPException(status_code=404, detail="Inscripción no encontrada")
+        raise not_found(Registration)
     return registration
+
+
+def lock_account_with_room_for_one_more_athlete(db: Session, account: Account) -> None:
+    db.refresh(account, with_for_update=True)
+    owned = db.scalar(select(func.count()).select_from(Athlete).where(Athlete.account_id == account.id))
+    if owned >= MAX_ATHLETES_PER_ACCOUNT:
+        raise HTTPException(422, f"Una cuenta puede tener hasta {MAX_ATHLETES_PER_ACCOUNT} atletas")
 
 
 def search_accounts(db: Session, query: str | None) -> list[Account]:
     accounts = sorted(db.scalars(select(Account)).all(), key=lambda a: (fold(a.email), a.id))
     return matching(accounts, query, lambda a: (a.email, a.name))
-
-
-def link_athlete(db: Session, athlete: Athlete, account: Account) -> Athlete:
-    athlete.account_id = account.id
-    db.flush()
-    return athlete
-
-
-def unlink_athlete(db: Session, athlete: Athlete) -> Athlete:
-    athlete.account_id = None
-    db.flush()
-    return athlete

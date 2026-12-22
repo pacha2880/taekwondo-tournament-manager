@@ -1,5 +1,3 @@
-import pytest
-
 from app.models import Match, MatchPhase
 from tests.queue_scene import (
     areas_of,

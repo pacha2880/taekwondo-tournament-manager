@@ -91,7 +91,7 @@ def is_firebase_token(token: str) -> bool:
 
 
 def unauthorized(detail: str = "Token inválido") -> HTTPException:
-    return HTTPException(status_code=401, detail=detail, headers={"WWW-Authenticate": "Bearer"})
+    return HTTPException(401, detail, headers={"WWW-Authenticate": "Bearer"})
 
 
 def _is_past_or_now(timestamp: Any, now: float) -> bool:
@@ -114,7 +114,7 @@ def verify_id_token(
     except KeyError:
         raise unauthorized() from None
     except SigningKeysUnavailable:
-        raise HTTPException(status_code=503, detail="No se pudo verificar la sesión; intenta de nuevo") from None
+        raise HTTPException(503, "No se pudo verificar la sesión; intenta de nuevo") from None
     try:
         claims = jwt.decode(
             token,

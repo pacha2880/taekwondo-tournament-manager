@@ -2,12 +2,13 @@ import random
 from collections import Counter
 from typing import NamedTuple
 
+from fastapi import HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.models import FINAL_MATCH_STATUSES, Athlete, Bracket, Category, Match, MatchStatus, Registration, Tournament, WeighInStatus
-
-DISQUALIFIED_STATUSES = (WeighInStatus.DISQUALIFIED, WeighInStatus.NO_SHOW)
+from app.models import FINAL_MATCH_STATUSES, Athlete, Bracket, Category, Match, MatchStatus, Registration, Tournament
+from app.schemas.matches import BracketRead, MatchRead
+from app.services.weigh_in import DISQUALIFIED_STATUSES
 
 
 class NotEnoughAthletes(Exception):
@@ -181,6 +182,25 @@ def fill_athlete_details(db: Session, category_id: int | None, match_reads: list
         match_read.winner_name = names.get(match_read.winner_id)
         match_read.athlete_red_disqualified = match_read.athlete_red_id in disqualified
         match_read.athlete_blue_disqualified = match_read.athlete_blue_id in disqualified
+
+
+def read_match(db: Session, match: Match) -> MatchRead:
+    read = MatchRead.model_validate(match)
+    fill_athlete_details(db, match.bracket.category_id, [read])
+    return read
+
+
+def read_bracket(db: Session, bracket: Bracket) -> BracketRead:
+    read = BracketRead.model_validate(bracket)
+    fill_athlete_details(db, bracket.category_id, read.matches)
+    return read
+
+
+def bracket_of_category_or_404(db: Session, category_id: int) -> Bracket:
+    bracket = db.scalar(select(Bracket).where(Bracket.category_id == category_id))
+    if bracket is None:
+        raise HTTPException(404, "Esta categoría todavía no tiene una llave")
+    return bracket
 
 
 def generate_bracket(db: Session, category: Category, rng: random.Random | None = None) -> Bracket:
