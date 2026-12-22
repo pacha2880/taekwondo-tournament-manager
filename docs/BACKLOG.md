@@ -71,4 +71,3 @@ bloquea un torneo real, **M** molesta, **B** es menor.
   cabecera de `firebase_auth` y los 404 tras un bloqueo.
 - El simulador de cuentas modela una sola inscripción por atleta, de combate; la de poomsae la cubren el de modalidades
   y los tests de la API. Falta también correr el simulador por HTTP contra `dev`.
-- `requirements.txt` lleva `pytest` a la imagen de producción.
