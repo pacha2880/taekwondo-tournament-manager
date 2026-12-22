@@ -5,6 +5,7 @@ import pytest
 from argon2 import PasswordHasher
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, select
+from sqlalchemy.engine import make_url
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
@@ -35,8 +36,15 @@ def database_is_sqlite() -> bool:
     return os.environ.get("DATABASE_URL", "sqlite:///:memory:").startswith("sqlite")
 
 
+def refuse_to_wipe_a_database_that_is_not_for_tests(database_url: str) -> None:
+    name = make_url(database_url).database or ""
+    if not database_is_sqlite() and not name.endswith("_test"):
+        pytest.exit(f"La suite borra todas las tablas: DATABASE_URL apunta a «{name}» y tiene que terminar en _test.", returncode=2)
+
+
 def open_test_database():
     database_url = os.environ.get("DATABASE_URL", "sqlite:///:memory:")
+    refuse_to_wipe_a_database_that_is_not_for_tests(database_url)
     is_sqlite = database_is_sqlite()
 
     if is_sqlite:

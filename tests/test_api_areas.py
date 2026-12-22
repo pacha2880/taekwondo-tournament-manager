@@ -29,7 +29,7 @@ def assign(client, tournament_id, area_id, **selector):
     return resp.json()
 
 
-def test_areas_caso_3_las_areas_salen_ordenadas_por_id_y_son_publicas_salvo_en_draft(
+def test_las_areas_salen_ordenadas_por_id_y_son_publicas_salvo_en_draft(
     anon_client, client, draft_tournament, set_tournament_status
 ):
     url = f"/api/v1/tournaments/{draft_tournament['id']}/areas"
@@ -44,7 +44,7 @@ def test_areas_caso_3_las_areas_salen_ordenadas_por_id_y_son_publicas_salvo_en_d
     assert anon_client.get(url).status_code == 200
 
 
-def test_areas_caso_4_y_asignacion_caso_9_se_crea_un_area_y_se_asignan_categorias_en_cualquier_estado(
+def test_se_crea_un_area_y_se_asignan_categorias_en_cualquier_estado(
     client, draft_tournament, set_tournament_status
 ):
     for number, status in enumerate(STATES, start=3):
@@ -59,7 +59,7 @@ def test_areas_caso_4_y_asignacion_caso_9_se_crea_un_area_y_se_asignan_categoria
         assign(client, draft_tournament["id"], resp.json()["id"], gender="female")
 
 
-def test_areas_caso_4_y_asignacion_caso_9_sin_token_es_401_y_torneo_inexistente_404(anon_client, client):
+def test_sin_token_es_401_y_torneo_inexistente_404(anon_client, client):
     selector = {"area_id": None, "gender": "male"}
 
     assert anon_client.post("/api/v1/tournaments/1/areas", json=AREA_3).status_code == 401
@@ -68,7 +68,7 @@ def test_areas_caso_4_y_asignacion_caso_9_sin_token_es_401_y_torneo_inexistente_
     assert client.put("/api/v1/tournaments/9999/category-areas", json=selector).status_code == 404
 
 
-def test_areas_casos_5_a_9_nombre_unico_por_torneo_cuerpo_valido_patch_parcial_y_borrado(client, draft_tournament):
+def test_nombre_unico_por_torneo_cuerpo_valido_patch_parcial_y_borrado(client, draft_tournament):
     url = f"/api/v1/tournaments/{draft_tournament['id']}/areas"
     first, second = areas_of(client, draft_tournament["id"])
     other = client.post("/api/v1/tournaments", json={"name": "Otra", "date": "2026-11-20", "location": "X"}).json()
@@ -111,7 +111,7 @@ def start_with(client, tournament, find_category, set_tournament_status, athlete
     return categories
 
 
-def test_areas_casos_10_13_y_14_al_borrar_un_area_en_combate_bloquea_llamado_conserva_fase_y_terminado_queda_sin_area(
+def test_al_borrar_un_area_en_combate_bloquea_llamado_conserva_fase_y_terminado_queda_sin_area(
     client, tournament, find_category, set_tournament_status, score_rounds, db_session
 ):
     a1, a2 = areas_of(client, tournament["id"])
@@ -147,7 +147,7 @@ def test_areas_casos_10_13_y_14_al_borrar_un_area_en_combate_bloquea_llamado_con
     assert played["id"] not in moved
 
 
-def test_areas_caso_11_al_borrar_un_area_cada_categoria_va_al_area_de_menor_carga(
+def test_al_borrar_un_area_cada_categoria_va_al_area_de_menor_carga(
     client, tournament, find_category, set_tournament_status
 ):
     a1, a2 = areas_of(client, tournament["id"])
@@ -178,7 +178,7 @@ def test_areas_caso_11_al_borrar_un_area_cada_categoria_va_al_area_de_menor_carg
     assert (areas[x["id"]], areas[y["id"]]) == (a3["id"], a2["id"])
 
 
-def test_areas_caso_12_una_llave_de_exhibicion_pendiente_se_mueve_entera(
+def test_una_llave_de_exhibicion_pendiente_se_mueve_entera(
     client, tournament, find_category, set_tournament_status
 ):
     a1, a2 = areas_of(client, tournament["id"])
@@ -195,7 +195,7 @@ def test_areas_caso_12_una_llave_de_exhibicion_pendiente_se_mueve_entera(
     assert_contiguous(queue)
 
 
-def test_areas_caso_15_antes_de_iniciar_las_categorias_asignadas_quedan_sin_area_y_se_reparten_al_iniciar(
+def test_antes_de_iniciar_las_categorias_asignadas_quedan_sin_area_y_se_reparten_al_iniciar(
     client, tournament, find_category, set_tournament_status
 ):
     a1, a2 = areas_of(client, tournament["id"])
@@ -211,7 +211,7 @@ def test_areas_caso_15_antes_de_iniciar_las_categorias_asignadas_quedan_sin_area
     assert len(queue_of(client, a2["id"])) == 3
 
 
-def test_asignacion_casos_1_a_6_y_8_se_asigna_por_division_genero_filtros_combinados_o_ids_y_null_quita_el_area(
+def test_se_asigna_por_division_genero_filtros_combinados_o_ids_y_null_quita_el_area(
     client, draft_tournament
 ):
     tournament_id = draft_tournament["id"]
@@ -250,7 +250,7 @@ def test_asignacion_casos_1_a_6_y_8_se_asigna_por_division_genero_filtros_combin
     assert {c["id"] for c in listed() if c["area_id"] == a1["id"]} == set(ids)
 
 
-def test_asignacion_casos_6_y_7_sin_selector_con_los_dos_o_con_ids_ajenos_es_422_y_no_cambia_nada(client, draft_tournament):
+def test_sin_selector_con_los_dos_o_con_ids_ajenos_es_422_y_no_cambia_nada(client, draft_tournament):
     a1, _ = areas_of(client, draft_tournament["id"])
     other = client.post("/api/v1/tournaments", json={"name": "Otra", "date": "2026-11-20", "location": "X"}).json()
     foreign_area = areas_of(client, other["id"])[0]
@@ -286,7 +286,7 @@ def area_scene(client, tournament, find_category, set_tournament_status, x_count
     return a1, a2, x, z, categories["C"]
 
 
-def test_asignacion_casos_10_y_13_en_curso_los_pendientes_pasan_al_final_de_la_nueva_area_y_la_misma_area_no_cambia_nada(
+def test_en_curso_los_pendientes_pasan_al_final_de_la_nueva_area_y_la_misma_area_no_cambia_nada(
     client, tournament, find_category, set_tournament_status
 ):
     a1, a2, x, z, w = area_scene(client, tournament, find_category, set_tournament_status)
@@ -307,7 +307,7 @@ def test_asignacion_casos_10_y_13_en_curso_los_pendientes_pasan_al_final_de_la_n
     assert_contiguous(queue_of(client, a1["id"]))
 
 
-def test_asignacion_casos_11_y_12_un_combate_en_combate_o_terminado_se_queda_en_su_area(
+def test_un_combate_en_combate_o_terminado_se_queda_en_su_area(
     client, tournament, find_category, set_tournament_status, score_rounds
 ):
     a1, a2, x, z, w = area_scene(client, tournament, find_category, set_tournament_status, x_count=4)

@@ -26,7 +26,7 @@ def _snapshot(_test_db, tournament_id):
     return live_board.get_snapshot(tournament_id, _test_db)
 
 
-def test_casos_1_5_y_7_la_foto_trae_el_torneo_y_cada_area_sin_combates_antes_de_iniciar(
+def test_la_foto_trae_el_torneo_y_cada_area_sin_combates_antes_de_iniciar(
     client, anon_client, tournament, areas
 ):
     url = _live_url(tournament["id"])
@@ -43,7 +43,7 @@ def test_casos_1_5_y_7_la_foto_trae_el_torneo_y_cada_area_sin_combates_antes_de_
     assert anon_client.get(url, headers={"If-None-Match": resp.headers["etag"]}).status_code == 304
 
 
-def test_casos_2_a_5_y_12_combate_en_curso_cola_por_numero_rounds_cargados_etag_y_sin_datos_personales(
+def test_combate_en_curso_cola_por_numero_rounds_cargados_etag_y_sin_datos_personales(
     client, anon_client, db_session, semifinals, areas, category, score_rounds, monkeypatch
 ):
     first, second, final = semifinals
@@ -87,7 +87,7 @@ def test_casos_2_a_5_y_12_combate_en_curso_cola_por_numero_rounds_cargados_etag_
     assert streamed and not SENSITIVE_FIELDS & (set(keys_of(photo)) | set(keys_of(streamed)))
 
 
-def test_caso_6_un_torneo_en_preparacion_sin_token_o_inexistente_es_404_y_un_id_inexistente_se_recuerda(
+def test_un_torneo_en_preparacion_sin_token_o_inexistente_es_404_y_un_id_inexistente_se_recuerda(
     client, anon_client, draft_tournament, monkeypatch
 ):
     board_builds = []
@@ -104,7 +104,7 @@ def test_caso_6_un_torneo_en_preparacion_sin_token_o_inexistente_es_404_y_un_id_
     assert client.get(url).status_code == 200
 
 
-def test_caso_8_el_stream_manda_el_snapshot_y_luego_solo_el_area_del_combate_que_cambio(
+def test_el_stream_manda_el_snapshot_y_luego_solo_el_area_del_combate_que_cambio(
     client, db_session, _test_db, anon_client, semifinals, areas, category, score_rounds, monkeypatch
 ):
     first, second, _ = semifinals
@@ -140,7 +140,7 @@ def _commit_and_snapshot(db_session, _test_db, tournament_id, name):
     return _snapshot(_test_db, tournament_id)
 
 
-def test_casos_8_9_y_10_snapshot_completo_al_conectar_al_cambiar_areas_o_estado_y_al_quedar_atras_de_la_cache(
+def test_snapshot_completo_al_conectar_al_cambiar_areas_o_estado_y_al_quedar_atras_de_la_cache(
     db_session, _test_db, category, monkeypatch
 ):
     tournament_id = category["tournament_id"]

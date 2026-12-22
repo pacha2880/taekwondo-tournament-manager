@@ -1,94 +1,25 @@
 ---
 name: release
-description: Prepara la liberación de una versión nueva (SemVer) en dev — sube app/version.py, cierra [Unreleased] del CHANGELOG, corre los tests en SQLite (Postgres lo corre el CI del PR) y deja los comandos del PR y del tag. Usar cuando el usuario pide liberar, cerrar o sacar una versión.
+description: Prepara una versión nueva en dev (número, CHANGELOG y PR a main) y deja a Pacha los pasos del merge y el tag. Usar cuando pida liberar, cerrar o sacar una versión.
 ---
 
-# Liberar una versión
+# Publicar una versión
 
-El resultado es **un único commit `chore: versión X.Y.Z` en `dev`**, que es el último del PR
-`dev` → `main`. El asistente nunca toca `main` ni crea el tag: eso lo hace el usuario después
-del merge.
+El merge a `main` es el deploy a producción: lo hace Pacha, igual que el tag. Esto lo deja listo.
 
-## 1. Verificar el punto de partida
-
-- Rama actual `dev` y árbol limpio (`git status`). Si hay cambios sin commitear, **parar** y
-  preguntar: el commit de versión no lleva otros cambios.
-- `git fetch` y confirmar que `dev` no está detrás de `origin/dev`.
-- Leer `git log --oneline origin/main..dev` y la sección `[Unreleased]` de `CHANGELOG.md`.
-  Si algún commit visible no tiene su línea en el changelog, avisar antes de seguir. Si
-  `[Unreleased]` está vacío, no hay nada que liberar.
-
-## 2. Elegir el número
-
-Partir de la última versión de `git tag` y de `app/version.py`. Dentro de `0.x`:
-
-- **minor** (`0.Y+1.0`): cualquier cambio incompatible (`feat!:`, entradas «Incompatible» en
-  el changelog) o funcionalidad nueva.
-- **patch** (`0.Y.Z+1`): solo correcciones.
-
-Proponer el número con una línea de justificación y **esperar confirmación** del usuario.
-
-Si es **minor**, antes de seguir auditar la documentación (unos 20 minutos, solo lectura) y mostrar los hallazgos;
-el usuario decide cuáles se corrigen, en commits aparte antes del de versión:
-
-- Duplicados y contradicciones entre `CLAUDE.md`, `.claude/`, `README.md`, `docs/DECISIONS.md` y `docs/BACKLOG.md`,
-  y contra el código. Reglas de `CLAUDE.md` que ya no sirven.
-- Con el permiso del usuario, un subagente nuevo responde «¿cómo libero una versión?» desde `CLAUDE.md`: qué leyó,
-  qué adivinó y qué se contradice.
-
-Si dos releases minor seguidos no encuentran nada, proponer quitar este paso.
-
-## 3. Editar
-
-- `app/version.py`: `__version__ = "X.Y.Z"`.
-- `CHANGELOG.md`:
-  - Renombrar `## [Unreleased]` a `## [X.Y.Z] - AAAA-MM-DD` (fecha de hoy) y agregar arriba
-    un `## [Unreleased]` vacío.
-  - Links del final: `[Unreleased]` pasa a comparar `vX.Y.Z...HEAD`, y se agrega
-    `[X.Y.Z]: .../compare/vANTERIOR...vX.Y.Z` arriba del link de la versión anterior.
-
-## 4. Tests
-
-SQLite, obligatorio:
-
-```bash
-.venv/bin/pytest -q
-```
-
-Postgres lo corre el CI en el PR (job `pytest-postgres`). Solo si el CI no está disponible,
-correrlo en local como respaldo, **siempre contra `taekwondo_test`** (la suite borra todas las
-tablas; crear la base una vez según `README.md`):
-
-```bash
-./dev.sh start
-DATABASE_URL="postgresql+psycopg://taekwondo:taekwondo@localhost:5432/taekwondo_test" .venv/bin/pytest -q
-```
-
-## 5. Commit
-
-Mostrar el diff, `git commit -m "chore: versión X.Y.Z"` y push a `origin dev`.
-
-## 6. Mensaje final
-
-1. Recordar que el usuario abre y mergea el PR `dev` → `main` con **merge normal** (merge
-   commit, sin squash ni rebase). El PR no se puede mergear hasta que `pytest` y
-   `pytest-postgres` estén en verde. El merge es el deploy a producción.
-2. **Después del merge**, los comandos del tag, cada uno en su propio bloque `bash`:
+1. **Comparar** `git log --oneline origin/main..origin/dev` con `[Unreleased]` de `CHANGELOG.md`. Todo lo visible tiene que estar;
+   si está vacío, no hay versión.
+2. **Proponer el número y esperar su sí.** En `0.x`: minor si hay algo nuevo o incompatible; patch si son solo arreglos.
+3. **Leer los documentos contra el código** si es un minor: qué dice algo que ya no es cierto. Se corrige en un PR aparte.
+4. **Un commit** `chore: versión X.Y.Z` en una rama, con PR a `dev`:
+   - `app/version.py`;
+   - `CHANGELOG.md`: `[Unreleased]` pasa a `[X.Y.Z] - AAAA-MM-DD`, arriba queda uno vacío, y se suman los enlaces del final.
+     Las versiones publicadas anteriores a la última se quitan: están en su tag.
+5. **Correr el caos largo** contra Postgres (README, «Probar») y abrir el PR `dev` → `main`.
+6. **Dejarle los pasos:** mergear con merge commit y el CI en verde; ver la versión nueva en `/health`; y después
 
    ```bash
-   git checkout main && git pull
+   git switch main && git pull && git tag -a vX.Y.Z -m "X.Y.Z" && git push origin vX.Y.Z
    ```
 
-   ```bash
-   git tag -a vX.Y.Z -m "X.Y.Z"
-   ```
-
-   ```bash
-   git push origin vX.Y.Z
-   ```
-
-3. Después del push, verificar `/health` en
-   https://taekwondo-tournament-manager.onrender.com/health (debe mostrar `X.Y.Z`).
-
-Un tag publicado nunca se mueve, borra ni reescribe: si la versión salió mal, se corrige con
-una versión de parche nueva.
+Un tag publicado no se mueve ni se borra: si salió mal, sale un patch.

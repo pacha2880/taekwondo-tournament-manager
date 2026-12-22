@@ -25,7 +25,7 @@ def test_every_endpoint_has_its_permissions_decided():
     assert set(PERMISSIONS) - operations == set(), "PERMISSIONS lista un endpoint que ya no existe"
 
 
-def test_usuarios_casos_10_11_y_12_each_role_and_role_union_can_use_exactly_the_endpoints_the_table_gives_it(
+def test_each_role_and_role_union_can_use_exactly_the_endpoints_the_table_gives_it(
     client, anon_client
 ):
     viewers = {
@@ -47,7 +47,7 @@ def test_usuarios_casos_10_11_y_12_each_role_and_role_union_can_use_exactly_the_
     assert deviations_of_the_whole_matrix == [], "; ".join(deviations_of_the_whole_matrix)
 
 
-def test_usuarios_caso_16_optional_token_reads_answer_a_non_admin_role_exactly_like_an_anonymous_request(
+def test_optional_token_reads_answer_a_non_admin_role_exactly_like_an_anonymous_request(
     client, anon_client, club, find_category, register_n_athletes, set_tournament_status
 ):
     from tests.test_api_auth import OPTIONAL_TOKEN_ENDPOINTS

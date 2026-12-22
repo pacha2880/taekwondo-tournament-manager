@@ -12,7 +12,7 @@ def _get(client, match):
     return client.get(f"/api/v1/matches/{match['id']}").json()
 
 
-def test_casos_1_2_3_y_6_y_motivo_7_abandono_con_rounds_o_retiro_sin_rounds_y_deshacerlo(
+def test_abandono_con_rounds_o_retiro_sin_rounds_y_deshacerlo(
     client, db_session, started_bracket, score_rounds
 ):
     [[first, second], [final]] = started_bracket(4)
@@ -54,7 +54,7 @@ def test_casos_1_2_3_y_6_y_motivo_7_abandono_con_rounds_o_retiro_sin_rounds_y_de
     assert undo_when_next_match_has_rounds.status_code == 409
 
 
-def test_casos_3_4_7_y_8_y_motivos_1_y_2_descalificacion_de_la_mesa_y_motivo_por_puntos(client, category, started_bracket, score_rounds):
+def test_descalificacion_de_la_mesa_y_motivo_por_puntos(client, category, started_bracket, score_rounds):
     [[first, second], [final]] = started_bracket(4)
     assert _get(client, first)["win_method"] is None
 
@@ -86,7 +86,7 @@ def test_casos_3_4_7_y_8_y_motivos_1_y_2_descalificacion_de_la_mesa_y_motivo_por
     )
 
 
-def test_caso_5_an_abandonment_with_rounds_counts_as_lost_fighting_and_takes_the_bronze(
+def test_an_abandonment_with_rounds_counts_as_lost_fighting_and_takes_the_bronze(
     client, started_bracket, score_rounds, category
 ):
     [[champion_semifinal, abandoned_semifinal], [final]] = started_bracket(4)

@@ -26,18 +26,18 @@ def _athlete(client, club, ci, **fields):
     return client.post(f"{API}/athletes", json={**body, **fields}).json()
 
 
-def test_caso_1_new_tournament_has_30_poomsae_categories_besides_212(client, tournament, poomsae):
+def test_new_tournament_has_30_poomsae_categories_besides_212(client, tournament, poomsae):
     assert len(poomsae) == 30
     assert len(_categories(client, tournament)) == 242
     assert len(_categories(client, tournament, discipline="sparring")) == 212
     assert {c["discipline"] for c in poomsae.values()} == {"poomsae"}
 
 
-def test_caso_2_festival_has_no_poomsae(poomsae):
+def test_festival_has_no_poomsae(poomsae):
     assert "Festival" not in {c["age_label"] for c in poomsae.values()}
 
 
-def test_caso_3_poomsae_fields(poomsae_category):
+def test_poomsae_fields(poomsae_category):
     c = poomsae_category
     assert (c["min_weight"], c["max_weight"], c["weight_label"]) == (None, None, "Todos los pesos")
     assert (c["min_age"], c["max_age"]) == (12, 14)
@@ -45,11 +45,11 @@ def test_caso_3_poomsae_fields(poomsae_category):
     assert (c["has_bracket"], c["is_festival"]) == (False, False)
 
 
-def test_caso_4_poomsae_name(poomsae_category):
+def test_poomsae_name(poomsae_category):
     assert poomsae_category["name"] == "Poomsae · Principiantes · Cadete · Masculino"
 
 
-def test_caso_5_structure_put_recalculates_poomsae(client, draft_tournament):
+def test_structure_put_recalculates_poomsae(client, draft_tournament):
     before = {c["id"] for c in _categories(client, draft_tournament, discipline="poomsae")}
     structure = client.get(f"{API}/tournaments/{draft_tournament['id']}/category-structure").json()
     body = {"grade_groups": structure["grade_groups"], "age_divisions": structure["age_divisions"][1:]}
@@ -64,7 +64,7 @@ def test_caso_5_structure_put_recalculates_poomsae(client, draft_tournament):
     assert len(after) == 20 and after < before
 
 
-def test_caso_6_preview_includes_poomsae(client, draft_tournament):
+def test_preview_includes_poomsae(client, draft_tournament):
     structure = client.get(f"{API}/tournaments/{draft_tournament['id']}/category-structure").json()
     body = {"grade_groups": structure["grade_groups"], "age_divisions": structure["age_divisions"][1:]}
     resp = client.put(f"{API}/tournaments/{draft_tournament['id']}/category-structure", params={"validate_only": "true"}, json=body)
@@ -73,18 +73,18 @@ def test_caso_6_preview_includes_poomsae(client, draft_tournament):
     assert len(previews) == 242
 
 
-def test_caso_7_discipline_filter(client, tournament):
+def test_discipline_filter(client, tournament):
     assert {c["discipline"] for c in _categories(client, tournament, discipline="sparring")} == {"sparring"}
     assert {c["discipline"] for c in _categories(client, tournament)} == {"sparring", "poomsae"}
     assert client.get(f"{API}/categories", params={"discipline": "otra"}).status_code == 422
 
 
-def test_caso_1_register_in_sparring_and_poomsae(client, athlete, category, poomsae_category):
+def test_register_in_sparring_and_poomsae(client, athlete, category, poomsae_category):
     assert _register(client, athlete, category).status_code == 201
     assert _register(client, athlete, poomsae_category).status_code == 201
 
 
-def test_caso_2_second_sparring_category_rejected(client, db_session, athlete, category, tournament, find_category):
+def test_second_sparring_category_rejected(client, db_session, athlete, category, tournament, find_category):
     from app.models import Athlete
 
     _register(client, athlete, category)
@@ -95,7 +95,7 @@ def test_caso_2_second_sparring_category_rejected(client, db_session, athlete, c
     assert (resp.status_code, resp.json()["detail"]) == (409, "El atleta ya está inscrito en otra categoría de combate de este torneo")
 
 
-def test_caso_3_second_poomsae_category_rejected(client, db_session, athlete, poomsae_category, poomsae):
+def test_second_poomsae_category_rejected(client, db_session, athlete, poomsae_category, poomsae):
     from app.models import Athlete, Grade
 
     _register(client, athlete, poomsae_category)
@@ -105,31 +105,31 @@ def test_caso_3_second_poomsae_category_rejected(client, db_session, athlete, po
     assert (resp.status_code, resp.json()["detail"]) == (409, "El atleta ya está inscrito en otra categoría de poomsae de este torneo")
 
 
-def test_caso_4_same_category_twice(client, athlete, poomsae_category):
+def test_same_category_twice(client, athlete, poomsae_category):
     _register(client, athlete, poomsae_category)
     resp = _register(client, athlete, poomsae_category)
     assert (resp.status_code, resp.json()["detail"]) == (409, "El atleta ya está inscrito en esta categoría")
 
 
-def test_caso_5_poomsae_fit_ignores_weight_but_not_gender_age_or_grade(client, club, poomsae_category):
+def test_poomsae_fit_ignores_weight_but_not_gender_age_or_grade(client, club, poomsae_category):
     assert _register(client, _athlete(client, club, "5000001", weight_kg=90), poomsae_category).status_code == 201
     assert _register(client, _athlete(client, club, "5000002", gender="female"), poomsae_category).status_code == 422
     assert _register(client, _athlete(client, club, "5000003", birth_date="2000-01-01"), poomsae_category).status_code == 422
     assert _register(client, _athlete(client, club, "5000004", grade="kup_3"), poomsae_category).status_code == 422
 
 
-def test_caso_6_poomsae_registration_needs_no_weigh_in(client, athlete, poomsae_category):
+def test_poomsae_registration_needs_no_weigh_in(client, athlete, poomsae_category):
     assert _register(client, athlete, poomsae_category).json()["weigh_in_status"] == "not_required"
 
 
-def test_caso_7_weight_on_poomsae_registration_rejected(client, athlete, poomsae_category, tournament, set_tournament_status):
+def test_weight_on_poomsae_registration_rejected(client, athlete, poomsae_category, tournament, set_tournament_status):
     registration = _register(client, athlete, poomsae_category).json()
     set_tournament_status(client, tournament["id"], "weigh_in")
     resp = client.post(f"{API}/registrations/{registration['id']}/weigh-in", json={"weight_kg": 40})
     assert (resp.status_code, resp.json()["detail"]) == (409, "Esta inscripción no necesita pesaje")
 
 
-def test_caso_8_start_leaves_poomsae_alone_and_builds_no_bracket(client, club, tournament, poomsae_category, set_tournament_status):
+def test_start_leaves_poomsae_alone_and_builds_no_bracket(client, club, tournament, poomsae_category, set_tournament_status):
     first, second = _athlete(client, club, "5100001"), _athlete(client, club, "5100002")
     ids = [_register(client, a, poomsae_category).json()["id"] for a in (first, second)]
     set_tournament_status(client, tournament["id"], "weigh_in")
@@ -142,7 +142,7 @@ def test_caso_8_start_leaves_poomsae_alone_and_builds_no_bracket(client, club, t
     assert client.get(f"{API}/categories/{poomsae_category['id']}").json()["has_bracket"] is False
 
 
-def test_caso_9_sparring_disqualification_keeps_poomsae(client, athlete, category, poomsae_category, tournament, set_tournament_status):
+def test_sparring_disqualification_keeps_poomsae(client, athlete, category, poomsae_category, tournament, set_tournament_status):
     sparring = _register(client, athlete, category).json()
     poomsae_registration = _register(client, athlete, poomsae_category).json()
     set_tournament_status(client, tournament["id"], "weigh_in")
@@ -153,7 +153,7 @@ def test_caso_9_sparring_disqualification_keeps_poomsae(client, athlete, categor
     assert statuses[poomsae_registration["id"]] == "not_required"
 
 
-def test_caso_10_weight_change_keeps_poomsae_but_grade_change_withdraws(client, athlete, poomsae_category):
+def test_weight_change_keeps_poomsae_but_grade_change_withdraws(client, athlete, poomsae_category):
     registration = _register(client, athlete, poomsae_category).json()
     url = f"{API}/athletes/{athlete['id']}"
 
@@ -170,7 +170,7 @@ def test_caso_10_weight_change_keeps_poomsae_but_grade_change_withdraws(client, 
     assert new_category["discipline"] == "poomsae"
 
 
-def test_caso_10b_move_never_crosses_modality(client, athlete, poomsae_category, db_session):
+def test_move_never_crosses_modality(client, athlete, poomsae_category, db_session):
     from app.models import Category, Discipline
 
     _register(client, athlete, poomsae_category)
@@ -179,7 +179,7 @@ def test_caso_10b_move_never_crosses_modality(client, athlete, poomsae_category,
         assert db_session.get(Category, registration["category"]["id"]).discipline == Discipline.POOMSAE
 
 
-def test_caso_11_change_category_only_within_the_modality(client, athlete, category, poomsae_category, poomsae):
+def test_change_category_only_within_the_modality(client, athlete, category, poomsae_category, poomsae):
     registration = _register(client, athlete, poomsae_category).json()
     resp = client.patch(f"{API}/registrations/{registration['id']}", json={"category_id": category["id"]})
     assert resp.status_code == 422
@@ -189,7 +189,7 @@ def test_caso_11_change_category_only_within_the_modality(client, athlete, categ
     assert client.get(f"{API}/registrations").json()[0]["category"]["grade_group_name"] == "Novatos"
 
 
-def test_area_caso_1_and_4_poomsae_category_gets_an_area(client, tournament, poomsae_category):
+def test_area_poomsae_category_gets_an_area(client, tournament, poomsae_category):
     area = client.get(f"{API}/tournaments/{tournament['id']}/areas").json()[0]
     resp = client.put(f"{API}/tournaments/{tournament['id']}/category-areas", json={"area_id": area["id"], "category_ids": [poomsae_category["id"]]})
     assert resp.status_code == 200 and resp.json()[0]["id"] == poomsae_category["id"]
@@ -198,7 +198,7 @@ def test_area_caso_1_and_4_poomsae_category_gets_an_area(client, tournament, poo
     assert client.get(f"{API}/categories/{poomsae_category['id']}").json()["area_id"] is None
 
 
-def test_area_caso_2_selector_with_discipline_filter(client, tournament):
+def test_area_selector_with_discipline_filter(client, tournament):
     area = client.get(f"{API}/tournaments/{tournament['id']}/areas").json()[0]
     structure = client.get(f"{API}/tournaments/{tournament['id']}/category-structure").json()
     division = next(d["id"] for d in structure["age_divisions"] if d["name"] == "Cadete")
@@ -211,7 +211,7 @@ def test_area_caso_2_selector_with_discipline_filter(client, tournament):
     assert {c["discipline"] for c in only} == {"poomsae"} and len(only) == 6
 
 
-def test_area_caso_3_start_neither_queues_nor_assigns_poomsae(client, club, tournament, poomsae_category, set_tournament_status):
+def test_area_start_neither_queues_nor_assigns_poomsae(client, club, tournament, poomsae_category, set_tournament_status):
     for ci in ("5200001", "5200002"):
         _register(client, _athlete(client, club, ci), poomsae_category)
     set_tournament_status(client, tournament["id"], "in_progress")
@@ -220,7 +220,7 @@ def test_area_caso_3_start_neither_queues_nor_assigns_poomsae(client, club, tour
         assert client.get(f"{API}/areas/{area['id']}/queue").json() == []
 
 
-def test_categorias_caso_8_a_draft_tournament_without_poomsae_gets_them_on_the_next_put(client, db_session, draft_tournament):
+def test_categorias_a_draft_tournament_without_poomsae_gets_them_on_the_next_put(client, db_session, draft_tournament):
     from sqlalchemy import delete
 
     from app.models import Category, Discipline
@@ -235,7 +235,7 @@ def test_categorias_caso_8_a_draft_tournament_without_poomsae_gets_them_on_the_n
     assert len(_categories(client, draft_tournament, discipline="poomsae")) == 30
 
 
-def test_area_caso_4_in_progress_changing_or_deleting_the_area_keeps_queues(client, club, tournament, poomsae_category, set_tournament_status):
+def test_area_in_progress_changing_or_deleting_the_area_keeps_queues(client, club, tournament, poomsae_category, set_tournament_status):
     _register(client, _athlete(client, club, "5300001"), poomsae_category)
     set_tournament_status(client, tournament["id"], "in_progress")
     areas = client.get(f"{API}/tournaments/{tournament['id']}/areas").json()

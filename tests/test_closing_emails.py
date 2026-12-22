@@ -115,7 +115,7 @@ def expire_deadline_after_enrolling(clock):
     return lambda: clock.advance(days=366)
 
 
-def test_correo_casos_1_11_15_al_vencer_la_fecha_se_arman_los_correos_una_sola_vez_aunque_el_servicio_haya_dormido(
+def test_al_vencer_la_fecha_se_arman_los_correos_una_sola_vez_aunque_el_servicio_haya_dormido(
     make_account, enroll, lap, emails, queued_at, clock
 ):
     enroll(make_account())
@@ -129,7 +129,7 @@ def test_correo_casos_1_11_15_al_vencer_la_fecha_se_arman_los_correos_una_sola_v
     assert queued_at() == clock.utc_now().replace(tzinfo=None)
 
 
-def test_correo_caso_1_close_registration_del_admin_tambien_dispara_los_correos(
+def test_close_registration_del_admin_tambien_dispara_los_correos(
     client, tournament, make_account, enroll, lap, emails
 ):
     enroll(make_account())
@@ -142,7 +142,7 @@ def test_correo_caso_1_close_registration_del_admin_tambien_dispara_los_correos(
     assert len(emails()) == 1
 
 
-def test_correo_casos_1_13_un_torneo_sin_inscripciones_de_cuentas_se_marca_igual_y_uno_en_draft_no_genera_nada(
+def test_un_torneo_sin_inscripciones_de_cuentas_se_marca_igual_y_uno_en_draft_no_genera_nada(
     client, enroll, organizer, lap, emails, queued_at, expire_deadline_after_enrolling, db_session
 ):
     enroll(None)
@@ -156,7 +156,7 @@ def test_correo_casos_1_13_un_torneo_sin_inscripciones_de_cuentas_se_marca_igual
     assert db_session.get(Tournament, draft["id"]).closing_emails_queued_at is None
 
 
-def test_correo_casos_2_2b_3_4_cada_cuenta_duena_recibe_solo_su_lista_sin_datos_sensibles_y_sin_organizer_email_no_hay_copia(
+def test_cada_cuenta_duena_recibe_solo_su_lista_sin_datos_sensibles_y_sin_organizer_email_no_hay_copia(
     make_account, enroll, club, category, lap, emails, expire_deadline_after_enrolling, db_session, monkeypatch
 ):
     monkeypatch.delenv("ORGANIZER_EMAIL", raising=False)
@@ -198,7 +198,7 @@ def test_correo_casos_2_2b_3_4_cada_cuenta_duena_recibe_solo_su_lista_sin_datos_
         assert not any(str(RECOGNIZABLE_CI_BASE + n) in text for n in range(1, 5)) and "2012" not in text and "40.5" not in text and "40,5" not in text
 
 
-def test_correo_casos_3b_y_4_la_copia_del_organizador_lleva_cada_cuenta_y_la_desactivada_no_recibe_el_suyo(
+def test_la_copia_del_organizador_lleva_cada_cuenta_y_la_desactivada_no_recibe_el_suyo(
     make_account, enroll, organizer, db_session, lap, emails, expire_deadline_after_enrolling
 ):
     first, second, inactive = make_account("uno@correo.test"), make_account("dos@correo.test"), make_account("inactiva@correo.test")
@@ -222,7 +222,7 @@ def test_correo_casos_3b_y_4_la_copia_del_organizador_lleva_cada_cuenta_y_la_des
     assert "De La Inactiva" not in by_recipient["dos@correo.test"].body
 
 
-def test_correo_casos_5_9_y_admin_corrige_caso_9_una_sola_vez_ni_en_la_vuelta_siguiente_ni_con_dos_sesiones_ni_con_los_cambios_del_admin(
+def test_una_sola_vez_ni_en_la_vuelta_siguiente_ni_con_dos_sesiones_ni_con_los_cambios_del_admin(
     client, club, category, tournament, make_account, enroll, organizer, lap, emails, queued_at, _test_db, clock, db_session,
     expire_deadline_after_enrolling, find_category,
 ):
@@ -261,7 +261,7 @@ def test_correo_casos_5_9_y_admin_corrige_caso_9_una_sola_vez_ni_en_la_vuelta_si
     assert queued_at() == mark
 
 
-def test_correo_casos_6_7_con_clave_salen_con_sent_at_y_un_fallo_se_reintenta_hasta_cinco_veces_sin_frenar_a_los_demas(
+def test_con_clave_salen_con_sent_at_y_un_fallo_se_reintenta_hasta_cinco_veces_sin_frenar_a_los_demas(
     make_account, enroll, lap, emails, expire_deadline_after_enrolling, clock
 ):
     for email in ("bien@correo.test", "falla@correo.test", "recupera@correo.test"):
@@ -290,7 +290,7 @@ def test_correo_casos_6_7_con_clave_salen_con_sent_at_y_un_fallo_se_reintenta_ha
     assert [to for to, _, _ in mailer.sent] == ["bien@correo.test", "recupera@correo.test"]
 
 
-def test_correo_casos_8_8b_sin_clave_quedan_held_y_retry_los_vuelve_pending_con_clave(
+def test_sin_clave_quedan_held_y_retry_los_vuelve_pending_con_clave(
     client, tournament, make_account, enroll, monkeypatch, lap, emails, db_session, expire_deadline_after_enrolling
 ):
     monkeypatch.setenv("BREVO_API_KEY", "clave-de-prueba")
@@ -331,7 +331,7 @@ def test_correo_casos_8_8b_sin_clave_quedan_held_y_retry_los_vuelve_pending_con_
     assert sorted(to for to, _, _ in mailer_configured_later.sent) == ["dos@correo.test", "uno@correo.test"]
 
 
-def test_correo_caso_9_get_outbox_lista_los_correos_del_torneo_por_id_sin_mezclar_otros_y_solo_para_el_admin(
+def test_get_outbox_lista_los_correos_del_torneo_por_id_sin_mezclar_otros_y_solo_para_el_admin(
     client, anon_client, tournament, make_account, enroll, organizer, lap, expire_deadline_after_enrolling
 ):
     enroll(make_account("uno@correo.test"))
@@ -354,7 +354,7 @@ def test_correo_caso_9_get_outbox_lista_los_correos_del_torneo_por_id_sin_mezcla
     assert anon_client.get(f"/api/v1/tournaments/{tournament['id']}/outbox").status_code == 401
 
 
-def test_correo_caso_10_el_vigilante_revisa_al_arrancar_y_cada_intervalo_y_el_error_de_una_vuelta_va_al_log_sin_detenerlo(monkeypatch, caplog):
+def test_el_vigilante_revisa_al_arrancar_y_cada_intervalo_y_el_error_de_una_vuelta_va_al_log_sin_detenerlo(monkeypatch, caplog):
     calls = []
 
     def fake_run_once(session_factory, mailer, now):
@@ -378,7 +378,7 @@ def test_correo_caso_10_el_vigilante_revisa_al_arrancar_y_cada_intervalo_y_el_er
     assert "la base no contesta" in caplog.text
 
 
-def test_correo_caso_10_la_app_arranca_el_vigilante_en_el_lifespan_y_lo_para_al_cerrar_salvo_en_los_tests(monkeypatch):
+def test_la_app_arranca_el_vigilante_en_el_lifespan_y_lo_para_al_cerrar_salvo_en_los_tests(monkeypatch):
     events = []
 
     async def fake_watch(*args, **kwargs):
@@ -412,7 +412,7 @@ def _alembic_config_without_ini_so_env_py_keeps_the_suite_logging():
     return config
 
 
-def test_correo_caso_12_la_migracion_marca_los_torneos_ya_vencidos_incluido_uno_en_pesaje_guardado_como_registration_open(
+def test_la_migracion_marca_los_torneos_ya_vencidos_incluido_uno_en_pesaje_guardado_como_registration_open(
     tmp_path, monkeypatch
 ):
     from alembic import command
@@ -450,7 +450,7 @@ def test_correo_caso_12_la_migracion_marca_los_torneos_ya_vencidos_incluido_uno_
     assert marked == {name: expected for name, (_, _, expected) in rows.items()}
 
 
-def test_correo_caso_14_ningun_flujo_de_cuenta_pasa_por_la_bandeja(
+def test_ningun_flujo_de_cuenta_pasa_por_la_bandeja(
     client, anon_client, enroll, make_account, emails, monkeypatch
 ):
     from app.services import firebase_auth

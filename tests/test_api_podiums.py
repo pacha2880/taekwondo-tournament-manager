@@ -106,7 +106,7 @@ def test_the_podium_is_empty_until_the_final_and_the_bronze_is_who_lost_to_the_c
     assert (without_fight, ranking, candidates) == (False, [(11, 1, 1, 1, 0)], [])
 
 
-def test_caso_1_a_withdrawal_in_the_final_keeps_the_silver_and_the_bronze_is_who_lost_to_the_champion(
+def test_a_withdrawal_in_the_final_keeps_the_silver_and_the_bronze_is_who_lost_to_the_champion(
     start_with, play_round_red_wins, matches, forfeit, results
 ):
     start_with(4)
@@ -121,7 +121,7 @@ def test_caso_1_a_withdrawal_in_the_final_keeps_the_silver_and_the_bronze_is_who
     assert (without_fight, ranking, candidates) == (False, [(11, 1, 1, 1, 0)], [])
 
 
-def test_caso_2_a_withdrawal_in_the_only_fight_gives_gold_and_silver_and_the_champion_is_not_a_candidate(
+def test_a_withdrawal_in_the_only_fight_gives_gold_and_silver_and_the_champion_is_not_a_candidate(
     start_with, matches, forfeit, results
 ):
     start_with(2)
@@ -137,13 +137,13 @@ def test_caso_2_a_withdrawal_in_the_only_fight_gives_gold_and_silver_and_the_cha
     )
 
 
-def test_caso_3_a_disqualified_rival_gives_gold_that_scores_as_gold_and_is_an_exhibition_candidate(start_with, results):
+def test_a_disqualified_rival_gives_gold_that_scores_as_gold_and_is_an_exhibition_candidate(start_with, results):
     athlete_ids = start_with(2, disqualified_indexes=[1])
 
     assert results() == ([athlete_ids[0], None, None], True, [(7, 1, 0, 0, 0)], [athlete_ids[0]])
 
 
-def test_caso_4_a_disqualified_semifinal_rival_gives_the_silver_to_the_finalist_and_the_bronze_to_the_other_semifinal(
+def test_a_disqualified_semifinal_rival_gives_the_silver_to_the_finalist_and_the_bronze_to_the_other_semifinal(
     start_with, play_round_red_wins, matches, play, results
 ):
     start_with(4, disqualified_indexes=[3])
@@ -161,7 +161,7 @@ def test_caso_4_a_disqualified_semifinal_rival_gives_the_silver_to_the_finalist_
     assert (without_fight, ranking) == (False, [(11, 1, 1, 1, 0)])
 
 
-def test_caso_5_a_withdrawal_in_the_semifinal_against_the_champion_gives_no_medal_and_the_bronze_to_the_other_semifinal(
+def test_a_withdrawal_in_the_semifinal_against_the_champion_gives_no_medal_and_the_bronze_to_the_other_semifinal(
     start_with, play_round_red_wins, matches, play, forfeit, results
 ):
     start_with(4)
@@ -179,7 +179,7 @@ def test_caso_5_a_withdrawal_in_the_semifinal_against_the_champion_gives_no_meda
     assert (without_fight, ranking, candidates) == (False, [(11, 1, 1, 1, 0)], [])
 
 
-def test_caso_8_a_bracket_of_three_gives_the_bronze_to_who_lost_the_other_semifinal(
+def test_a_bracket_of_three_gives_the_bronze_to_who_lost_the_other_semifinal(
     start_with, matches, play, results
 ):
     start_with(3)
@@ -196,7 +196,7 @@ def test_caso_8_a_bracket_of_three_gives_the_bronze_to_who_lost_the_other_semifi
     assert (without_fight, ranking, candidates) == (False, [(11, 1, 1, 1, 0)], [])
 
 
-def test_caso_7_the_only_enabled_registrant_is_champion_without_a_bracket_scores_one_point_and_festival_has_no_podium(
+def test_the_only_enabled_registrant_is_champion_without_a_bracket_scores_one_point_and_festival_has_no_podium(
     client, tournament, start_with, podium, results
 ):
     [athlete_id] = start_with(1)
@@ -208,13 +208,13 @@ def test_caso_7_the_only_enabled_registrant_is_champion_without_a_bracket_scores
     assert listed == [c["id"] for c in categories if not c["is_festival"]]
 
 
-def test_caso_7_the_only_registrant_disqualified_has_no_podium_and_scores_nothing(start_with, results):
+def test_the_only_registrant_disqualified_has_no_podium_and_scores_nothing(start_with, results):
     start_with(1, disqualified_indexes=[0])
 
     assert results() == ([None, None, None], False, [], [])
 
 
-def test_caso_9_a_bracket_where_everyone_is_disqualified_has_no_podium_and_scores_nothing(start_with, results):
+def test_a_bracket_where_everyone_is_disqualified_has_no_podium_and_scores_nothing(start_with, results):
     start_with(4, disqualified_indexes=[0, 1, 2, 3])
 
     assert results() == ([None, None, None], False, [], [])

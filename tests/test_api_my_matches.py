@@ -11,7 +11,7 @@ def _club_url(tournament_id, club_id):
     return f"/api/v1/tournaments/{tournament_id}/clubs/{club_id}/matches"
 
 
-def test_casos_1_a_6_el_atleta_y_el_club_ven_sus_combates_con_area_cola_hora_fase_y_resultado(
+def test_el_atleta_y_el_club_ven_sus_combates_con_area_cola_hora_fase_y_resultado(
     client, anon_client, db_session, semifinals, areas, category, club, score_rounds
 ):
     first, second, final = semifinals
@@ -57,7 +57,7 @@ def test_casos_1_a_6_el_atleta_y_el_club_ven_sus_combates_con_area_cola_hora_fas
     assert (shown["bracket_name"], shown["category_id"], shown["rounds_to_win"]) == ("Exhibición 1", None, 2)
 
 
-def test_caso_4_los_pases_directos_no_aparecen_y_los_walkover_si(
+def test_los_pases_directos_no_aparecen_y_los_walkover_si(
     client, anon_client, db_session, club, category, register_n_athletes, generate_bracket
 ):
     register_n_athletes(client, club, category, 3)
@@ -72,7 +72,7 @@ def test_caso_4_los_pases_directos_no_aparecen_y_los_walkover_si(
     assert {row["id"]: row["status"] for row in rows}[real["id"]] == "walkover"
 
 
-def test_casos_7_8_en_preparacion_sin_token_es_404_antes_de_iniciar_la_lista_esta_vacia_e_inexistentes_404(
+def test_en_preparacion_sin_token_es_404_antes_de_iniciar_la_lista_esta_vacia_e_inexistentes_404(
     client, anon_client, draft_tournament, athlete, club, set_tournament_status
 ):
     tournament_id = draft_tournament["id"]

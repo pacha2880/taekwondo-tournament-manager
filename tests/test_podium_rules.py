@@ -57,26 +57,26 @@ def test_medals_and_without_fight_of_every_scenario_at_once_each_in_its_own_cate
             4, {**semifinals, (2, 0): fought(a[0], a[2], a[0])}, ((a[0], a[2], a[1]), False)),
         "la final sin terminar no da medallas": (4, {**semifinals, (2, 0): (a[0], a[2], None, PENDING, None)}, ((None, None, None), False)),
         "la final sin combate no da medallas": (4, {**semifinals, (2, 0): NOBODY}, ((None, None, None), False)),
-        "caso 1: quien se retira de la final conserva la plata": (
+        "quien se retira de la final conserva la plata": (
             4, {**semifinals, (2, 0): forfeit(a[0], a[2], a[2])}, ((a[0], a[2], a[1]), False)),
-        "caso 2: el único combate de una llave de 2 con retiro da oro y plata": (
+        "el único combate de una llave de 2 con retiro da oro y plata": (
             2, {(1, 0): forfeit(a[0], a[1], a[1])}, ((a[0], a[1], None), False)),
-        "caso 3: llave de 2 con el rival descalificado: solo oro, sin pelea": (
+        "llave de 2 con el rival descalificado: solo oro, sin pelea": (
             2, {(1, 0): automatic_walkover(a[0], a[1], a[0])}, ((a[0], None, None), True)),
-        "caso 4: el rival de semifinal del campeón descalificado: el bronce es de la otra semifinal": (
+        "el rival de semifinal del campeón descalificado: el bronce es de la otra semifinal": (
             4, {(1, 0): automatic_walkover(a[0], a[1], a[0]), (1, 1): fought(a[2], a[3], a[2]), (2, 0): fought(a[0], a[2], a[0])},
             ((a[0], a[2], a[3]), False)),
-        "caso 5: quien se retira de la semifinal con el campeón no tiene medalla": (
+        "quien se retira de la semifinal con el campeón no tiene medalla": (
             4, {(1, 0): forfeit(a[0], a[1], a[1]), (1, 1): fought(a[2], a[3], a[2]), (2, 0): fought(a[0], a[2], a[0])},
             ((a[0], a[2], a[3]), False)),
         "quien se retira de una semifinal es bronce si nadie perdió una peleando": (
             4, {(1, 0): bye(a[0]), (1, 1): forfeit(a[1], a[2], a[2]), (2, 0): fought(a[0], a[1], a[0])}, ((a[0], a[1], a[2]), False)),
-        "caso 6: dos habilitados en la misma mitad de una llave de 8 son oro y plata": (
+        "dos habilitados en la misma mitad de una llave de 8 son oro y plata": (
             8, {(2, 0): fought(a[0], a[1], a[0]), (2, 1): NOBODY, (3, 0): automatic_walkover(a[0], None, a[0])}, ((a[0], a[1], None), False)),
         "una semifinal ganada por walkovers en cascada da el bronce a la otra semifinal": (
             8, {(2, 0): automatic_walkover(a[0], None, a[0]), (2, 1): fought(a[4], a[6], a[4]), (3, 0): fought(a[0], a[4], a[0])},
             ((a[0], a[4], a[6]), False)),
-        "caso 8: llave de 3 con el campeón del bye: el bronce es quien perdió la otra semifinal": (
+        "llave de 3 con el campeón del bye: el bronce es quien perdió la otra semifinal": (
             4, {(1, 0): bye(a[0]), (1, 1): fought(a[1], a[2], a[1]), (2, 0): fought(a[0], a[1], a[0])}, ((a[0], a[1], a[2]), False)),
         "un campeón que solo ganó por byes y walkovers automáticos es sin pelea": (
             4, {(1, 0): automatic_walkover(a[0], a[1], a[0]), (1, 1): NOBODY, (2, 0): automatic_walkover(a[0], None, a[0])},
@@ -89,13 +89,13 @@ def test_medals_and_without_fight_of_every_scenario_at_once_each_in_its_own_cate
                 (2, 0): automatic_walkover(a[0], None, a[0]), (2, 1): automatic_walkover(a[4], None, a[4]),
                 (3, 0): fought(a[0], a[4], a[0])},
             ((a[0], a[4], None), False)),
-        "caso 9: una llave donde todos están descalificados no tiene medallas": (
+        "una llave donde todos están descalificados no tiene medallas": (
             4, {(1, 0): NOBODY, (1, 1): NOBODY, (2, 0): NOBODY}, ((None, None, None), False)),
     }
     without_bracket = {
-        "caso 7: el único inscrito habilitado sin llave es campeón sin pelea": (WeighInStatus.PENDING, ((a[0], None, None), True)),
-        "caso 7: el único inscrito descalificado no tiene medallas": (WeighInStatus.DISQUALIFIED, ((None, None, None), False)),
-        "caso 7: el único inscrito que no se presentó no tiene medallas": (WeighInStatus.NO_SHOW, ((None, None, None), False)),
+        "el único inscrito habilitado sin llave es campeón sin pelea": (WeighInStatus.PENDING, ((a[0], None, None), True)),
+        "el único inscrito descalificado no tiene medallas": (WeighInStatus.DISQUALIFIED, ((None, None, None), False)),
+        "el único inscrito que no se presentó no tiene medallas": (WeighInStatus.NO_SHOW, ((None, None, None), False)),
     }
     free = iter(db_session.scalars(
         select(Category).where(Category.tournament_id == category["tournament_id"], Category.id != category["id"]).order_by(Category.id)

@@ -18,7 +18,7 @@ def bearer(token):
     return {"Authorization": f"Bearer {token}"}
 
 
-def test_casos_1_2_11_12_el_primer_login_crea_la_cuenta_el_mismo_uid_la_actualiza_y_no_tiene_roles_del_equipo(
+def test_el_primer_login_crea_la_cuenta_el_mismo_uid_la_actualiza_y_no_tiene_roles_del_equipo(
     anon_client, client, account_headers, draft_tournament
 ):
     first = anon_client.get(ACCOUNT, headers=account_headers("uid-1", email="ana@example.com", name="Ana"))
@@ -42,7 +42,7 @@ def test_casos_1_2_11_12_el_primer_login_crea_la_cuenta_el_mismo_uid_la_actualiz
     assert anon_client.get("/api/v1/tournaments", headers=headers).json() == []
 
 
-def test_caso_3_dos_primeros_requests_a_la_vez_dejan_una_sola_cuenta(anon_client, client, account_headers, monkeypatch):
+def test_dos_primeros_requests_a_la_vez_dejan_una_sola_cuenta(anon_client, client, account_headers, monkeypatch):
     created = anon_client.get(ACCOUNT, headers=account_headers("uid-1")).json()
     real_lookup = accounts._account_by_uid
     calls = []
@@ -60,7 +60,7 @@ def test_caso_3_dos_primeros_requests_a_la_vez_dejan_una_sola_cuenta(anon_client
     assert len(client.get("/api/v1/accounts").json()) == 1
 
 
-def test_casos_4_a_10_un_token_que_no_corresponde_no_entra_ni_crea_nada(anon_client, client, firebase, account_headers, monkeypatch):
+def test_un_token_que_no_corresponde_no_entra_ni_crea_nada(anon_client, client, firebase, account_headers, monkeypatch):
     now = int(time.time())
     good_claims = {
         "iss": f"https://securetoken.google.com/{firebase.project_id}", "aud": firebase.project_id, "sub": "uid-1",
@@ -73,21 +73,21 @@ def test_casos_4_a_10_un_token_que_no_corresponde_no_entra_ni_crea_nada(anon_cli
     ]
     someone_elses_key = FirebaseDouble(project_id=firebase.project_id, kid=firebase.kid).id_token()
     rows = [
-        ("caso 4: vencido", "GET", ACCOUNT, account_headers(exp=now - 3600, iat=now - 7200), (401, "El token venció; inicia sesión de nuevo")),
-        *[(f"caso 5: {claims}", "GET", ACCOUNT, bearer(firebase.id_token(**claims)), (401, INVALID)) for claims in bad_or_missing_claims],
-        ("caso 5: firma de una clave que no es de Google", "GET", ACCOUNT, bearer(someone_elses_key), (401, INVALID)),
-        ("caso 5: HS256", "GET", ACCOUNT, bearer(jwt.encode(good_claims, "clave-cualquiera-de-32-bytes-o-mas-0123", algorithm="HS256", headers={"kid": firebase.kid})), (401, INVALID)),
-        ("caso 5: none", "GET", ACCOUNT, bearer(jwt.encode(good_claims, None, algorithm="none", headers={"kid": firebase.kid})), (401, INVALID)),
-        ("caso 5b: kid que Google no publica", "GET", ACCOUNT, account_headers(kid="clave-inventada"), (401, INVALID)),
-        ("caso 7: correo sin verificar", "GET", ACCOUNT, account_headers(email_verified=False), (403, "Verifica tu correo para continuar")),
-        ("caso 7: sin correo", "GET", ACCOUNT, account_headers(email=None), (403, "Verifica tu correo para continuar")),
-        ("caso 9: token del admin", "GET", ACCOUNT, bearer(create_access_token("admin")), (403, ACCOUNTS_ONLY)),
-        ("caso 9: token del equipo", "GET", ACCOUNT, bearer(create_access_token("mesa", team=True)), (403, ACCOUNTS_ONLY)),
+        ("vencido", "GET", ACCOUNT, account_headers(exp=now - 3600, iat=now - 7200), (401, "El token venció; inicia sesión de nuevo")),
+        *[(f"{claims}", "GET", ACCOUNT, bearer(firebase.id_token(**claims)), (401, INVALID)) for claims in bad_or_missing_claims],
+        ("firma de una clave que no es de Google", "GET", ACCOUNT, bearer(someone_elses_key), (401, INVALID)),
+        ("HS256", "GET", ACCOUNT, bearer(jwt.encode(good_claims, "clave-cualquiera-de-32-bytes-o-mas-0123", algorithm="HS256", headers={"kid": firebase.kid})), (401, INVALID)),
+        ("none", "GET", ACCOUNT, bearer(jwt.encode(good_claims, None, algorithm="none", headers={"kid": firebase.kid})), (401, INVALID)),
+        ("kid que Google no publica", "GET", ACCOUNT, account_headers(kid="clave-inventada"), (401, INVALID)),
+        ("correo sin verificar", "GET", ACCOUNT, account_headers(email_verified=False), (403, "Verifica tu correo para continuar")),
+        ("sin correo", "GET", ACCOUNT, account_headers(email=None), (403, "Verifica tu correo para continuar")),
+        ("token del admin", "GET", ACCOUNT, bearer(create_access_token("admin")), (403, ACCOUNTS_ONLY)),
+        ("token del equipo", "GET", ACCOUNT, bearer(create_access_token("mesa", team=True)), (403, ACCOUNTS_ONLY)),
         *[
-            (f"caso 10: {method} {path}", method, path, account_headers(), (403, NO_PERMISSION))
+            (f"{method} {path}", method, path, account_headers(), (403, NO_PERMISSION))
             for method, path in [("POST", "/api/v1/clubs"), ("GET", "/api/v1/athletes"), ("GET", "/api/v1/registrations"), ("POST", "/api/v1/matches/1/call")]
         ],
-        ("caso 10: inválido en un endpoint del admin", "GET", "/api/v1/athletes", account_headers(aud="otro-proyecto"), (401, INVALID)),
+        ("inválido en un endpoint del admin", "GET", "/api/v1/athletes", account_headers(aud="otro-proyecto"), (401, INVALID)),
     ]
     assert client.post("/api/v1/team-users", json={"username": "mesa", "password": "clave-de-prueba", "roles": ["control_table"]}).status_code == 201
 
@@ -115,7 +115,7 @@ def test_casos_4_a_10_un_token_que_no_corresponde_no_entra_ni_crea_nada(anon_cli
     assert (resp.status_code, resp.json()["detail"]) == (503, "No se pudo verificar la sesión; intenta de nuevo")
 
 
-def test_casos_8_13_14_el_admin_lista_busca_desactiva_y_reactiva_cuentas(anon_client, client, account_headers):
+def test_el_admin_lista_busca_desactiva_y_reactiva_cuentas(anon_client, client, account_headers):
     for uid, email, name in [("u1", "jose@example.com", "José Pérez"), ("u2", "ana@example.com", None), ("u3", "Luis@Example.com", "Luis")]:
         assert anon_client.get(ACCOUNT, headers=account_headers(uid, email=email, name=name)).status_code == 200
     emails = lambda **params: [a["email"] for a in client.get("/api/v1/accounts", params=params).json()]
@@ -140,7 +140,7 @@ def test_casos_8_13_14_el_admin_lista_busca_desactiva_y_reactiva_cuentas(anon_cl
     assert client.patch("/api/v1/accounts/999", json={"is_active": False}).status_code == 404
 
 
-def test_caso_15_ningun_endpoint_publico_devuelve_el_correo_ni_el_nombre_de_una_cuenta(
+def test_ningun_endpoint_publico_devuelve_el_correo_ni_el_nombre_de_una_cuenta(
     anon_client, client, account_headers, club, tournament, category, set_tournament_status
 ):
     headers = account_headers("uid-1", email="privado@example.com", name="Nombre Privado Cuenta")

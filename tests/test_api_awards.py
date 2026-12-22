@@ -90,7 +90,7 @@ def all_keys(value):
     return set()
 
 
-def test_casos_1_2_4_5_12_the_places_of_a_bracket_of_four_as_it_is_played(
+def test_the_places_of_a_bracket_of_four_as_it_is_played(
     client, tournament, category, start_with, awards, places, play_round, matches
 ):
     registrations = start_with(4)
@@ -121,7 +121,7 @@ def test_casos_1_2_4_5_12_the_places_of_a_bracket_of_four_as_it_is_played(
     assert podium_and_ranking() == before
 
 
-def test_caso_11_y_acta_1_3_delivery_and_scoresheet_of_a_bracket_of_four(client, tournament, category, start_with, play_round, awards, clock):
+def test_delivery_and_scoresheet_of_a_bracket_of_four(client, tournament, category, start_with, play_round, awards, clock):
     start_with(4)
     play_round(1)
     [loser, _] = [r for r in awards() if r["place_min"] == 3]
@@ -154,7 +154,7 @@ def test_caso_11_y_acta_1_3_delivery_and_scoresheet_of_a_bracket_of_four(client,
     assert sorted(p["place_min"] for p in sheet["places"]) == [1, 2, 3, 4]
 
 
-def test_casos_6_13_14_y_acta_2_the_only_registrant_is_first_and_the_delivery_can_be_unmarked(client, category, start_with, places, awards):
+def test_the_only_registrant_is_first_and_the_delivery_can_be_unmarked(client, category, start_with, places, awards):
     [registration] = start_with(1)
 
     assert places() == {registration["athlete_id"]: (1, 1)}
@@ -171,7 +171,7 @@ def test_casos_6_13_14_y_acta_2_the_only_registrant_is_first_and_the_delivery_ca
     assert awards()[0]["award_delivered"] is False
 
 
-def test_casos_3_5_7_the_places_of_a_bracket_of_eight_with_an_absent_athlete(client, tournament, category, start_with, places, play_round, matches):
+def test_the_places_of_a_bracket_of_eight_with_an_absent_athlete(client, tournament, category, start_with, places, play_round, matches):
     start_with(8)
     first_round = next(m for m in matches() if m["round_number"] == 1)
     absent = first_round["athlete_blue_id"]
@@ -192,7 +192,7 @@ def test_casos_3_5_7_the_places_of_a_bracket_of_eight_with_an_absent_athlete(cli
     assert sorted(found.values()) == [(1, 1), (2, 2), (3, 3), (4, 4), (5, 8), (5, 8), (5, 8), (5, 8)]
 
 
-def test_caso_3_in_a_bracket_of_16_who_lost_in_round_1_is_9_to_16_and_in_round_2_is_5_to_8(start_with, places, play_round, matches):
+def test_in_a_bracket_of_16_who_lost_in_round_1_is_9_to_16_and_in_round_2_is_5_to_8(start_with, places, play_round, matches):
     start_with(16)
     play_round(1)
     losers = lost_fighting_in_round(matches(), 1)
@@ -203,7 +203,7 @@ def test_caso_3_in_a_bracket_of_16_who_lost_in_round_1_is_9_to_16_and_in_round_2
     assert [places()[a] for a in lost_fighting_in_round(matches(), 2)] == [(5, 8)] * 4
 
 
-def test_caso_5_with_a_withdrawal_in_a_semifinal_places_1_to_3_are_the_podium(
+def test_with_a_withdrawal_in_a_semifinal_places_1_to_3_are_the_podium(
     client, tournament, category, start_with, places, play_round, matches
 ):
     start_with(6)
@@ -220,7 +220,7 @@ def test_caso_5_with_a_withdrawal_in_a_semifinal_places_1_to_3_are_the_podium(
     assert sorted(p for p in found.values() if p is not None and p[0] <= 3) == [(1, 1), (2, 2), (3, 3)]
 
 
-def test_caso_8_a_weigh_in_disqualified_has_no_place_and_no_delivery(client, start_with, places, play_round):
+def test_a_weigh_in_disqualified_has_no_place_and_no_delivery(client, start_with, places, play_round):
     registrations = start_with(4, disqualified_indexes=[0])
     play_round(1)
     disqualified = registrations[0]
@@ -229,7 +229,7 @@ def test_caso_8_a_weigh_in_disqualified_has_no_place_and_no_delivery(client, sta
     assert client.put(f"/api/v1/registrations/{disqualified['id']}/award").status_code == 409
 
 
-def test_casos_1_9_10_y_acta_5_rows_by_category_festival_without_place_and_no_exhibitions(
+def test_rows_by_category_festival_without_place_and_no_exhibitions(
     client, club, tournament, find_category, set_tournament_status, awards
 ):
     categories = enroll_field(client, find_category, tournament["id"], {"C": 1, "A": 1})
@@ -253,7 +253,7 @@ def test_casos_1_9_10_y_acta_5_rows_by_category_festival_without_place_and_no_ex
     assert all(scoresheet_of(client, c)["matches"] == [] for c in categories.values())
 
 
-def test_caso_12_y_acta_4_before_the_tournament_starts_everything_is_409_and_the_endpoints_need_a_token(
+def test_before_the_tournament_starts_everything_is_409_and_the_endpoints_need_a_token(
     client, anon_client, tournament, register_n_athletes, club, category
 ):
     [registration] = register_n_athletes(client, club, category, 1)

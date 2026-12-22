@@ -45,7 +45,7 @@ def weigh(client, registration, weight_kg):
     assert client.post(f"{REGISTRATIONS}/{registration['id']}/weigh-in", json={"weight_kg": weight_kg}).status_code == 200
 
 
-def test_caso_1_el_admin_inscribe_en_pesaje_con_las_mismas_reglas_de_encaje(
+def test_el_admin_inscribe_en_pesaje_con_las_mismas_reglas_de_encaje(
     client, db_session, club, athlete, category, tournament, set_tournament_status
 ):
     set_tournament_status(client, tournament["id"], "weigh_in")
@@ -61,7 +61,7 @@ def test_caso_1_el_admin_inscribe_en_pesaje_con_las_mismas_reglas_de_encaje(
     assert (resp.status_code, resp.json()["weigh_in_status"]) == (201, "not_required")
 
 
-def test_caso_2_el_admin_retira_en_pesaje_con_pesaje_cargado_o_sin_el(client, club, athlete, category, tournament, set_tournament_status):
+def test_el_admin_retira_en_pesaje_con_pesaje_cargado_o_sin_el(client, club, athlete, category, tournament, set_tournament_status):
     unweighed = register(client, athlete, category).json()
     weighed = register(client, new_athlete(client, club, "Pesado Ya", "7777005"), category).json()
     set_tournament_status(client, tournament["id"], "weigh_in")
@@ -73,7 +73,7 @@ def test_caso_2_el_admin_retira_en_pesaje_con_pesaje_cargado_o_sin_el(client, cl
     assert register(client, athlete, category).status_code == 201
 
 
-def test_caso_3_cambiar_de_categoria_reinicia_el_pesaje_y_borra_los_pesos_y_solo_a_una_donde_encaja(
+def test_cambiar_de_categoria_reinicia_el_pesaje_y_borra_los_pesos_y_solo_a_una_donde_encaja(
     client, db_session, athlete, category, other_category, tournament, set_tournament_status
 ):
     registration = register(client, athlete, category).json()
@@ -117,7 +117,7 @@ def test_caso_3_cambiar_de_categoria_reinicia_el_pesaje_y_borra_los_pesos_y_solo
     assert (resp.json()["first_weight_kg"], resp.json()["second_weight_kg"]) == (None, None)
 
 
-def test_casos_4_4b_5_en_pesaje_un_cambio_que_no_lo_saca_es_200_y_uno_que_lo_saca_pide_confirmar_y_la_inscripcion_pasa_sola(
+def test_en_pesaje_un_cambio_que_no_lo_saca_es_200_y_uno_que_lo_saca_pide_confirmar_y_la_inscripcion_pasa_sola(
     client, athlete, category, other_category, tournament, set_tournament_status
 ):
     registration = register(client, athlete, category).json()
@@ -145,7 +145,7 @@ def test_casos_4_4b_5_en_pesaje_un_cambio_que_no_lo_saca_es_200_y_uno_que_lo_sac
     ]
 
 
-def test_casos_4b_4c_si_ahora_encaja_en_festival_pasa_a_not_required_y_si_no_encaja_en_ninguna_se_retira(
+def test_si_ahora_encaja_en_festival_pasa_a_not_required_y_si_no_encaja_en_ninguna_se_retira(
     client, club, athlete, category, tournament, set_tournament_status
 ):
     register(client, athlete, category)
@@ -162,7 +162,7 @@ def test_casos_4b_4c_si_ahora_encaja_en_festival_pasa_a_not_required_y_si_no_enc
     assert [(r["athlete"]["id"], r["weigh_in_status"]) for r in listed(client, tournament)] == [(younger["id"], "not_required")]
 
 
-def test_casos_6_10_start_sortea_con_las_inscripciones_de_ese_momento_y_despues_todo_se_congela(
+def test_start_sortea_con_las_inscripciones_de_ese_momento_y_despues_todo_se_congela(
     client, club, athlete, category, other_category, tournament, set_tournament_status, score_rounds
 ):
     first = register(client, athlete, category).json()
@@ -188,7 +188,7 @@ def test_casos_6_10_start_sortea_con_las_inscripciones_de_ese_momento_y_despues_
         assert client.patch(f"/api/v1/athletes/{athlete['id']}", json={"weight_kg": 50}).status_code == (409 if stage == "in_progress" else 200)
 
 
-def test_caso_7_en_draft_inscribir_y_cambiar_de_categoria_es_409(
+def test_en_draft_inscribir_y_cambiar_de_categoria_es_409(
     client, db_session, athlete, category, other_category, tournament
 ):
     registration = register(client, athlete, category).json()
@@ -199,7 +199,7 @@ def test_caso_7_en_draft_inscribir_y_cambiar_de_categoria_es_409(
     assert change_category(client, registration, other_category).json()["detail"] == NOT_OPEN
 
 
-def test_caso_8_la_cuenta_no_cambia_de_categoria_y_en_pesaje_no_inscribe_ni_retira(
+def test_la_cuenta_no_cambia_de_categoria_y_en_pesaje_no_inscribe_ni_retira(
     anon_client, client, account_headers, club, category, tournament, set_tournament_status
 ):
     ana = account_headers("uid-ana", email="ana@example.com")

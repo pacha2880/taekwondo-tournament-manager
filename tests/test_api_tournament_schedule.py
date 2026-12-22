@@ -3,7 +3,7 @@ from sqlalchemy import select
 from app.models import Area, Tournament, TournamentStatus
 
 
-def test_areas_caso_1_y_hora_estimada_casos_1_a_3_un_torneo_nuevo_y_sus_campos_en_draft(
+def test_un_torneo_nuevo_y_sus_campos_en_draft(
     client, draft_tournament, db_session
 ):
     url = f"/api/v1/tournaments/{draft_tournament['id']}"
@@ -28,7 +28,7 @@ def test_areas_caso_1_y_hora_estimada_casos_1_a_3_un_torneo_nuevo_y_sus_campos_e
         assert client.patch(url, json={"match_duration_minutes": minutes}).status_code == 422, minutes
 
 
-def test_hora_estimada_casos_2_y_3_y_fases_caso_13_lo_que_se_cambia_en_cada_estado(
+def test_lo_que_se_cambia_en_cada_estado(
     client, club, category, db_session, register_n_athletes, set_tournament_status, generate_bracket
 ):
     tournament_id = category["tournament_id"]
