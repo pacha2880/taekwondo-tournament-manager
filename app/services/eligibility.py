@@ -1,7 +1,9 @@
 import datetime
 from typing import Protocol
 
-from app.models import Category, Gender, Grade
+from fastapi import HTTPException
+
+from app.models import Athlete, Category, Gender, Grade
 from app.services.category_structure import GRADES, grade_range
 
 
@@ -38,3 +40,9 @@ def category_mismatch(athlete: AthleteOrProposedValues, category: Category) -> s
         if not GRADES.index(first) <= GRADES.index(athlete.grade) <= GRADES.index(last):
             return f"El grado del atleta no corresponde al grupo «{category.grade_group.name}» de la categoría"
     return None
+
+
+def require_fit(athlete: Athlete, category: Category) -> None:
+    mismatch = category_mismatch(athlete, category)
+    if mismatch:
+        raise HTTPException(422, mismatch)

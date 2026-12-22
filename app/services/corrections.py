@@ -1,20 +1,23 @@
+from collections.abc import Sequence
 from datetime import timedelta
 
+from fastapi import HTTPException
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.models import Match, MatchCorrection, MatchPhase, MatchStatus, RoundScore, WinMethod
 from app.clock import utc_now_naive
-from app.schemas import MatchCorrectionCreate
+from app.models import Match, MatchCorrection, MatchPhase, MatchStatus, RoundScore, WinMethod
+from app.schemas.matches import MatchCorrectionCreate
+from app.services.access import get_or_404
 from app.services.brackets import next_match_of, place_in_next_match
-from app.services.queue import is_pending
+from app.services.scoring import lock_match_in_progress
 
 
-class CorrectionNotAllowed(Exception):
-    pass
-
-
-class InvalidCorrection(Exception):
-    pass
+def list_corrections(db: Session, match_id: int) -> Sequence[MatchCorrection]:
+    get_or_404(db, Match, match_id)
+    return db.scalars(
+        select(MatchCorrection).where(MatchCorrection.match_id == match_id).order_by(MatchCorrection.corrected_at, MatchCorrection.id)
+    ).all()
 
 
 def _snapshot(match: Match) -> dict:
@@ -33,10 +36,10 @@ def _snapshot(match: Match) -> dict:
 def _require_correctable(match: Match) -> None:
     is_forfeit = match.status == MatchStatus.WALKOVER and match.forfeited_athlete_id is not None
     if match.status != MatchStatus.FINISHED and not is_forfeit:
-        raise CorrectionNotAllowed("Solo se corrige un combate con un resultado cargado (no un pase directo, un ganado sin pelear automático ni uno pendiente)")
+        raise HTTPException(409, "Solo se corrige un combate con un resultado cargado (no un pase directo, un ganado sin pelear automático ni uno pendiente)")
     window = timedelta(minutes=match.bracket.tournament.correction_window_minutes)
     if match.finished_at is None or utc_now_naive() - match.finished_at > window:
-        raise CorrectionNotAllowed("Pasó el plazo para corregir este combate")
+        raise HTTPException(409, "Pasó el plazo para corregir este combate")
 
 
 def _winner_of(match: Match, correction: MatchCorrectionCreate) -> int:
@@ -46,27 +49,27 @@ def _winner_of(match: Match, correction: MatchCorrectionCreate) -> int:
     deciding_round = None
     for number, scored in enumerate(correction.round_scores, start=1):
         if scored.red_points == scored.blue_points:
-            raise InvalidCorrection(f"El round {number} no puede terminar en empate")
+            raise HTTPException(422, f"El round {number} no puede terminar en empate")
         wins[match.side_ahead(scored.red_points, scored.blue_points)] += 1
         if deciding_round is None and max(wins.values()) >= rounds_to_win:
             deciding_round = number
     if correction.winner_id is not None and correction.winner_id not in sides:
-        raise InvalidCorrection("El ganador no es uno de los dos lados del combate")
+        raise HTTPException(422, "El ganador no es uno de los dos lados del combate")
 
     if correction.win_method == WinMethod.POINTS:
         if deciding_round is None:
-            raise InvalidCorrection(f"Ningún lado llega a {rounds_to_win} rounds ganados")
+            raise HTTPException(422, f"Ningún lado llega a {rounds_to_win} rounds ganados")
         if deciding_round != len(correction.round_scores):
-            raise InvalidCorrection("El combate ya estaba decidido antes del último round")
+            raise HTTPException(422, "El combate ya estaba decidido antes del último round")
         winner_id = max(wins, key=wins.get)
         if correction.winner_id not in (None, winner_id):
-            raise InvalidCorrection("El ganador enviado no es el que sale de los rounds")
+            raise HTTPException(422, "El ganador enviado no es el que sale de los rounds")
         return winner_id
 
     if correction.winner_id is None:
-        raise InvalidCorrection("Falta el ganador (`winner_id`)")
+        raise HTTPException(422, "Falta el ganador (`winner_id`)")
     if any(count >= rounds_to_win for side, count in wins.items() if side != correction.winner_id):
-        raise InvalidCorrection("Los rounds ya le dan la victoria por puntos al otro lado")
+        raise HTTPException(422, "Los rounds ya le dan la victoria por puntos al otro lado")
     return correction.winner_id
 
 
@@ -74,15 +77,16 @@ def _free_the_unique_round_numbers_before_reinserting(db: Session) -> None:
     db.flush()
 
 
-def correct_match(db: Session, match: Match, correction: MatchCorrectionCreate, corrected_by: str) -> MatchCorrection:
+def correct_match(db: Session, match_id: int, correction: MatchCorrectionCreate, corrected_by: str) -> Match:
+    match = lock_match_in_progress(db, match_id, "Solo se puede corregir un combate con el torneo en curso")
     previous = _snapshot(match)
     _require_correctable(match)
     winner_id = _winner_of(match, correction)
 
     next_match = next_match_of(db, match)
-    next_match_already_fought = next_match is not None and not is_pending(next_match)
+    next_match_already_fought = next_match is not None and not next_match.not_started
     if winner_id != match.winner_id and next_match_already_fought:
-        raise CorrectionNotAllowed("El combate siguiente ya se peleó: no se puede cambiar el ganador")
+        raise HTTPException(409, "El combate siguiente ya se peleó: no se puede cambiar el ganador")
 
     match.round_scores.clear()
     _free_the_unique_round_numbers_before_reinserting(db)
@@ -113,7 +117,5 @@ def correct_match(db: Session, match: Match, correction: MatchCorrectionCreate, 
     match.result_recorded_by = None if by_points else corrected_by
     match.status = MatchStatus.FINISHED if by_points or correction.round_scores else MatchStatus.WALKOVER
 
-    entry = MatchCorrection(match_id=match.id, corrected_by=corrected_by, corrected_at=utc_now_naive(), previous=previous)
-    db.add(entry)
-    db.flush()
-    return entry
+    db.add(MatchCorrection(match_id=match.id, corrected_by=corrected_by, corrected_at=utc_now_naive(), previous=previous))
+    return match

@@ -1,6 +1,6 @@
 import pytest
 
-from app.services.athlete_duplicates import normalized_name
+from app.services.athletes import normalized_name
 from tests.account_scene import ACCOUNT, create_my_athlete
 
 

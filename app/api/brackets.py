@@ -1,22 +1,16 @@
-from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy import select
+from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
 from app.api_docs import TAG_BRACKETS, errors
-from app.api.categories import get_visible_category_or_404
 from app.auth import OPTIONAL_TOKEN, is_admin_request
 from app.database import get_db
-from app.models import Bracket
-from app.schemas import BracketRead, Int4
-from app.services.brackets import fill_athlete_details
+from app.models import Category
+from app.schemas.base import Int4
+from app.schemas.matches import BracketRead
+from app.services import brackets
+from app.services.access import get_visible_or_404
 
 router = APIRouter(prefix="/api/v1/categories", tags=[TAG_BRACKETS])
-
-
-def read_bracket(db: Session, bracket: Bracket) -> BracketRead:
-    bracket_read = BracketRead.model_validate(bracket)
-    fill_athlete_details(db, bracket.category_id, bracket_read.matches)
-    return bracket_read
 
 
 @router.get(
@@ -28,8 +22,5 @@ def read_bracket(db: Session, bracket: Bracket) -> BracketRead:
     openapi_extra=OPTIONAL_TOKEN,
 )
 def get_bracket(category_id: Int4, is_admin: bool = Depends(is_admin_request), db: Session = Depends(get_db)):
-    get_visible_category_or_404(db, category_id, is_admin)
-    bracket = db.scalar(select(Bracket).where(Bracket.category_id == category_id))
-    if not bracket:
-        raise HTTPException(status_code=404, detail="Esta categoría todavía no tiene una llave")
-    return read_bracket(db, bracket)
+    get_visible_or_404(db, Category, category_id, is_admin)
+    return brackets.read_bracket(db, brackets.bracket_of_category_or_404(db, category_id))

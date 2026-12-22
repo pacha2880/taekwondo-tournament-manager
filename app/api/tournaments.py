@@ -1,46 +1,15 @@
-from datetime import datetime, timezone
-
-from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy import func, select
+from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
-from app import clock
-from app.api._common import commit_and_refresh, reject_emptied
-from app.api.lifecycle import (
-    VISIBLE_TO_PUBLIC,
-    require_all_matches_played,
-    require_draft_for_correction_window,
-    require_draft_for_match_duration,
-    require_draft_for_ranking_points,
-    require_not_started_for_matches_start,
-    require_registration_deadline_in_the_future,
-    require_tournament_status,
-    tournament_with_results_or_404,
-)
 from app.api_docs import TAG_TOURNAMENTS, errors
 from app.auth import ADMIN_ONLY, OPTIONAL_TOKEN, is_admin_request
-from app.database import get_db
-from app.models import Category, Registration, Tournament, TournamentStatus
-from app.schemas import (
-    CategoryPodiumRead,
-    ClubRankingRead,
-    Int4,
-    TournamentCreate,
-    TournamentRead,
-    TournamentStartRead,
-    TournamentUpdate,
-)
-from app.services.brackets import generate_bracket
-from app.services.category_structure import add_default_structure, sync_categories
-from app.services.poomsae import require_all_poomsae_scores
-from app.services.queue import add_default_areas, distribute_matches
-from app.services.registrants import close_weigh_in
-from app.services.results import club_ranking, list_podiums
-from app.services.tournament_access import (  # noqa: F401
-    get_tournament_or_404,
-    get_visible_tournament_or_404,
-    lock_tournament_or_404,
-)
+from app.database import commit_and_refresh, get_db
+from app.models import Tournament
+from app.schemas.base import Int4
+from app.schemas.results import CategoryPodiumRead, ClubRankingRead
+from app.schemas.tournaments import TournamentCreate, TournamentRead, TournamentStartRead, TournamentUpdate
+from app.services import results, tournaments
+from app.services.access import get_tournament_with_results_or_404, get_visible_or_404
 
 router = APIRouter(prefix="/api/v1/tournaments", tags=[TAG_TOURNAMENTS])
 
@@ -58,12 +27,7 @@ router = APIRouter(prefix="/api/v1/tournaments", tags=[TAG_TOURNAMENTS])
     responses=errors(auth=True),
 )
 def create_tournament(payload: TournamentCreate, db: Session = Depends(get_db)):
-    tournament = Tournament(**payload.model_dump())
-    db.add(tournament)
-    add_default_structure(tournament)
-    add_default_areas(tournament)
-    sync_categories(db, tournament)
-    return commit_and_refresh(db, tournament)
+    return commit_and_refresh(db, tournaments.create_tournament(db, payload))
 
 
 @router.get(
@@ -76,10 +40,7 @@ def create_tournament(payload: TournamentCreate, db: Session = Depends(get_db)):
     openapi_extra=OPTIONAL_TOKEN,
 )
 def list_tournaments(is_admin: bool = Depends(is_admin_request), db: Session = Depends(get_db)):
-    query = select(Tournament).order_by(Tournament.date.desc())
-    if not is_admin:
-        query = query.where(VISIBLE_TO_PUBLIC)
-    return db.scalars(query).all()
+    return tournaments.list_tournaments(db, is_admin)
 
 
 @router.get(
@@ -92,7 +53,7 @@ def list_tournaments(is_admin: bool = Depends(is_admin_request), db: Session = D
     openapi_extra=OPTIONAL_TOKEN,
 )
 def get_tournament(tournament_id: Int4, is_admin: bool = Depends(is_admin_request), db: Session = Depends(get_db)):
-    return get_visible_tournament_or_404(db, tournament_id, is_admin)
+    return get_visible_or_404(db, Tournament, tournament_id, is_admin)
 
 
 @router.get(
@@ -108,7 +69,7 @@ def get_tournament(tournament_id: Int4, is_admin: bool = Depends(is_admin_reques
     responses=errors({404: "El torneo no existe (o está en preparación).", 409: "El torneo todavía no empezó."}),
 )
 def list_tournament_podiums(tournament_id: Int4, db: Session = Depends(get_db)):
-    return list_podiums(db, tournament_with_results_or_404(db, tournament_id, is_admin=False))
+    return results.list_podiums(db, get_tournament_with_results_or_404(db, tournament_id, is_admin=False))
 
 
 @router.get(
@@ -126,7 +87,7 @@ def list_tournament_podiums(tournament_id: Int4, db: Session = Depends(get_db)):
     responses=errors({404: "El torneo no existe (o está en preparación).", 409: "El torneo todavía no empezó."}),
 )
 def get_tournament_ranking(tournament_id: Int4, db: Session = Depends(get_db)):
-    return club_ranking(db, tournament_with_results_or_404(db, tournament_id, is_admin=False))
+    return results.club_ranking(db, get_tournament_with_results_or_404(db, tournament_id, is_admin=False))
 
 
 @router.patch(
@@ -158,79 +119,7 @@ def get_tournament_ranking(tournament_id: Int4, db: Session = Depends(get_db)):
     ),
 )
 def update_tournament(tournament_id: Int4, payload: TournamentUpdate, db: Session = Depends(get_db)):
-    tournament = lock_tournament_or_404(db, tournament_id)
-    changes = payload.model_dump(exclude_unset=True)
-    reject_emptied(changes, nullable=("registration_deadline", "matches_start_at"))
-    if any(field.startswith("points_") for field in changes):
-        require_draft_for_ranking_points(tournament)
-    if "date" in changes:
-        _require_same_year_if_there_are_registrations(db, tournament, changes["date"])
-    if "match_duration_minutes" in changes:
-        require_draft_for_match_duration(tournament)
-    if "correction_window_minutes" in changes:
-        require_draft_for_correction_window(tournament)
-    if "matches_start_at" in changes:
-        require_not_started_for_matches_start(tournament)
-        if changes["matches_start_at"] is not None:
-            changes["matches_start_at"] = _naive_utc(changes["matches_start_at"])
-    if "registration_deadline" in changes:
-        changes["registration_deadline"] = _checked_deadline_as_stored(tournament, changes["registration_deadline"])
-    if changes.keys() & {"date", "registration_deadline"}:
-        _require_deadline_before_tournament_day(tournament, changes)
-    for field, value in changes.items():
-        setattr(tournament, field, value)
-    return commit_and_refresh(db, tournament)
-
-
-def _checked_deadline_as_stored(tournament: Tournament, deadline: datetime | None) -> datetime | None:
-    require_tournament_status(
-        tournament,
-        (TournamentStatus.DRAFT, TournamentStatus.REGISTRATION_OPEN),
-        "La fecha límite de inscripción solo se cambia en preparación o con las inscripciones abiertas",
-    )
-    if deadline is None:
-        if tournament.status == TournamentStatus.REGISTRATION_OPEN:
-            raise HTTPException(
-                status_code=422, detail="Con las inscripciones abiertas la fecha límite no puede quedar vacía"
-            )
-        return None
-    if deadline <= clock.utc_now():
-        raise HTTPException(status_code=422, detail="La fecha límite de inscripción debe ser futura")
-    return _naive_utc(deadline)
-
-
-def _naive_utc(moment: datetime) -> datetime:
-    return moment.astimezone(timezone.utc).replace(tzinfo=None)
-
-
-def _write_weigh_in_statuses_the_draw_reads(db: Session) -> None:
-    db.flush()
-
-
-def _require_same_year_if_there_are_registrations(db: Session, tournament: Tournament, new_date) -> None:
-    if new_date.year == tournament.date.year:
-        return
-    has_registrations = db.scalar(
-        select(Registration.id).join(Category).where(Category.tournament_id == tournament.id).limit(1)
-    )
-    if has_registrations:
-        raise HTTPException(
-            status_code=409,
-            detail="Con atletas inscritos el torneo no puede pasar a otro año: la edad de cada uno se cuenta por el año "
-            "del torneo",
-        )
-
-
-def _require_deadline_before_tournament_day(tournament: Tournament, changes: dict) -> None:
-    registration_already_closed = tournament.status not in (TournamentStatus.DRAFT, TournamentStatus.REGISTRATION_OPEN)
-    if registration_already_closed:
-        return
-    deadline = changes.get("registration_deadline", tournament.registration_deadline)
-    day = changes.get("date", tournament.date)
-    if deadline is not None and deadline.date() >= day:
-        raise HTTPException(
-            status_code=422, detail="La fecha límite de inscripción debe ser anterior al día del torneo (en UTC)"
-        )
+    return commit_and_refresh(db, tournaments.update_tournament(db, tournament_id, payload))
 
 
 @router.post(
@@ -249,13 +138,7 @@ def _require_deadline_before_tournament_day(tournament: Tournament, changes: dic
     ),
 )
 def open_registration(tournament_id: Int4, db: Session = Depends(get_db)):
-    tournament = lock_tournament_or_404(db, tournament_id)
-    require_tournament_status(
-        tournament, TournamentStatus.DRAFT, "Solo se pueden abrir las inscripciones de un torneo en preparación"
-    )
-    require_registration_deadline_in_the_future(tournament)
-    tournament.stored_status = TournamentStatus.REGISTRATION_OPEN
-    return commit_and_refresh(db, tournament)
+    return commit_and_refresh(db, tournaments.open_registration(db, tournament_id))
 
 
 @router.post(
@@ -270,10 +153,7 @@ def open_registration(tournament_id: Int4, db: Session = Depends(get_db)):
     ),
 )
 def close_registration(tournament_id: Int4, db: Session = Depends(get_db)):
-    tournament = lock_tournament_or_404(db, tournament_id)
-    require_tournament_status(tournament, TournamentStatus.REGISTRATION_OPEN, "Las inscripciones no están abiertas")
-    tournament.registration_deadline = clock.utc_now_naive()
-    return commit_and_refresh(db, tournament)
+    return commit_and_refresh(db, tournaments.close_registration(db, tournament_id))
 
 
 @router.post(
@@ -293,25 +173,7 @@ def close_registration(tournament_id: Int4, db: Session = Depends(get_db)):
     responses=errors({404: "El torneo no existe.", 409: "El torneo no está en `weigh_in`."}, auth=True),
 )
 def start_tournament(tournament_id: Int4, db: Session = Depends(get_db)):
-    tournament = lock_tournament_or_404(db, tournament_id)
-    if tournament.status in (TournamentStatus.IN_PROGRESS, TournamentStatus.FINISHED):
-        raise HTTPException(status_code=409, detail="El torneo ya empezó")
-    require_tournament_status(tournament, TournamentStatus.WEIGH_IN, "El torneo solo se inicia desde el pesaje")
-    tournament.stored_status = TournamentStatus.IN_PROGRESS
-    not_weighed_in = close_weigh_in(db, tournament_id)
-    _write_weigh_in_statuses_the_draw_reads(db)
-    registrations_per_category = dict(
-        db.execute(
-            select(Registration.category_id, func.count())
-            .join(Category)
-            .where(Category.tournament_id == tournament_id)
-            .group_by(Registration.category_id)
-        ).all()
-    )
-    for category in sorted(tournament.categories, key=lambda c: c.id):
-        if not category.is_festival and not category.is_poomsae and registrations_per_category.get(category.id, 0) >= 2:
-            generate_bracket(db, category)
-    distribute_matches(db, tournament)
+    tournament, not_weighed_in = tournaments.start_tournament(db, tournament_id)
     started = TournamentRead.model_validate(commit_and_refresh(db, tournament)).model_dump()
     return TournamentStartRead(**started, not_weighed_in=not_weighed_in)
 
@@ -328,9 +190,4 @@ def start_tournament(tournament_id: Int4, db: Session = Depends(get_db)):
     ),
 )
 def finish_tournament(tournament_id: Int4, db: Session = Depends(get_db)):
-    tournament = lock_tournament_or_404(db, tournament_id)
-    require_tournament_status(tournament, TournamentStatus.IN_PROGRESS, "Solo se puede finalizar un torneo en curso")
-    require_all_matches_played(tournament)
-    require_all_poomsae_scores(db, tournament.id)
-    tournament.stored_status = TournamentStatus.FINISHED
-    return commit_and_refresh(db, tournament)
+    return commit_and_refresh(db, tournaments.finish_tournament(db, tournament_id))

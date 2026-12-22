@@ -1,11 +1,12 @@
-from fastapi import APIRouter, Depends, Form, HTTPException
+from fastapi import APIRouter, Depends, Form
 from sqlalchemy.orm import Session
 
 from app.api_docs import TAG_AUTH, errors
 from app.auth import TOKEN_TTL, create_access_token, require_user
 from app.database import get_db
-from app.schemas import CurrentUserRead, TokenResponse
+from app.schemas.team import CurrentUserRead, TokenResponse
 from app.services import team
+from app.services.firebase_auth import unauthorized
 
 router = APIRouter(prefix="/api/v1/auth", tags=[TAG_AUTH])
 
@@ -24,11 +25,7 @@ def login(
 ):
     user = team.authenticate(db, username, password)
     if user is None:
-        raise HTTPException(
-            status_code=401,
-            detail="Usuario o contraseña incorrectos",
-            headers={"WWW-Authenticate": "Bearer"},
-        )
+        raise unauthorized("Usuario o contraseña incorrectos")
     roles = sorted(user.roles)
     return TokenResponse(
         access_token=create_access_token(user.username, roles, team=not user.is_env_admin),

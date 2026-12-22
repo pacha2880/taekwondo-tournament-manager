@@ -1,7 +1,7 @@
 import json
 import re
 
-from app.api import live
+from app.services import live_stream
 from app.models import Area, Bracket, Category, Match
 from tests.test_api_auth import OPTIONAL_TOKEN_ENDPOINTS, PUBLIC_ENDPOINTS
 from tests.test_api_poomsae_scores import enroll, make_poomsae_category
@@ -29,7 +29,7 @@ def test_public_endpoints_never_return_sensitive_fields_of_athletes_who_may_be_m
     client, anon_client, club, category, register_n_athletes, generate_bracket, db_session, monkeypatch
 ):
     stream_sends_the_snapshot_and_closes = 0
-    monkeypatch.setattr(live, "STREAM_MAX_SECONDS", stream_sends_the_snapshot_and_closes)
+    monkeypatch.setattr(live_stream, "STREAM_MAX_SECONDS", stream_sends_the_snapshot_and_closes)
     register_n_athletes(client, club, category, 2)
     bracket = generate_bracket(client, category).json()
     exhibition = Bracket(tournament_id=category["tournament_id"], name="Exhibición 1", size=2)

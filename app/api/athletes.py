@@ -1,48 +1,19 @@
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query
-from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.api._common import commit_and_refresh, get_or_404
-from app.api.categories import CATEGORY_READ_OPTIONS
-from app.api.clubs import get_club_or_404
-from app.api.tournaments import get_tournament_or_404
 from app.api_docs import TAG_ATHLETES, errors
 from app.auth import ADMIN_ONLY
-from app.database import get_db
-from app.models import Account, Athlete, Category
-from app.schemas import AthleteCreate, AthleteRead, AthleteSavedRead, AthleteUpdate, CategoryRead, Int4
-from app.services.athlete_search import search_athletes
-from app.services.athlete_updates import CI_TAKEN_FOR_ADMIN, apply_athlete_update, ensure_ci_is_free, saved_athlete
-from app.services.eligibility import category_mismatch
+from app.database import commit_and_refresh, get_db
+from app.models import Athlete, Tournament
+from app.schemas.athletes import AthleteCreate, AthleteRead, AthleteSavedRead, AthleteUpdate
+from app.schemas.base import Int4
+from app.schemas.categories import CategoryRead
+from app.services import athletes, categories
+from app.services.access import get_or_404
 
 router = APIRouter(prefix="/api/v1/athletes", tags=[TAG_ATHLETES])
-
-
-def get_athlete_or_404(db: Session, athlete_id: int) -> Athlete:
-    return get_or_404(db, Athlete, athlete_id, "Atleta no encontrado")
-
-
-def save_new_athlete(db: Session, payload: AthleteCreate, ci_taken_detail: str, **fields) -> AthleteSavedRead:
-    ensure_ci_is_free(db, payload.ci, None, ci_taken_detail)
-    athlete = Athlete(**payload.model_dump(), **fields)
-    db.add(athlete)
-    return saved_athlete(db, commit_and_refresh(db, athlete, lambda: ensure_ci_is_free(db, payload.ci, None, ci_taken_detail)))
-
-
-def save_athlete_update(
-    db: Session,
-    athlete: Athlete,
-    payload: AthleteUpdate,
-    confirm_withdrawal: bool,
-    ci_taken_detail: str,
-    account: Account | None = None,
-) -> AthleteSavedRead:
-    if payload.club_id is not None:
-        get_club_or_404(db, payload.club_id)
-    outcome = apply_athlete_update(db, athlete, payload, confirm_withdrawal, ci_taken_detail, account=account)
-    return saved_athlete(db, athlete, outcome)
 
 
 @router.post(
@@ -57,8 +28,7 @@ def save_athlete_update(
     responses=errors({404: "El club no existe.", 409: "Ya existe un atleta con ese CI."}, auth=True),
 )
 def create_athlete(payload: AthleteCreate, db: Session = Depends(get_db)):
-    get_club_or_404(db, payload.club_id)
-    return save_new_athlete(db, payload, CI_TAKEN_FOR_ADMIN)
+    return athletes.saved_athlete(db, commit_and_refresh(db, athletes.create_athlete(db, payload)))
 
 
 @router.get(
@@ -77,7 +47,7 @@ def list_athletes(
     ),
     db: Session = Depends(get_db),
 ):
-    return search_athletes(db, q)
+    return athletes.search_athletes(db, q)
 
 
 @router.get(
@@ -89,7 +59,7 @@ def list_athletes(
     responses=errors({404: "El atleta no existe."}, auth=True),
 )
 def get_athlete(athlete_id: Int4, db: Session = Depends(get_db)):
-    return get_athlete_or_404(db, athlete_id)
+    return get_or_404(db, Athlete, athlete_id)
 
 
 @router.get(
@@ -109,15 +79,9 @@ def list_eligible_categories(
     tournament_id: Annotated[Int4, Query(description="Torneo en el que se buscan las categorías.")],
     db: Session = Depends(get_db),
 ):
-    athlete = get_athlete_or_404(db, athlete_id)
-    get_tournament_or_404(db, tournament_id)
-    categories = db.scalars(
-        select(Category)
-        .options(*CATEGORY_READ_OPTIONS)
-        .where(Category.tournament_id == tournament_id)
-        .order_by(Category.id)
-    )
-    return [c for c in categories if category_mismatch(athlete, c) is None]
+    athlete = get_or_404(db, Athlete, athlete_id)
+    get_or_404(db, Tournament, tournament_id)
+    return categories.eligible_categories(db, athlete, tournament_id)
 
 
 @router.patch(
@@ -152,4 +116,6 @@ def update_athlete(
     ),
     db: Session = Depends(get_db),
 ):
-    return save_athlete_update(db, get_athlete_or_404(db, athlete_id), payload, confirm_withdrawal, CI_TAKEN_FOR_ADMIN)
+    athlete = get_or_404(db, Athlete, athlete_id)
+    moved, withdrawn = athletes.update_athlete(db, athlete, payload, confirm_withdrawal)
+    return athletes.saved_athlete(db, commit_and_refresh(db, athlete), moved, withdrawn)

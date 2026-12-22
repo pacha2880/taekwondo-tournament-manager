@@ -1,20 +1,16 @@
-from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy import select
+from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
-from app.api.tournaments import get_tournament_or_404, lock_tournament_or_404
 from app.api_docs import TAG_TOURNAMENTS, errors
 from app.auth import ADMIN_ONLY
-from app.config import brevo_api_key
 from app.database import get_db
-from app.models import OutboxEmail, OutboxStatus
-from app.schemas import Int4, OutboxEmailRead
+from app.models import Tournament
+from app.schemas.base import Int4
+from app.schemas.outbox import OutboxEmailRead
+from app.services import outbox
+from app.services.access import get_or_404
 
 router = APIRouter(prefix="/api/v1/tournaments", tags=[TAG_TOURNAMENTS], dependencies=ADMIN_ONLY)
-
-
-def _outbox(db: Session, tournament_id: int) -> list[OutboxEmail]:
-    return list(db.scalars(select(OutboxEmail).where(OutboxEmail.tournament_id == tournament_id).order_by(OutboxEmail.id)))
 
 
 @router.get(
@@ -27,8 +23,7 @@ def _outbox(db: Session, tournament_id: int) -> list[OutboxEmail]:
     responses=errors({404: "El torneo no existe."}, auth=True),
 )
 def list_outbox(tournament_id: Int4, db: Session = Depends(get_db)):
-    get_tournament_or_404(db, tournament_id)
-    return _outbox(db, tournament_id)
+    return outbox.list_outbox(db, get_or_404(db, Tournament, tournament_id).id)
 
 
 @router.post(
@@ -43,14 +38,6 @@ def list_outbox(tournament_id: Int4, db: Session = Depends(get_db)):
     ),
 )
 def retry_outbox(tournament_id: Int4, db: Session = Depends(get_db)):
-    lock_tournament_or_404(db, tournament_id)
-    if brevo_api_key() is None:
-        raise HTTPException(status_code=409, detail="No hay clave de Brevo configurada")
-    emails = _outbox(db, tournament_id)
-    for email in emails:
-        if email.status in (OutboxStatus.HELD, OutboxStatus.FAILED):
-            email.status = OutboxStatus.PENDING
-            email.attempts = 0
-            email.last_error = None
+    emails = outbox.retry_outbox(db, tournament_id)
     db.commit()
     return emails

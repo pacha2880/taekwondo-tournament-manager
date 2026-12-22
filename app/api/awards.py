@@ -1,28 +1,15 @@
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
-from app.api._common import get_or_404, lock_and_reread_or_404
-from app.api.categories import CATEGORY_NOT_FOUND
-from app.api.lifecycle import require_results_known, tournament_with_results_or_404
 from app.api_docs import TAG_AWARDS, errors
 from app.auth import AWARDS, CONTROL_TABLE_OR_AWARDS, require_awards
 from app.database import get_db
-from app.models import Category, Registration
-from app.schemas import AwardPlaceRead, Int4, ScoresheetRead
-from app.services.awards import category_places, category_scoresheet, competitor_places, set_award_delivered
+from app.schemas.base import Int4
+from app.schemas.results import AwardPlaceRead, ScoresheetRead
+from app.services import awards
+from app.services.access import get_tournament_with_results_or_404
 
 router = APIRouter(prefix="/api/v1", tags=[TAG_AWARDS])
-
-
-def _set_award(db: Session, registration_id: int, delivered: bool, by: str) -> AwardPlaceRead:
-    registration, tournament = lock_and_reread_or_404(
-        db, Registration, registration_id, "Inscripción no encontrada", lambda found: found.category.tournament_id
-    )
-    require_results_known(tournament)
-    set_award_delivered(db, registration, delivered, by)
-    row = next(row for row in category_places(db, registration.category) if row.registration_id == registration.id)
-    db.commit()
-    return row
 
 
 @router.get(
@@ -39,7 +26,7 @@ def _set_award(db: Session, registration_id: int, delivered: bool, by: str) -> A
     responses=errors({404: "El torneo no existe.", 409: "El torneo todavía no empezó."}, auth=True),
 )
 def list_awards(tournament_id: Int4, db: Session = Depends(get_db)):
-    return competitor_places(db, tournament_with_results_or_404(db, tournament_id))
+    return awards.competitor_places(db, get_tournament_with_results_or_404(db, tournament_id))
 
 
 @router.put(
@@ -55,7 +42,9 @@ def list_awards(tournament_id: Int4, db: Session = Depends(get_db)):
     ),
 )
 def mark_award_delivered(registration_id: Int4, username: str = Depends(require_awards), db: Session = Depends(get_db)):
-    return _set_award(db, registration_id, True, username)
+    place = awards.set_award_delivered(db, registration_id, delivered_by=username)
+    db.commit()
+    return place
 
 
 @router.delete(
@@ -68,7 +57,9 @@ def mark_award_delivered(registration_id: Int4, username: str = Depends(require_
     dependencies=AWARDS,
 )
 def unmark_award_delivered(registration_id: Int4, db: Session = Depends(get_db)):
-    return _set_award(db, registration_id, False, "")
+    place = awards.set_award_delivered(db, registration_id, delivered_by=None)
+    db.commit()
+    return place
 
 
 @router.get(
@@ -83,8 +74,4 @@ def unmark_award_delivered(registration_id: Int4, db: Session = Depends(get_db))
     responses=errors({404: "La categoría no existe.", 409: "El torneo todavía no empezó."}, auth=True),
 )
 def get_scoresheet(category_id: Int4, db: Session = Depends(get_db)):
-    category = get_or_404(db, Category, category_id, CATEGORY_NOT_FOUND)
-    require_results_known(category.tournament)
-    if category.is_poomsae:
-        raise HTTPException(status_code=422, detail="El acta es de combates: la de poomsae todavía no está disponible")
-    return category_scoresheet(db, category)
+    return awards.category_scoresheet(db, category_id)

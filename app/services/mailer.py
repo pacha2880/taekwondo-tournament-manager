@@ -1,21 +1,12 @@
-import datetime
 import html
-import logging
 from email.utils import parseaddr
 from typing import Protocol
 
 import httpx
-from sqlalchemy import func, select
-from sqlalchemy.orm import Session
 
 from app import config
 
-from app.models import OutboxEmail, OutboxStatus
-
 BREVO_SEND_URL = "https://api.brevo.com/v3/smtp/email"
-MAX_ATTEMPTS = 5
-logger = logging.getLogger(__name__)
-DAILY_LIMIT = 300
 SEND_TIMEOUT_SECONDS = 10
 
 
@@ -94,81 +85,3 @@ def mailer_from_env() -> Mailer | None:
     if sender is None:
         raise RuntimeError("BREVO_API_KEY requiere configurar MAIL_FROM (un remitente verificado en Brevo)")
     return BrevoMailer(api_key, sender)
-
-
-def enqueue(
-    db: Session,
-    tournament_id: int,
-    to_email: str,
-    subject: str,
-    body: str,
-    account_id: int | None,
-    now: datetime.datetime,
-    mailer_configured: bool,
-) -> OutboxEmail:
-    email = OutboxEmail(
-        tournament_id=tournament_id,
-        account_id=account_id,
-        to_email=to_email,
-        subject=subject,
-        body=body,
-        status=OutboxStatus.PENDING if mailer_configured else OutboxStatus.HELD,
-        created_at=now.replace(tzinfo=None),
-    )
-    db.add(email)
-    db.flush()
-    return email
-
-
-def send_pending(db: Session, mailer: Mailer, now: datetime.datetime) -> int:
-    now = now.replace(tzinfo=None)
-    day_start = now.replace(hour=0, minute=0, second=0, microsecond=0)
-    sent_today = db.scalar(select(func.count()).select_from(OutboxEmail).where(OutboxEmail.sent_at >= day_start))
-    pending_ids = db.scalars(
-        select(OutboxEmail.id)
-        .where(OutboxEmail.status == OutboxStatus.PENDING)
-        .order_by(OutboxEmail.id)
-        .limit(max(DAILY_LIMIT - sent_today, 0))
-    ).all()
-    sent = 0
-    for email_id in pending_ids:
-        email = db.scalar(
-            select(OutboxEmail)
-            .where(OutboxEmail.id == email_id, OutboxEmail.status == OutboxStatus.PENDING)
-            .with_for_update(skip_locked=True)
-            .execution_options(populate_existing=True)
-        )
-        if email is None:
-            continue
-        try:
-            mailer.send(email.to_email, email.subject, email.body)
-        except MailerAuthError as error:
-            logger.warning("Brevo rechazó la clave; el correo %s queda retenido: %s", email.id, error)
-            email.status = OutboxStatus.HELD
-            email.last_error = str(error)[:500]
-            db.commit()
-            break
-        except MailerUnavailableError as error:
-            logger.warning(
-                "Brevo no está disponible; la vuelta se corta en el correo %s (intento %s): %s",
-                email.id, email.attempts + 1, error,
-            )
-            _count_failed_attempt(email, error)
-            db.commit()
-            break
-        except Exception as error:
-            logger.warning("No se pudo enviar el correo %s (intento %s): %s", email.id, email.attempts + 1, error)
-            _count_failed_attempt(email, error)
-        else:
-            email.status = OutboxStatus.SENT
-            email.sent_at = now
-            sent += 1
-        db.commit()
-    return sent
-
-
-def _count_failed_attempt(email: OutboxEmail, error: Exception) -> None:
-    email.attempts += 1
-    email.last_error = str(error)[:500]
-    if email.attempts >= MAX_ATTEMPTS:
-        email.status = OutboxStatus.FAILED

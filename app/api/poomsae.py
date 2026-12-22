@@ -1,15 +1,12 @@
-from fastapi import APIRouter, Depends, HTTPException, Response
-from sqlalchemy import select
+from fastapi import APIRouter, Depends, Response
 from sqlalchemy.orm import Session
 
-from app.api.categories import REGISTRANTS_NOT_PUBLIC_YET, get_visible_category_or_404
-from app.api.lifecycle import registrants_are_public
 from app.api_docs import TAG_CATEGORIES, TAG_REGISTRATIONS, errors
 from app.auth import ADMIN_ONLY, OPTIONAL_TOKEN, is_admin_request, require_api_admin, require_control_table
-from app.database import get_db
-from app.models import PoomsaeScoreCorrection, Registration
-from app.schemas import (
-    Int4,
+from app.database import commit_and_refresh, get_db
+from app.models import Category, Registration
+from app.schemas.base import Int4
+from app.schemas.poomsae import (
     PoomsaeAbsenceCreate,
     PoomsaeAbsenceRead,
     PoomsaeRankingEntryRead,
@@ -18,13 +15,8 @@ from app.schemas import (
     PoomsaeScoreCreate,
     PoomsaeScoreRead,
 )
-from app.services.poomsae import (
-    clear_poomsae_absence,
-    correct_poomsae_score,
-    mark_poomsae_absence,
-    poomsae_ranking,
-    record_poomsae_score,
-)
+from app.services import poomsae
+from app.services.access import get_visible_or_404, require_public_registrants
 
 router = APIRouter(prefix="/api/v1")
 
@@ -60,9 +52,7 @@ def record_score(
     db: Session = Depends(get_db),
     username: str = Depends(require_control_table),
 ):
-    score = record_poomsae_score(db, registration_id, payload.score, username)
-    db.commit()
-    return _score_read(score.registration)
+    return _score_read(commit_and_refresh(db, poomsae.record_score(db, registration_id, payload.score, username)))
 
 
 @router.put(
@@ -85,8 +75,7 @@ def mark_absence(
     db: Session = Depends(get_db),
     username: str = Depends(require_control_table),
 ):
-    registration = mark_poomsae_absence(db, registration_id, payload.reason)
-    db.commit()
+    registration = commit_and_refresh(db, poomsae.mark_absence(db, registration_id, payload.reason))
     return PoomsaeAbsenceRead(registration_id=registration.id, reason=registration.poomsae_absence)
 
 
@@ -107,7 +96,7 @@ def clear_absence(
     db: Session = Depends(get_db),
     username: str = Depends(require_control_table),
 ):
-    clear_poomsae_absence(db, registration_id)
+    poomsae.clear_absence(db, registration_id)
     db.commit()
 
 
@@ -134,8 +123,7 @@ def create_poomsae_score_correction(
     db: Session = Depends(get_db),
     username: str = Depends(require_api_admin),
 ):
-    registration = correct_poomsae_score(db, registration_id, payload.score, username)
-    db.commit()
+    registration = commit_and_refresh(db, poomsae.correct_score(db, registration_id, payload.score, username))
     if registration.poomsae_score is None:
         return Response(status_code=204)
     return _score_read(registration)
@@ -152,13 +140,7 @@ def create_poomsae_score_correction(
     responses=errors({404: "La inscripción no existe."}, auth=True),
 )
 def list_poomsae_score_corrections(registration_id: Int4, db: Session = Depends(get_db)):
-    if not db.get(Registration, registration_id):
-        raise HTTPException(status_code=404, detail="Inscripción no encontrada")
-    return db.scalars(
-        select(PoomsaeScoreCorrection)
-        .where(PoomsaeScoreCorrection.registration_id == registration_id)
-        .order_by(PoomsaeScoreCorrection.corrected_at, PoomsaeScoreCorrection.id)
-    ).all()
+    return poomsae.list_score_corrections(db, registration_id)
 
 
 @router.get(
@@ -180,9 +162,6 @@ def list_poomsae_score_corrections(registration_id: Int4, db: Session = Depends(
     openapi_extra=OPTIONAL_TOKEN,
 )
 def get_poomsae_ranking(category_id: Int4, is_admin: bool = Depends(is_admin_request), db: Session = Depends(get_db)):
-    category = get_visible_category_or_404(db, category_id, is_admin)
-    if not is_admin and not registrants_are_public(category.tournament):
-        raise HTTPException(status_code=403, detail=REGISTRANTS_NOT_PUBLIC_YET)
-    if not category.is_poomsae:
-        raise HTTPException(status_code=422, detail="La categoría no es de poomsae")
-    return poomsae_ranking(db, category)
+    category = get_visible_or_404(db, Category, category_id, is_admin)
+    require_public_registrants(category.tournament, is_admin)
+    return poomsae.poomsae_ranking(db, category)

@@ -1,4 +1,4 @@
-from app.schemas import ErrorResponse
+from app.schemas.base import ErrorResponse
 
 TAG_AUTH = "Autenticación"
 TAG_CLUBS = "Clubes"

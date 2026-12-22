@@ -1,20 +1,17 @@
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy.orm import Session
 
-from app.api._common import commit_and_refresh, get_or_404
-from app.api.athletes import get_athlete_or_404
 from app.api_docs import TAG_ACCOUNT, errors
 from app.auth import ADMIN_ONLY
-from app.database import get_db
-from app.models import Account
-from app.schemas import AccountRead, AccountUpdate, AthleteAccountLink, AthleteRead, Int4
-from app.services.accounts import link_athlete, search_accounts, unlink_athlete
+from app.database import commit_and_refresh, get_db
+from app.models import Account, Athlete
+from app.schemas.accounts import AccountRead, AccountUpdate
+from app.schemas.athletes import AthleteAccountLink, AthleteRead
+from app.schemas.base import Int4
+from app.services import accounts
+from app.services.access import get_or_404
 
 router = APIRouter(prefix="/api/v1", dependencies=ADMIN_ONLY, tags=[TAG_ACCOUNT])
-
-
-def get_account_or_404(db: Session, account_id: int) -> Account:
-    return get_or_404(db, Account, account_id, "Cuenta no encontrada")
 
 
 @router.get(
@@ -30,7 +27,7 @@ def list_accounts(
     q: str | None = Query(default=None, description="Texto a buscar en el correo o el nombre. Si se omite o está vacío, devuelve todas."),
     db: Session = Depends(get_db),
 ):
-    return search_accounts(db, q)
+    return accounts.search_accounts(db, q)
 
 
 @router.patch(
@@ -42,7 +39,7 @@ def list_accounts(
     responses=errors({404: "La cuenta no existe."}, auth=True),
 )
 def update_account(account_id: Int4, payload: AccountUpdate, db: Session = Depends(get_db)):
-    account = get_account_or_404(db, account_id)
+    account = get_or_404(db, Account, account_id)
     account.is_active = payload.is_active
     return commit_and_refresh(db, account)
 
@@ -56,8 +53,8 @@ def update_account(account_id: Int4, payload: AccountUpdate, db: Session = Depen
     responses=errors({404: "El atleta o la cuenta no existe."}, auth=True),
 )
 def link_athlete_to_account(athlete_id: Int4, payload: AthleteAccountLink, db: Session = Depends(get_db)):
-    athlete = get_athlete_or_404(db, athlete_id)
-    link_athlete(db, athlete, get_account_or_404(db, payload.account_id))
+    athlete = get_or_404(db, Athlete, athlete_id)
+    athlete.account_id = get_or_404(db, Account, payload.account_id).id
     return commit_and_refresh(db, athlete)
 
 
@@ -69,4 +66,6 @@ def link_athlete_to_account(athlete_id: Int4, payload: AthleteAccountLink, db: S
     responses=errors({404: "El atleta no existe."}, auth=True),
 )
 def unlink_athlete_from_account(athlete_id: Int4, db: Session = Depends(get_db)):
-    return commit_and_refresh(db, unlink_athlete(db, get_athlete_or_404(db, athlete_id)))
+    athlete = get_or_404(db, Athlete, athlete_id)
+    athlete.account_id = None
+    return commit_and_refresh(db, athlete)

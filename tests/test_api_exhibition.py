@@ -191,11 +191,11 @@ def test_an_exhibition_match_is_played_and_a_bracket_is_deleted_only_without_rou
     assert category_bracket["name"] is None
     assert category_bracket["tournament_id"] == scene["tournament_id"]
 
-    from app.api import exhibition
+    from app.services import access
     from app.models import Bracket
 
     raced = create_bracket("solo_a", "solo_c").json()
-    real_lock = exhibition.lock_tournament_or_404
+    real_lock = access.lock_tournament_or_404
 
     def lock_after_the_other_request_deleted_it(db, tournament_id):
         tournament = real_lock(db, tournament_id)
@@ -203,7 +203,7 @@ def test_an_exhibition_match_is_played_and_a_bracket_is_deleted_only_without_rou
         db_session.commit()
         return tournament
 
-    monkeypatch.setattr(exhibition, "lock_tournament_or_404", lock_after_the_other_request_deleted_it)
+    monkeypatch.setattr(access, "lock_tournament_or_404", lock_after_the_other_request_deleted_it)
 
     resp = client.delete(f"/api/v1/exhibition-brackets/{raced['id']}")
 

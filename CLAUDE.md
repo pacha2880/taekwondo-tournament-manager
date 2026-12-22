@@ -18,9 +18,10 @@ es el producto y ya la usa otra persona.**
 **Cada hecho se escribe una vez, en su lugar y en presente.** Si cambia, se reescribe; la historia es de git. Una regla que
 una máquina puede revisar es un test, no un párrafo.
 
-- `app/api/`: un router por recurso. Permiso, visibilidad, estado del torneo y códigos HTTP.
-- `app/services/`: las reglas del torneo.
-- `app/models.py`, `app/schemas.py`: tablas; entrada, salida y textos de `/docs`.
+- `app/api/`: un router por recurso. Solo HTTP: ruta, permiso, textos de `/docs` y el `commit`.
+- `app/services/`: las reglas. La función que escribe bloquea, revisa, cambia y levanta `HTTPException`; no hace `commit`.
+  En `access.py` está lo que usan todas: `404`, visibilidad, bloqueos y estado del torneo.
+- `app/models.py`: tablas. `app/schemas/`: entrada y salida, un archivo por recurso.
 - `tests/test_*.py` por área; `tests/simulation` juega torneos al azar con semilla; `tests/chaos` busca carreras (Postgres).
 
 ## Cambiar

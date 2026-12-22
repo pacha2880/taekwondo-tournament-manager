@@ -7,10 +7,11 @@ import pytest
 from sqlalchemy import select
 
 from app.models import OutboxEmail, OutboxStatus
-from app.services import mailer as mailer_module
+from app.services import outbox
 from app.services.mailer import (
-    BrevoMailer, MailerAuthError, MailerError, MailerUnavailableError, enqueue, mailer_from_env, send_pending,
+    BrevoMailer, MailerAuthError, MailerError, MailerUnavailableError, mailer_from_env,
 )
+from app.services.outbox import enqueue, send_pending
 
 NOW = datetime.datetime(2026, 12, 10, 12, 0, tzinfo=datetime.timezone.utc)
 
@@ -105,7 +106,7 @@ def test_enqueue_deja_pending_con_brevo_y_held_sin_el(db_session, tournament):
 
 
 def test_el_limite_diario_deja_el_resto_pending_para_otro_dia(db_session, tournament, monkeypatch):
-    monkeypatch.setattr(mailer_module, "DAILY_LIMIT", 2)
+    monkeypatch.setattr(outbox, "DAILY_LIMIT", 2)
     for n in range(3):
         enqueue(db_session, tournament["id"], f"{n}@correo.test", "A", "cuerpo", None, NOW, mailer_configured=True)
     db_session.commit()
@@ -180,16 +181,16 @@ def test_con_brevo_caido_solo_el_primer_correo_gasta_un_intento_y_la_vuelta_se_c
             raise MailerUnavailableError("Brevo respondió 503: Service Unavailable")
 
     with caplog.at_level(logging.WARNING):
-        for _ in range(mailer_module.MAX_ATTEMPTS):
+        for _ in range(outbox.MAX_ATTEMPTS):
             assert send_pending(db_session, BrevoDown(), NOW) == 0
 
     emails = list(db_session.scalars(select(OutboxEmail).order_by(OutboxEmail.id)))
     assert [(e.status, e.attempts) for e in emails] == [
-        (OutboxStatus.FAILED, mailer_module.MAX_ATTEMPTS),
+        (OutboxStatus.FAILED, outbox.MAX_ATTEMPTS),
         (OutboxStatus.PENDING, 0),
         (OutboxStatus.PENDING, 0),
     ]
-    assert calls == ["0@correo.test"] * mailer_module.MAX_ATTEMPTS
+    assert calls == ["0@correo.test"] * outbox.MAX_ATTEMPTS
     assert "503" in emails[0].last_error and "Brevo no está disponible" in caplog.text
 
     assert send_pending(db_session, BrevoDown(), NOW) == 0

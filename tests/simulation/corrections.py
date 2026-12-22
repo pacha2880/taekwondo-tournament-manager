@@ -1,6 +1,5 @@
 import random
 
-from tests.simulation import correction_invariants as cinv
 from tests.simulation import invariants as inv
 from tests.simulation.reads import ReadingSimulation
 

@@ -3,11 +3,13 @@ from datetime import datetime, timedelta, timezone
 import jwt
 from fastapi import Depends, HTTPException
 from fastapi.security import OAuth2PasswordBearer
+from sqlalchemy.orm import Session
 
 from app.config import firebase_project_id, secret_key
-from app.database import get_session_factory
-from app.models import TeamRole
+from app.database import get_db, get_session_factory
+from app.models import Account, TeamRole
 from app.services import team
+from app.services.accounts import account_for_identity
 from app.services.firebase_auth import SigningKey, get_signing_key, is_firebase_token, unauthorized, verify_id_token
 
 ALGORITHM = "HS256"
@@ -41,7 +43,7 @@ def token_claims(token: str) -> dict:
 
 def _forbid_firebase_token_even_if_valid(token: str, signing_key: SigningKey) -> None:
     verify_id_token(token, firebase_project_id(), signing_key)
-    raise HTTPException(status_code=403, detail="No tienes permiso para esta acción")
+    raise HTTPException(403, "No tienes permiso para esta acción")
 
 
 def _user_of(token: str, session_factory, signing_key: SigningKey) -> team.CurrentUser:
@@ -70,7 +72,7 @@ def require_roles(*roles: TeamRole):
 
     def check_roles(user: team.CurrentUser = Depends(require_user)) -> str:
         if not allowed & user.roles:
-            raise HTTPException(status_code=403, detail="No tienes permiso para esta acción")
+            raise HTTPException(403, "No tienes permiso para esta acción")
         return user.username
 
     return check_roles
@@ -79,6 +81,26 @@ def require_roles(*roles: TeamRole):
 require_api_admin = require_roles()
 require_control_table = require_roles(TeamRole.CONTROL_TABLE)
 require_awards = require_roles(TeamRole.AWARDS)
+
+
+def require_account(
+    token: str | None = Depends(oauth2_scheme),
+    db: Session = Depends(get_db),
+    signing_key: SigningKey = Depends(get_signing_key),
+) -> Account:
+    if token is None:
+        raise unauthorized("No autenticado: falta el token de acceso")
+    if not is_firebase_token(token):
+        token_claims(token)
+        raise HTTPException(403, "Esta acción es solo para cuentas")
+    identity = verify_id_token(token, firebase_project_id(), signing_key)
+    if not identity.email_verified:
+        raise HTTPException(403, "Verifica tu correo para continuar")
+    account = account_for_identity(db, identity)
+    db.commit()
+    if not account.is_active:
+        raise unauthorized()
+    return account
 
 
 def is_admin_request(

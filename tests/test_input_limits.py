@@ -5,7 +5,8 @@ from pydantic import ValidationError
 
 from app.errors import spanish_message
 from app.main import app
-from app.schemas import INT4_MAX, RoundScoreCreate
+from app.schemas.base import INT4_MAX
+from app.schemas.matches import RoundScoreCreate
 
 TOO_BIG = INT4_MAX + 1
 

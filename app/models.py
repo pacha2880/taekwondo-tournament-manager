@@ -362,6 +362,10 @@ class Registration(Base):
         back_populates="registration", cascade="all, delete-orphan", order_by="PoomsaeScoreCorrection.id"
     )
 
+    @property
+    def tournament_id(self) -> int:
+        return self.category.tournament_id
+
 
 class PoomsaeScore(Base):
     __tablename__ = "poomsae_scores"
@@ -398,7 +402,7 @@ class Bracket(Base):
     tournament_id: Mapped[int] = mapped_column(ForeignKey("tournaments.id"), nullable=True)
     name: Mapped[str | None] = mapped_column(String(60))
     size: Mapped[int]
-    generated_at: Mapped[datetime] = mapped_column(default=datetime.utcnow)
+    generated_at: Mapped[datetime] = mapped_column(default=clock.utc_now_naive)
 
     category: Mapped["Category | None"] = relationship(back_populates="bracket")
     tournament: Mapped["Tournament"] = relationship(back_populates="brackets")
@@ -446,8 +450,16 @@ class Match(Base):
         return None if self.status in FINAL_MATCH_STATUSES else self.stored_phase
 
     @property
+    def not_started(self) -> bool:
+        return self.status == MatchStatus.PENDING and not self.round_scores
+
+    @property
     def in_combat(self) -> bool:
         return self.status == MatchStatus.PENDING and bool(self.round_scores)
+
+    @property
+    def tournament_id(self) -> int:
+        return self.bracket.tournament_id
 
     @property
     def has_both_athletes(self) -> bool:

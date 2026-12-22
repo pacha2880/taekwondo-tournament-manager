@@ -1,7 +1,7 @@
 import pytest
 from sqlalchemy import func, select
 
-from app.api import account as account_api
+from app.services import accounts
 from app.models import Account, Athlete, Registration
 from app.services.eligibility import category_mismatch
 from tests.account_scene import ACCOUNT, athlete_payload, create_my_athlete
@@ -58,7 +58,7 @@ def test_weight_patch_at_once_with_a_registration_never_leaves_registered_an_ath
 
 def test_new_athletes_at_once_never_pass_the_account_limit(client, db_session, club, account_headers, monkeypatch):
     limit = 2
-    monkeypatch.setattr(account_api, "MAX_ATHLETES_PER_ACCOUNT", limit)
+    monkeypatch.setattr(accounts, "MAX_ATHLETES_PER_ACCOUNT", limit)
     headers = account_headers()
     create_my_athlete(client, headers, club, ci=None)
 

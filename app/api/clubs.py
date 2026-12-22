@@ -1,24 +1,16 @@
-from fastapi import APIRouter, Depends, HTTPException
-from sqlalchemy import select
+from fastapi import APIRouter, Depends
 from sqlalchemy.orm import Session
 
-from app.api._common import commit_and_refresh, get_or_404
 from app.api_docs import TAG_CLUBS, errors
 from app.auth import ADMIN_ONLY
-from app.database import get_db
+from app.database import commit_and_refresh, get_db
 from app.models import Club
-from app.schemas import ClubCreate, ClubRead, ClubUpdate, Int4
+from app.schemas.base import Int4
+from app.schemas.clubs import ClubCreate, ClubRead, ClubUpdate
+from app.services import clubs
+from app.services.access import get_or_404
 
 router = APIRouter(prefix="/api/v1/clubs", tags=[TAG_CLUBS])
-
-
-def get_club_or_404(db: Session, club_id: int) -> Club:
-    return get_or_404(db, Club, club_id, "Club no encontrado")
-
-
-def _ensure_name_is_free(db: Session, name: str, club_id: int | None = None) -> None:
-    if db.scalar(select(Club.id).where(Club.name == name, Club.id != club_id)) is not None:
-        raise HTTPException(status_code=409, detail="Ya existe un club con ese nombre")
 
 
 @router.post(
@@ -31,10 +23,7 @@ def _ensure_name_is_free(db: Session, name: str, club_id: int | None = None) -> 
     responses=errors({409: "Ya existe un club con ese nombre."}, auth=True),
 )
 def create_club(payload: ClubCreate, db: Session = Depends(get_db)):
-    _ensure_name_is_free(db, payload.name)
-    club = Club(**payload.model_dump())
-    db.add(club)
-    return commit_and_refresh(db, club, lambda: _ensure_name_is_free(db, payload.name))
+    return commit_and_refresh(db, clubs.create_club(db, payload))
 
 
 @router.get(
@@ -45,7 +34,7 @@ def create_club(payload: ClubCreate, db: Session = Depends(get_db)):
     responses=errors(),
 )
 def list_clubs(db: Session = Depends(get_db)):
-    return db.scalars(select(Club).order_by(Club.name)).all()
+    return clubs.list_clubs(db)
 
 
 @router.get(
@@ -56,7 +45,7 @@ def list_clubs(db: Session = Depends(get_db)):
     responses=errors({404: "El club no existe."}),
 )
 def get_club(club_id: Int4, db: Session = Depends(get_db)):
-    return get_club_or_404(db, club_id)
+    return get_or_404(db, Club, club_id)
 
 
 @router.patch(
@@ -68,8 +57,4 @@ def get_club(club_id: Int4, db: Session = Depends(get_db)):
     responses=errors({404: "El club no existe.", 409: "Ya existe otro club con ese nombre."}, auth=True),
 )
 def update_club(club_id: Int4, payload: ClubUpdate, db: Session = Depends(get_db)):
-    club = get_club_or_404(db, club_id)
-    if payload.name is not None:
-        _ensure_name_is_free(db, payload.name, club_id)
-        club.name = payload.name
-    return commit_and_refresh(db, club, lambda: _ensure_name_is_free(db, payload.name, club_id))
+    return commit_and_refresh(db, clubs.update_club(db, club_id, payload))

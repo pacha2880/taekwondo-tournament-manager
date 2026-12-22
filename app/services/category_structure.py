@@ -4,8 +4,9 @@ from typing import NamedTuple
 from fastapi import HTTPException
 from sqlalchemy.orm import Session
 
-from app.schemas import CategoryStructureUpdate
-from app.models import AgeDivision, Category, Discipline, Gender, Grade, GradeGroup, Tournament, WeightLimit
+from app.models import AgeDivision, Category, Discipline, Gender, Grade, GradeGroup, Tournament, TournamentStatus, WeightLimit
+from app.schemas.categories import CategoryStructureUpdate
+from app.services.access import lock_tournament_or_404, require_status
 
 GRADES = list(Grade)
 POOMSAE_MEDAL_MINIMUMS = ("poomsae_min_gold", "poomsae_min_silver", "poomsae_min_bronze")
@@ -157,7 +158,7 @@ def _desired_categories(tournament: Tournament) -> dict[tuple, dict]:
 
 
 def _reject(detail: str):
-    raise HTTPException(status_code=422, detail=detail)
+    raise HTTPException(422, detail)
 
 
 def _check_names(names: list[str], what: str) -> None:
@@ -253,6 +254,15 @@ def apply_structure(db: Session, tournament: Tournament, payload: CategoryStruct
 
     sync_categories(db, tournament)
     db.flush()
+
+
+def replace_structure(db: Session, tournament_id: int, payload: CategoryStructureUpdate) -> dict:
+    tournament = lock_tournament_or_404(db, tournament_id)
+    require_status(
+        tournament, TournamentStatus.DRAFT, "La estructura de categorías solo se cambia con el torneo en preparación"
+    )
+    apply_structure(db, tournament, payload)
+    return {**describe_structure(tournament), "categories": preview_categories(tournament)}
 
 
 def preview_categories(tournament: Tournament) -> list[dict]:
