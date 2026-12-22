@@ -47,7 +47,7 @@ def test_una_clave_conocida_se_baja_una_sola_vez_y_la_cache_vence_para_no_confia
     assert google_signing_key("kid-nuevo") is clock_and_downloads["keys"]["kid-nuevo"]
 
 
-def test_cuentas_caso_5b_un_kid_inventado_no_fuerza_una_bajada_por_request(clock_and_downloads):
+def test_un_kid_inventado_no_fuerza_una_bajada_por_request(clock_and_downloads):
     for _ in range(20):
         with pytest.raises(KeyError):
             google_signing_key("kid-inventado")
@@ -60,7 +60,7 @@ def test_cuentas_caso_5b_un_kid_inventado_no_fuerza_una_bajada_por_request(clock
     assert clock_and_downloads["downloads"] == 2
 
 
-def test_cuentas_caso_5c_si_la_bajada_falla_sin_cache_es_503_sin_reintentar_en_cada_request_y_con_cache_se_usa_la_cache(
+def test_si_la_bajada_falla_sin_cache_es_503_sin_reintentar_en_cada_request_y_con_cache_se_usa_la_cache(
     clock_and_downloads
 ):
     clock_and_downloads["fail"] = True
@@ -94,7 +94,7 @@ class FakeResponse:
         return json.loads(self.body) if isinstance(self.body, str) else self.body
 
 
-def test_cuentas_caso_5c_el_jwks_de_google_se_lee_con_timeout_corto(monkeypatch):
+def test_el_jwks_de_google_se_lee_con_timeout_corto(monkeypatch):
     double = FirebaseDouble()
     jwk = json.loads(jwt.algorithms.RSAAlgorithm.to_jwk(double.signing_key(double.kid)))
     jwk.update(kid=double.kid, alg="RS256", use="sig")
@@ -112,7 +112,7 @@ def test_cuentas_caso_5c_el_jwks_de_google_se_lee_con_timeout_corto(monkeypatch)
     assert keys[double.kid].public_numbers() == double.signing_key(double.kid).public_numbers()
 
 
-def test_cuentas_caso_5c_un_jwks_que_no_se_puede_bajar_o_no_sirve_es_claves_no_disponibles(monkeypatch):
+def test_un_jwks_que_no_se_puede_bajar_o_no_sirve_es_claves_no_disponibles(monkeypatch):
     outcomes = {
         "http_500": FakeResponse("{}", status=500),
         "no_json": FakeResponse("no es json"),
@@ -147,7 +147,7 @@ def test_is_firebase_token_solo_mira_el_encabezado():
     assert is_firebase_token("esto-no-es-un-jwt") is False
 
 
-def test_cuentas_caso_7_verify_id_token_devuelve_la_identidad_y_sin_correo_vuelve_como_no_verificado():
+def test_verify_id_token_devuelve_la_identidad_y_sin_correo_vuelve_como_no_verificado():
     double = FirebaseDouble()
 
     identity = verify_id_token(double.id_token(uid="uid-9", email="a@b.co", name="Ana"), double.project_id, double.signing_key)
@@ -157,7 +157,7 @@ def test_cuentas_caso_7_verify_id_token_devuelve_la_identidad_y_sin_correo_vuelv
     assert without_email.email_verified is False
 
 
-def test_cuentas_casos_5b_y_6_verify_id_token_sin_project_id_o_sin_kid_es_401():
+def test_verify_id_token_sin_project_id_o_sin_kid_es_401():
     double = FirebaseDouble()
     without_kid = jwt.encode({"sub": "x"}, double._private_key, algorithm="RS256")
 

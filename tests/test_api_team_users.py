@@ -21,7 +21,7 @@ def bearer(anon_client, username="mesa1", password=PASSWORD):
     return {"Authorization": f"Bearer {login(anon_client, username, password).json()['access_token']}"}
 
 
-def test_usuarios_casos_1_5_10_13_el_login_y_me_dan_el_usuario_y_sus_roles_ordenados(client, anon_client):
+def test_el_login_y_me_dan_el_usuario_y_sus_roles_ordenados(client, anon_client):
     env_admin = login(anon_client, "admin", "admin")
     assert env_admin.status_code == 200
     assert (env_admin.json()["roles"], env_admin.json()["token_type"]) == (["admin"], "bearer")
@@ -46,7 +46,7 @@ def test_usuarios_casos_1_5_10_13_el_login_y_me_dan_el_usuario_y_sus_roles_orden
     assert anon_client.get("/api/v1/auth/me").status_code == 401
 
 
-def test_usuarios_casos_2_14_15_crear_nunca_devuelve_la_contrasena_y_el_usuario_no_se_borra_ni_es_de_un_torneo(
+def test_crear_nunca_devuelve_la_contrasena_y_el_usuario_no_se_borra_ni_es_de_un_torneo(
     client, anon_client, db_session
 ):
     client.post("/api/v1/tournaments", json={"name": "Copa Uno", "date": "2026-11-15", "location": "San Salvador"})
@@ -65,7 +65,7 @@ def test_usuarios_casos_2_14_15_crear_nunca_devuelve_la_contrasena_y_el_usuario_
     assert client.delete(f"/api/v1/team-users/{body['id']}").status_code == 405
 
 
-def test_usuarios_casos_3_4_un_nombre_repetido_sin_importar_mayusculas_es_409_y_un_usuario_invalido_422(client):
+def test_un_nombre_repetido_sin_importar_mayusculas_es_409_y_un_usuario_invalido_422(client):
     assert create_user(client, username="Mesa1").status_code == 201
 
     repeated_or_env_admin = ("Mesa1", "mesa1", "admin", "ADMIN")
@@ -83,7 +83,7 @@ def test_usuarios_casos_3_4_un_nombre_repetido_sin_importar_mayusculas_es_409_y_
         assert client.post("/api/v1/team-users", json=payload).status_code == 422, payload
 
 
-def test_usuarios_casos_6_a_9_el_patch_cambia_solo_lo_enviado_y_vale_para_un_token_vivo(client, anon_client):
+def test_el_patch_cambia_solo_lo_enviado_y_vale_para_un_token_vivo(client, anon_client):
     user = create_user(client, roles=["control_table"]).json()
     url = f"/api/v1/team-users/{user['id']}"
     headers = bearer(anon_client)
@@ -112,7 +112,7 @@ def test_usuarios_casos_6_a_9_el_patch_cambia_solo_lo_enviado_y_vale_para_un_tok
         assert (resp.status_code, resp.json()["detail"], resp.headers["www-authenticate"]) == (401, WRONG_LOGIN, "Bearer")
 
 
-def test_usuarios_casos_11_12_16_cada_token_puede_lo_de_su_rol(client, anon_client):
+def test_cada_token_puede_lo_de_su_rol(client, anon_client):
     client.post("/api/v1/tournaments", json={"name": "En borrador", "date": "2026-11-15", "location": "San Salvador"})
     create_user(client)
     create_user(client, username="jefe", roles=["admin"])

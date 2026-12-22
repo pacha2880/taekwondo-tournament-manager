@@ -24,7 +24,7 @@ def _regrade_in_db_since_patch_refuses_a_grade_that_breaks_a_registration(db_ses
     db_session.commit()
 
 
-def test_casos_1_4_9_la_cuenta_inscribe_a_su_atleta_una_vez_y_el_admin_sigue_inscribiendo_a_cualquiera(
+def test_la_cuenta_inscribe_a_su_atleta_una_vez_y_el_admin_sigue_inscribiendo_a_cualquiera(
     anon_client, client, ana, club, mine, category, athlete
 ):
     resp = enroll(anon_client, ana, mine, category)
@@ -42,7 +42,7 @@ def test_casos_1_4_9_la_cuenta_inscribe_a_su_atleta_una_vez_y_el_admin_sigue_ins
     assert without_account.json()["registered_by_account_id"] is None
 
 
-def test_caso_2_las_reglas_de_post_registrations_valen_igual_para_la_cuenta_y_para_el_admin(
+def test_las_reglas_de_post_registrations_valen_igual_para_la_cuenta_y_para_el_admin(
     anon_client, client, db_session, ana, club, tournament, category, find_category, set_tournament_status
 ):
     expected = {
@@ -80,7 +80,7 @@ def test_caso_2_las_reglas_de_post_registrations_valen_igual_para_la_cuenta_y_pa
     assert outcomes == {scenario: [result] * 2 for scenario, result in expected.items()}
 
 
-def test_casos_3_7_un_atleta_o_una_inscripcion_ajena_o_inexistente_es_404(anon_client, client, ana, beto, club, category, athlete):
+def test_un_atleta_o_una_inscripcion_ajena_o_inexistente_es_404(anon_client, client, ana, beto, club, category, athlete):
     foreign = create_my_athlete(anon_client, beto, club, ci="6000001")
     foreign_registration = enroll(anon_client, beto, foreign, category).json()
 
@@ -96,7 +96,7 @@ def test_casos_3_7_un_atleta_o_una_inscripcion_ajena_o_inexistente_es_404(anon_c
     assert [r["id"] for r in client.get("/api/v1/registrations").json()] == [foreign_registration["id"]]
 
 
-def test_casos_5_6_la_cuenta_retira_con_inscripciones_abiertas_aunque_inscribiera_el_organizador_y_desde_el_pesaje_ya_no(
+def test_la_cuenta_retira_con_inscripciones_abiertas_aunque_inscribiera_el_organizador_y_desde_el_pesaje_ya_no(
     anon_client, client, ana, club, mine, category, tournament, set_tournament_status
 ):
     by_account = enroll(anon_client, ana, mine, category).json()
@@ -114,7 +114,7 @@ def test_casos_5_6_la_cuenta_retira_con_inscripciones_abiertas_aunque_inscribier
     assert len(client.get("/api/v1/registrations").json()) == 1
 
 
-def test_caso_8_la_cuenta_lista_las_inscripciones_de_sus_atletas_en_orden_con_sus_pesos(
+def test_la_cuenta_lista_las_inscripciones_de_sus_atletas_en_orden_con_sus_pesos(
     anon_client, client, ana, beto, club, tournament, category, db_session
 ):
     first = create_my_athlete(anon_client, ana, club, name="Primero", ci="7000001")

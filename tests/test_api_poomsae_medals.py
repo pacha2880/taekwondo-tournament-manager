@@ -52,13 +52,13 @@ def club_ranking(client, tournament_id):
     return lambda: client.get(f"/api/v1/tournaments/{tournament_id}/ranking").json()
 
 
-def test_medallas_caso_1_con_tres_o_mas_con_puntaje_hay_oro_plata_y_un_solo_bronce(build, podium):
+def test_medallas_con_tres_o_mas_con_puntaje_hay_oro_plata_y_un_solo_bronce(build, podium):
     category_id, _, athletes = build(["Ana", "Beto", "Carla", "Diego"], [7.5, 9.0, 8.0, 6.0])
 
     assert podium(category_id) == [athletes[1], athletes[2], athletes[0]]
 
 
-def test_medallas_caso_2_con_dos_con_puntaje_hay_oro_y_plata_sin_bronce(build, podium):
+def test_medallas_con_dos_con_puntaje_hay_oro_y_plata_sin_bronce(build, podium):
     category_id, _, athletes = build(["Ana", "Beto"], [7.5, 9.0])
 
     assert podium(category_id) == [athletes[1], athletes[0], None]
@@ -80,7 +80,7 @@ def test_medallas_caso_2_con_dos_con_puntaje_hay_oro_y_plata_sin_bronce(build, p
         ((7.5, 7.0, None), 1.0, 2),
     ],
 )
-def test_medallas_casos_3_a_7_el_unico_inscrito_lleva_la_medalla_que_su_puntaje_alcanza(build, podium, minimums, score, expected):
+def test_medallas_el_unico_inscrito_lleva_la_medalla_que_su_puntaje_alcanza(build, podium, minimums, score, expected):
     category_id, _, [athlete] = build(["Ana"], [score], minimums)
 
     medals = [None, None, None]
@@ -89,19 +89,19 @@ def test_medallas_casos_3_a_7_el_unico_inscrito_lleva_la_medalla_que_su_puntaje_
     assert podium(category_id) == medals
 
 
-def test_medallas_caso_8_el_unico_inscrito_sin_puntaje_no_lleva_medalla(build, podium):
+def test_medallas_el_unico_inscrito_sin_puntaje_no_lleva_medalla(build, podium):
     category_id, _, _ = build(["Ana"], [], (7.5, 7.0, 6.5))
 
     assert podium(category_id) == [None, None, None]
 
 
-def test_medallas_caso_9_con_dos_inscritos_y_uno_con_puntaje_es_oro_por_orden_sin_minimo(build, podium):
+def test_medallas_con_dos_inscritos_y_uno_con_puntaje_es_oro_por_orden_sin_minimo(build, podium):
     category_id, _, athletes = build(["Ana", "Beto"], [1.0], (9.0, 8.0, 7.0))
 
     assert podium(category_id) == [athletes[0], None, None]
 
 
-def test_medallas_caso_10_los_podios_incluyen_las_de_poomsae_en_el_orden_de_las_categorias(client, build, tournament_id):
+def test_medallas_los_podios_incluyen_las_de_poomsae_en_el_orden_de_las_categorias(client, build, tournament_id):
     category_id, _, _ = build(["Ana"], [8.0])
 
     listed = [p["category_id"] for p in client.get(f"/api/v1/tournaments/{tournament_id}/podiums").json()]
@@ -112,13 +112,13 @@ def test_medallas_caso_10_los_podios_incluyen_las_de_poomsae_en_el_orden_de_las_
     assert {p["without_fight"] for p in client.get(f"/api/v1/tournaments/{tournament_id}/podiums").json() if p["category_id"] in {c["id"] for c in categories if c["discipline"] == "poomsae"}} == {False}
 
 
-def test_medallas_caso_11_los_candidatos_de_exhibicion_nunca_son_de_poomsae(client, build, tournament_id):
+def test_medallas_los_candidatos_de_exhibicion_nunca_son_de_poomsae(client, build, tournament_id):
     build(["Ana"], [8.0])
 
     assert client.get(f"/api/v1/tournaments/{tournament_id}/exhibition-candidates").json() == []
 
 
-def test_ranking_caso_1_las_medallas_de_poomsae_suman_los_puntos_del_torneo(client, build, club, db_session, tournament_id, club_ranking):
+def test_ranking_las_medallas_de_poomsae_suman_los_puntos_del_torneo(client, build, club, db_session, tournament_id, club_ranking):
     tournament = db_session.get(Tournament, tournament_id)
     tournament.points_gold, tournament.points_silver, tournament.points_bronze = 11, 5, 2
     db_session.commit()
@@ -128,20 +128,20 @@ def test_ranking_caso_1_las_medallas_de_poomsae_suman_los_puntos_del_torneo(clie
     assert (row["club_id"], row["gold"], row["silver"], row["bronze"], row["without_fight"], row["points"]) == (club["id"], 1, 1, 1, 0, 18)
 
 
-def test_ranking_caso_2_el_unico_inscrito_con_oro_por_el_minimo_suma_oro_y_no_sin_pelea(build, club_ranking):
+def test_ranking_el_unico_inscrito_con_oro_por_el_minimo_suma_oro_y_no_sin_pelea(build, club_ranking):
     build(["Ana"], [8.0], (7.5, 7.0, 6.5))
 
     [row] = club_ranking()
     assert (row["gold"], row["without_fight"], row["points"]) == (1, 0, 7)
 
 
-def test_ranking_caso_3_el_unico_inscrito_sin_medalla_no_suma(build, club_ranking):
+def test_ranking_el_unico_inscrito_sin_medalla_no_suma(build, club_ranking):
     build(["Ana"], [5.0], (7.5, 7.0, 6.5))
 
     assert club_ranking() == []
 
 
-def test_ranking_caso_4_un_atleta_con_medalla_en_combate_y_en_poomsae_suma_las_dos(build, category, db_session, club_ranking):
+def test_ranking_un_atleta_con_medalla_en_combate_y_en_poomsae_suma_las_dos(build, category, db_session, club_ranking):
     _, _, [athlete_id] = build(["Ana"], [8.0])
     db_session.add(Registration(athlete_id=athlete_id, category_id=category["id"], weigh_in_status=WeighInStatus.CLEARED))
     db_session.commit()
@@ -150,7 +150,7 @@ def test_ranking_caso_4_un_atleta_con_medalla_en_combate_y_en_poomsae_suma_las_d
     assert (row["gold"], row["without_fight"], row["points"]) == (1, 1, 8)
 
 
-def test_premiacion_caso_1_hay_una_fila_por_competidor_de_poomsae_ordenadas_por_categoria(client, build, tournament_id):
+def test_premiacion_hay_una_fila_por_competidor_de_poomsae_ordenadas_por_categoria(client, build, tournament_id):
     first, _, _ = build(["Ana", "Beto"], [8.0, 7.0])
     second, _, _ = build(["Carla"], [8.0])
 
@@ -160,7 +160,7 @@ def test_premiacion_caso_1_hay_una_fila_por_competidor_de_poomsae_ordenadas_por_
     assert poomsae_ids == [first, first, second]
 
 
-def test_premiacion_caso_2_el_lugar_es_el_de_la_clasificacion_y_del_1_al_3_coincide_con_el_podio(build, podium, awards):
+def test_premiacion_el_lugar_es_el_de_la_clasificacion_y_del_1_al_3_coincide_con_el_podio(build, podium, awards):
     category_id, registrations, athletes = build(["Ana", "Beto", "Carla", "Diego", "Eva"], [6.0, 9.0, 7.0, 8.0, 5.0])
 
     rows = awards(category_id)
@@ -175,7 +175,7 @@ def test_premiacion_caso_2_el_lugar_es_el_de_la_clasificacion_y_del_1_al_3_coinc
     assert podium(category_id) == [athletes[1], athletes[3], athletes[2]]
 
 
-def test_premiacion_caso_3_sin_puntaje_no_tiene_lugar_y_no_se_puede_marcar_la_entrega(client, build, awards):
+def test_premiacion_sin_puntaje_no_tiene_lugar_y_no_se_puede_marcar_la_entrega(client, build, awards):
     category_id, registrations, _ = build(["Ana", "Beto"], [8.0])
 
     unscored = next(r for r in awards(category_id) if r["registration_id"] == registrations[1])
@@ -184,7 +184,7 @@ def test_premiacion_caso_3_sin_puntaje_no_tiene_lugar_y_no_se_puede_marcar_la_en
     assert client.put(f"/api/v1/registrations/{registrations[1]}/award").status_code == 409
 
 
-def test_premiacion_caso_4_el_unico_inscrito_sin_medalla_tiene_lugar_1_y_se_puede_marcar(client, build, awards):
+def test_premiacion_el_unico_inscrito_sin_medalla_tiene_lugar_1_y_se_puede_marcar(client, build, awards):
     category_id, [registration], _ = build(["Ana"], [5.0], (7.5, 7.0, 6.5))
 
     [row] = awards(category_id)
@@ -194,7 +194,7 @@ def test_premiacion_caso_4_el_unico_inscrito_sin_medalla_tiene_lugar_1_y_se_pued
     assert marked.status_code == 200 and marked.json()["award_delivered"] is True
 
 
-def test_premiacion_caso_4_el_unico_inscrito_con_plata_por_el_minimo_tiene_el_lugar_de_su_medalla(build, awards):
+def test_premiacion_el_unico_inscrito_con_plata_por_el_minimo_tiene_el_lugar_de_su_medalla(build, awards):
     category_id, _, _ = build(["Ana"], [7.2], (7.5, 7.0, 6.5))
 
     [row] = awards(category_id)
@@ -202,7 +202,7 @@ def test_premiacion_caso_4_el_unico_inscrito_con_plata_por_el_minimo_tiene_el_lu
     assert (row["place_min"], row["place_max"]) == (2, 2)
 
 
-def test_premiacion_caso_5_marcar_y_desmarcar_la_entrega_es_como_en_combate(client, build):
+def test_premiacion_marcar_y_desmarcar_la_entrega_es_como_en_combate(client, build):
     _, registrations, _ = build(["Ana", "Beto"], [8.0, 7.0])
 
     marked = client.put(f"/api/v1/registrations/{registrations[0]}/award").json()
@@ -212,7 +212,7 @@ def test_premiacion_caso_5_marcar_y_desmarcar_la_entrega_es_como_en_combate(clie
     assert unmarked["award_delivered"] is False and unmarked["award_delivered_at"] is None
 
 
-def test_premiacion_caso_6_el_acta_de_una_categoria_de_poomsae_da_422(client, build):
+def test_premiacion_el_acta_de_una_categoria_de_poomsae_da_422(client, build):
     category_id, _, _ = build(["Ana"], [8.0])
 
     resp = client.get(f"/api/v1/categories/{category_id}/scoresheet")

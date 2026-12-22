@@ -10,7 +10,7 @@ pytestmark = [
 ]
 
 
-def test_mover_y_reordenar_caso_11_dos_reordenamientos_a_la_vez_dejan_una_cola_de_uno_de_los_dos(
+def test_dos_reordenamientos_a_la_vez_dejan_una_cola_de_uno_de_los_dos(
     client, tournament, find_category, set_tournament_status
 ):
     a1, _ = areas_of(client, tournament["id"])

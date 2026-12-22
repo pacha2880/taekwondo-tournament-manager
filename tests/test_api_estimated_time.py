@@ -2,7 +2,7 @@ from tests.schedule_fixtures import *  # noqa: F403
 from tests.schedule_fixtures import at, finish_match, iso, place_in_queue, set_start, starts
 
 
-def test_casos_4_a_8_la_cola_arranca_a_la_hora_de_inicio_y_parte_del_ultimo_fin_del_area(
+def test_la_cola_arranca_a_la_hora_de_inicio_y_parte_del_ultimo_fin_del_area(
     db_session, semifinals, areas, queue, category
 ):
     first, second, final = semifinals
@@ -25,7 +25,7 @@ def test_casos_4_a_8_la_cola_arranca_a_la_hora_de_inicio_y_parte_del_ultimo_fin_
     assert starts(queue(areas[0].id))[final["id"]] == iso(13, 20)
 
 
-def test_casos_9_y_10_en_combate_cuenta_una_duracion_entera_y_terminado_o_fuera_de_la_cola_no_tiene_hora(
+def test_en_combate_cuenta_una_duracion_entera_y_terminado_o_fuera_de_la_cola_no_tiene_hora(
     client, anon_client, db_session, semifinals, areas, queue, category, score_rounds
 ):
     first, second, _ = semifinals
@@ -47,7 +47,7 @@ def test_casos_9_y_10_en_combate_cuenta_una_duracion_entera_y_terminado_o_fuera_
     assert starts(queue(areas[0].id)) == {first["id"]: None, second["id"]: iso(13, 0)}
 
 
-def test_casos_8_y_13_cuenta_solo_los_no_terminados_antes_y_cada_area_se_calcula_aparte(
+def test_cuenta_solo_los_no_terminados_antes_y_cada_area_se_calcula_aparte(
     db_session, semifinals, areas, queue, category
 ):
     first, second, final = semifinals

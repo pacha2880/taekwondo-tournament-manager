@@ -33,7 +33,7 @@ def _phase_of(client, match):
     return read["phase"], read["red_inspected"], read["blue_inspected"]
 
 
-def test_fases_casos_1_2_3_5_6_y_7_se_llama_un_combate_con_los_dos_atletas_y_la_inspeccion_lo_deja_listo(client, started):
+def test_se_llama_un_combate_con_los_dos_atletas_y_la_inspeccion_lo_deja_listo(client, started):
     [[first, second], [final]] = started(4)
 
     assert _phase_of(client, first) == ("pending", False, False)
@@ -67,7 +67,7 @@ def test_fases_casos_1_2_3_5_6_y_7_se_llama_un_combate_con_los_dos_atletas_y_la_
     assert both_sides_in_one_request.json()["phase"] == "ready"
 
 
-def test_fases_casos_9_10_y_11_y_hora_estimada_caso_11_deshacer_el_llamado_y_el_primer_round_con_su_hora_real_de_fin(client, clock, started, score_rounds):
+def test_deshacer_el_llamado_y_el_primer_round_con_su_hora_real_de_fin(client, clock, started, score_rounds):
     [[first, second], _] = started(4)
     _call(client, first)
     _call(client, second)
@@ -101,7 +101,7 @@ def test_fases_casos_9_10_y_11_y_hora_estimada_caso_11_deshacer_el_llamado_y_el_
     assert _get(client, first)["finished_at"].startswith("2025-11-01T12:07:00")
 
 
-def test_fases_casos_4_y_8_no_se_llama_ni_se_inspecciona_fuera_de_su_fase(client, started, score_rounds):
+def test_no_se_llama_ni_se_inspecciona_fuera_de_su_fase(client, started, score_rounds):
     [quarterfinals, *_] = started(8)
     called, ready, in_progress, finished = quarterfinals
 
@@ -125,7 +125,7 @@ def test_fases_casos_4_y_8_no_se_llama_ni_se_inspecciona_fuera_de_su_fase(client
     assert _phase_of(client, called)[1] is False
 
 
-def test_fases_casos_12_y_13_y_hora_estimada_casos_11_y_12_el_retiro_de_un_llamado_es_walkover_fija_la_hora_y_deshacerlo_devuelve_fase_y_hora(
+def test_el_retiro_de_un_llamado_es_walkover_fija_la_hora_y_deshacerlo_devuelve_fase_y_hora(
     client, clock, started
 ):
     [[first, second], [final]] = started(4)
@@ -153,7 +153,7 @@ def test_fases_casos_12_y_13_y_hora_estimada_casos_11_y_12_el_retiro_de_un_llama
     assert _phase_of(client, final) == ("pending", False, False)
 
 
-def test_fases_caso_13_un_terminado_no_tiene_fase_y_las_fases_solo_van_con_el_torneo_en_curso(client, db_session, started):
+def test_un_terminado_no_tiene_fase_y_las_fases_solo_van_con_el_torneo_en_curso(client, db_session, started):
     [[first, second], _] = started(4)
     _call(client, first)
     row = db_session.get(Match, first["id"])
@@ -170,7 +170,7 @@ def test_fases_caso_13_un_terminado_no_tiene_fase_y_las_fases_solo_van_con_el_to
         assert _get(client, first)["phase"] is None, final_status
 
 
-def test_hora_estimada_caso_11_las_fases_piden_token_y_combate_existente_y_los_walkover_y_pases_automaticos_no_tienen_hora_de_fin(
+def test_las_fases_piden_token_y_combate_existente_y_los_walkover_y_pases_automaticos_no_tienen_hora_de_fin(
     client, anon_client, started
 ):
     rounds = started(3)

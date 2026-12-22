@@ -99,7 +99,7 @@ def test_candidates_and_brackets_need_the_tournament_to_have_started(client, tou
     assert created.status_code == 409
 
 
-def test_brackets_are_created_between_champions_without_a_fight_and_listed_in_public_y_cola_caso_3_area_ajena(
+def test_brackets_are_created_between_champions_without_a_fight_and_listed_in_public_and_a_foreign_area_is_422(
     client, anon_client, scene, create_bracket, play_bracket, db_session
 ):
     tournament_id = scene["tournament_id"]

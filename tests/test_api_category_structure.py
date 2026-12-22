@@ -16,7 +16,7 @@ def _categories(client, tournament, discipline="sparring"):
 POOMSAE_MEDAL_MINIMUMS = ("poomsae_min_gold", "poomsae_min_silver", "poomsae_min_bronze")
 
 
-def test_minimos_caso_1_a_new_tournament_starts_with_the_copa_diamante_structure(client, anon_client, tournament):
+def test_a_new_tournament_starts_with_the_copa_diamante_structure(client, anon_client, tournament):
     read_without_token = anon_client.get(f"/api/v1/tournaments/{tournament['id']}/category-structure")
     assert read_without_token.status_code == 200
     groups, divisions = read_without_token.json()["grade_groups"], read_without_token.json()["age_divisions"]
@@ -190,7 +190,7 @@ def test_an_invalid_structure_or_an_out_of_range_value_is_rejected_without_chang
     )
 
 
-def test_minimos_caso_6_the_structure_and_its_minimums_only_change_while_the_tournament_is_a_draft_and_with_login(
+def test_the_structure_and_its_minimums_only_change_while_the_tournament_is_a_draft_and_with_login(
     anon_client, client, draft_tournament, set_tournament_status
 ):
     body = _editable(_structure(client, draft_tournament).json())
@@ -207,7 +207,7 @@ def test_minimos_caso_6_the_structure_and_its_minimums_only_change_while_the_tou
     assert _structure(client, draft_tournament).json()["grade_groups"][0]["poomsae_min_gold"] is None
 
 
-def test_minimos_casos_2_3_5_y_7_poomsae_medal_minimums_are_saved_per_grade_group_validated_without_saving_and_cleared_by_omission(
+def test_poomsae_medal_minimums_are_saved_per_grade_group_validated_without_saving_and_cleared_by_omission(
     client, draft_tournament
 ):
     body = _editable(_structure(client, draft_tournament).json())
@@ -239,7 +239,7 @@ def test_minimos_casos_2_3_5_y_7_poomsae_medal_minimums_are_saved_per_grade_grou
     )
 
 
-def test_minimos_casos_4_y_5_a_minimum_out_of_range_with_more_than_four_decimals_or_going_up_to_bronze_is_422(client, draft_tournament):
+def test_a_minimum_out_of_range_with_more_than_four_decimals_or_going_up_to_bronze_is_422(client, draft_tournament):
     going_up = "Los mínimos de poomsae de «Novatos» no pueden ir de menor a mayor: oro, plata y bronce"
 
     def gold(value):

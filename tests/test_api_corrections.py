@@ -28,7 +28,7 @@ def finished_semifinal(client, started_bracket, score_rounds):
     return semifinals, final
 
 
-def test_casos_1_7_10_a_13_a_correction_logs_the_previous_result_and_a_new_winner_takes_the_next_match(
+def test_a_correction_logs_the_previous_result_and_a_new_winner_takes_the_next_match(
     client, anon_client, clock, finished_semifinal
 ):
     [semifinals, final] = finished_semifinal
@@ -75,7 +75,7 @@ def test_casos_1_7_10_a_13_a_correction_logs_the_previous_result_and_a_new_winne
     assert anon_client.get(url).status_code == 401
 
 
-def test_casos_2_16_points_derive_the_winner_and_a_forfeit_kind_cannot_go_against_the_rounds(client, finished_semifinal):
+def test_points_derive_the_winner_and_a_forfeit_kind_cannot_go_against_the_rounds(client, finished_semifinal):
     [semifinals, _] = finished_semifinal
     match = semifinals[0]
     red, blue = match["athlete_red_id"], match["athlete_blue_id"]
@@ -102,7 +102,7 @@ def test_casos_2_16_points_derive_the_winner_and_a_forfeit_kind_cannot_go_agains
     assert _get(client, match)["status"] == "finished"
 
 
-def test_caso_3_withdrawal_and_disqualification_need_a_winner_and_allow_fewer_rounds(client, finished_semifinal):
+def test_withdrawal_and_disqualification_need_a_winner_and_allow_fewer_rounds(client, finished_semifinal):
     [semifinals, _] = finished_semifinal
     match = semifinals[0]
     blue = match["athlete_blue_id"]
@@ -123,7 +123,7 @@ def test_caso_3_withdrawal_and_disqualification_need_a_winner_and_allow_fewer_ro
         assert (without_rounds.json()["status"], without_rounds.json()["round_scores"]) == ("walkover", [])
 
 
-def test_caso_4_a_forfeit_can_be_corrected_but_automatic_results_and_pending_matches_cannot(client, db_session, started_bracket):
+def test_a_forfeit_can_be_corrected_but_automatic_results_and_pending_matches_cannot(client, db_session, started_bracket):
     [[forfeited, other_semifinal], [final]] = started_bracket(4)
     red, blue = forfeited["athlete_red_id"], forfeited["athlete_blue_id"]
     client.post(f"/api/v1/matches/{forfeited['id']}/forfeit", json={"athlete_id": red})
@@ -147,7 +147,7 @@ def test_caso_4_a_forfeit_can_be_corrected_but_automatic_results_and_pending_mat
         assert _correct(client, final, [], winner_id=blue, win_method="withdrawal").status_code == 409, status
 
 
-def test_casos_5_6_14_the_window_finished_at_and_a_finished_tournament_close_the_corrections(client, clock, db_session, finished_semifinal):
+def test_the_window_finished_at_and_a_finished_tournament_close_the_corrections(client, clock, db_session, finished_semifinal):
     [semifinals, _] = finished_semifinal
     match = semifinals[0]
     clock.advance(minutes=30)
@@ -171,7 +171,7 @@ def test_casos_5_6_14_the_window_finished_at_and_a_finished_tournament_close_the
     assert _correct(client, match, [(8, 5), (9, 4)]).status_code == 409
 
 
-def test_casos_7_8_9_a_new_winner_resets_the_inspection_of_its_side_and_once_the_next_match_was_fought_only_the_rounds_change(
+def test_a_new_winner_resets_the_inspection_of_its_side_and_once_the_next_match_was_fought_only_the_rounds_change(
     client, score_rounds, started_bracket, category
 ):
     [semifinals, [final]] = started_bracket(4)
@@ -205,7 +205,7 @@ def test_casos_7_8_9_a_new_winner_resets_the_inspection_of_its_side_and_once_the
     assert _correct(client, semifinals[0], [(5, 10), (4, 9)]).status_code == 200
 
 
-def test_caso_8_a_next_match_resolved_by_walkover_also_blocks(client, db_session, started_bracket, score_rounds):
+def test_a_next_match_resolved_by_walkover_also_blocks(client, db_session, started_bracket, score_rounds):
     [semifinals, [final]] = started_bracket(4)
     row = db_session.get(Match, semifinals[1]["id"])
     row.status, row.athlete_red_id, row.athlete_blue_id = MatchStatus.NO_CONTEST, None, None
@@ -216,7 +216,7 @@ def test_caso_8_a_next_match_resolved_by_walkover_also_blocks(client, db_session
     assert _correct(client, semifinals[0], [(5, 10), (5, 10)]).status_code == 409
 
 
-def test_caso_14_correction_window_minutes_is_30_and_only_editable_in_draft(client, draft_tournament, set_tournament_status):
+def test_correction_window_minutes_is_30_and_only_editable_in_draft(client, draft_tournament, set_tournament_status):
     url = f"/api/v1/tournaments/{draft_tournament['id']}"
     assert draft_tournament["correction_window_minutes"] == 30
 
@@ -230,7 +230,7 @@ def test_caso_14_correction_window_minutes_is_30_and_only_editable_in_draft(clie
     assert client.patch(url, json={"correction_window_minutes": 60}).status_code == 409
 
 
-def test_caso_15_an_exhibition_bracket_is_corrected_like_a_category(client, db_session, tournament, started_bracket, score_rounds):
+def test_an_exhibition_bracket_is_corrected_like_a_category(client, db_session, tournament, started_bracket, score_rounds):
     started_bracket(4)
     from app.models import Registration
 

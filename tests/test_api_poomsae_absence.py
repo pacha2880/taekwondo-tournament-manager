@@ -17,7 +17,7 @@ def registration_absence(client, registration_id):
     return next(r for r in rows if r["id"] == registration_id)["poomsae_absence"]
 
 
-def test_caso_1_marca_ausente_y_la_inscripcion_y_la_clasificacion_lo_muestran(client, scene):
+def test_marca_ausente_y_la_inscripcion_y_la_clasificacion_lo_muestran(client, scene):
     assert registration_absence(client, scene["a"]) is None
 
     resp = mark(client, scene["a"])
@@ -29,7 +29,7 @@ def test_caso_1_marca_ausente_y_la_inscripcion_y_la_clasificacion_lo_muestran(cl
     assert rows["Ana"]["absence"] == "withdrawn" and rows["Beto"]["absence"] is None
 
 
-def test_caso_2_con_puntaje_cargado_da_409(client, scene):
+def test_con_puntaje_cargado_da_409(client, scene):
     put(client, scene["a"], 7)
 
     resp = mark(client, scene["a"])
@@ -40,7 +40,7 @@ def test_caso_2_con_puntaje_cargado_da_409(client, scene):
     assert mark(client, scene["a"]).status_code == 200
 
 
-def test_caso_3_cargar_puntaje_a_un_ausente_da_409(client, scene):
+def test_cargar_puntaje_a_un_ausente_da_409(client, scene):
     mark(client, scene["a"])
 
     resp = put(client, scene["a"], 7)
@@ -49,7 +49,7 @@ def test_caso_3_cargar_puntaje_a_un_ausente_da_409(client, scene):
     assert ranking(client, scene["category"]).json()[-1]["score"] is None
 
 
-def test_caso_4_quitar_la_marca_lo_devuelve_a_competir(client, scene):
+def test_quitar_la_marca_lo_devuelve_a_competir(client, scene):
     mark(client, scene["a"])
 
     assert unmark(client, scene["a"]).status_code == 204
@@ -57,7 +57,7 @@ def test_caso_4_quitar_la_marca_lo_devuelve_a_competir(client, scene):
     assert put(client, scene["a"], 7).status_code == 200
 
 
-def test_caso_4_quitar_sin_marca_es_un_204_para_que_el_reintento_no_falle(client, scene):
+def test_quitar_sin_marca_es_un_204_para_que_el_reintento_no_falle(client, scene):
     mark(client, scene["a"])
     assert unmark(client, scene["a"]).status_code == 204
 
@@ -66,7 +66,7 @@ def test_caso_4_quitar_sin_marca_es_un_204_para_que_el_reintento_no_falle(client
     assert put(client, scene["a"], 7).status_code == 200
 
 
-def test_caso_4_quitar_sin_marca_no_toca_el_puntaje_cargado(client, scene):
+def test_quitar_sin_marca_no_toca_el_puntaje_cargado(client, scene):
     assert put(client, scene["a"], 7).status_code == 200
 
     assert unmark(client, scene["a"]).status_code == 204
@@ -76,7 +76,7 @@ def test_caso_4_quitar_sin_marca_no_toca_el_puntaje_cargado(client, scene):
 
 
 @pytest.mark.parametrize("status", [TournamentStatus.WEIGH_IN, TournamentStatus.FINISHED])
-def test_caso_5_solo_con_el_torneo_en_curso(client, scene, db_session, status):
+def test_solo_con_el_torneo_en_curso(client, scene, db_session, status):
     mark(client, scene["a"])
     db_session.get(Tournament, scene["tournament"]).stored_status = status
     db_session.commit()
@@ -85,7 +85,7 @@ def test_caso_5_solo_con_el_torneo_en_curso(client, scene, db_session, status):
     assert unmark(client, scene["a"]).status_code == 409
 
 
-def test_caso_5_combate_inexistente_y_motivo_invalido(client, scene, club, db_session):
+def test_combate_inexistente_y_motivo_invalido(client, scene, club, db_session):
     [combat] = enroll(db_session, club, db_session.get(Category, scene["combat"]["id"]), ["Zoe"])
 
     resp = mark(client, combat)
@@ -97,7 +97,7 @@ def test_caso_5_combate_inexistente_y_motivo_invalido(client, scene, club, db_se
     assert client.put(f"/api/v1/registrations/{scene['a']}/poomsae-absence", json={}).status_code == 422
 
 
-def test_caso_6_finish_acepta_puntaje_o_ausente_y_nombra_solo_lo_que_falta(client, scene, db_session):
+def test_finish_acepta_puntaje_o_ausente_y_nombra_solo_lo_que_falta(client, scene, db_session):
     url = f"/api/v1/tournaments/{scene['tournament']}/finish"
     put(client, scene["a"], 7)
     mark(client, scene["b"])
@@ -110,14 +110,14 @@ def test_caso_6_finish_acepta_puntaje_o_ausente_y_nombra_solo_lo_que_falta(clien
     assert client.post(url).status_code == 200
 
 
-def test_caso_6_si_todos_estan_ausentes_finish_pasa(client, scene):
+def test_si_todos_estan_ausentes_finish_pasa(client, scene):
     for who in ("a", "b", "c"):
         mark(client, scene[who])
 
     assert client.post(f"/api/v1/tournaments/{scene['tournament']}/finish").status_code == 200
 
 
-def test_caso_7_los_ausentes_van_al_final_sin_lugar_ni_medalla_ni_entrega(client, scene):
+def test_los_ausentes_van_al_final_sin_lugar_ni_medalla_ni_entrega(client, scene):
     put(client, scene["b"], 8)
     mark(client, scene["a"])
 
@@ -132,7 +132,7 @@ def test_caso_7_los_ausentes_van_al_final_sin_lugar_ni_medalla_ni_entrega(client
     assert client.put(f"/api/v1/registrations/{scene['a']}/award").status_code == 409
 
 
-def test_caso_7_el_unico_inscrito_sigue_contando_a_los_ausentes(client, scene, db_session):
+def test_el_unico_inscrito_sigue_contando_a_los_ausentes(client, scene, db_session):
     group = db_session.get(Category, scene["category"]).grade_group
     group.poomsae_min_gold = 9
     db_session.commit()
@@ -145,7 +145,7 @@ def test_caso_7_el_unico_inscrito_sigue_contando_a_los_ausentes(client, scene, d
     assert podium["gold"]["name"] == "Ana"
 
 
-def test_caso_8_permisos(client, anon_client, scene):
+def test_solo_la_mesa_de_control_y_el_admin(client, anon_client, scene):
     url = f"/api/v1/registrations/{scene['a']}/poomsae-absence"
     assert anon_client.put(url, json={"reason": "no_show"}).status_code == 401
     assert anon_client.delete(url).status_code == 401
