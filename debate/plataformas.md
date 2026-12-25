@@ -56,3 +56,31 @@ Hyperdrive viene incluido: 100.000 consultas al día en Free, sin tope en Paid. 
   Se cobra 0,009 USD por GiB-hora y 0,072 por vCPU-hora usada, con 25 GiB-hora y 6,25 vCPU-hora incluidos ([precios](https://developers.cloudflare.com/containers/pricing/)).
 - **[L]** Arranque en frío «a menudo de 1 a 3 s» más lo que tarde la app; **la región no se elige directamente** y puede cambiar entre arranques ([preguntas](https://developers.cloudflare.com/containers/faq/)).
 - Cuenta: un `basic` encendido todo el mes son 730 GiB-hora, unos 6,3 USD de memoria más los 5 del plan, sin contar CPU ni disco. No es más barato que Render Starter.
+
+## Bases de datos
+
+Leído el 25 de diciembre de 2026, sumado a pedido de Pacha para el cuarto debate (`si-cloudflare/`).
+
+| | Neon Free | Neon Launch | Supabase Free | Supabase Pro | Cloudflare D1 | Durable Object con SQLite |
+|---|---|---|---|---|---|---|
+| Al mes | 0 | por uso, 0,106 USD por CU-hora, sin mínimo | 0 | **25 USD** el primer proyecto, 10 más cada otro | en el plan de 5 USD de Workers | en el mismo plan |
+| Duerme | a los 5 min, despierta en cientos de ms | igual, se puede apagar | se **pausa** tras una semana con poca actividad | no | no aplica | no aplica |
+| Tope de cómputo | 100 CU-hora al mes por proyecto; al pasarse se suspende | no | CPU compartida, 0,5 GB, sin tope de horas | CPU compartida, 1 GB | un hilo por base | un hilo por objeto |
+| Tamaño | 1 GB | por uso | 500 MB | 8 GB | 10 GB (500 MB gratis) | 10 GB |
+| Vuelta atrás | 6 horas | hasta 7 días | **ninguna** | copia diaria, 7 días; a un punto exacto, unos 100 USD más | a cualquier punto de 30 días (7 gratis) | a cualquier punto de 30 días |
+| Proyectos o ramas | 100 proyectos y 10 ramas | igual | 2 proyectos activos | se cobran | muchas bases | uno por torneo |
+| Es Postgres | sí | sí | sí | sí | no, SQLite | no, SQLite |
+
+Fuentes [L]: [Neon](https://neon.com/pricing); Supabase: [precios](https://supabase.com/pricing), [cómputo](https://supabase.com/docs/guides/platform/compute-and-disk), [pausa](https://supabase.com/kb/faqs/platform/free-project-pausing),
+[copias](https://supabase.com/docs/guides/platform/backups), [regiones](https://supabase.com/docs/guides/platform/regions) (está Ohio, como hoy); D1: [límites](https://developers.cloudflare.com/d1/platform/limits/),
+[precios](https://developers.cloudflare.com/d1/platform/pricing/); [Durable Objects](https://developers.cloudflare.com/durable-objects/platform/pricing/).
+
+- **[L] Supabase y Render.** La conexión directa de Supabase es solo IPv6, y Supabase lista a Render entre los servicios que [solo hablan IPv4](https://supabase.com/kb/troubleshooting/supabase--your-network-ipv4-and-ipv6-compatibility-cHe3BP).
+  Quedan el [pooler en modo sesión](https://supabase.com/docs/guides/database/connecting-to-postgres), que admite sentencias preparadas y es gratis, o el agregado de IPv4 (unos 4 USD, solo en Pro).
+- **[L] Supabase y Workers.** Hyperdrive funciona con su [conexión directa](https://developers.cloudflare.com/hyperdrive/examples/connect-to-postgres/postgres-database-providers/supabase/), con `pg` o Postgres.js y no con el cliente de Supabase.
+- **[L] Lo que Supabase suma sobre Postgres:** login propio (y acepta [Firebase](https://supabase.com/docs/guides/auth/third-party/firebase-auth), con un campo `role` en cada usuario), archivos, API automática con permisos por fila, y
+  tiempo real: 200 conexiones y 2 millones de mensajes gratis; 500 y 5 millones en Pro ([precios](https://supabase.com/docs/guides/realtime/pricing)).
+- **[L] D1 no tiene transacciones interactivas:** `BEGIN` y `COMMIT` se rechazan; hay [`batch()`](https://developers.cloudflare.com/d1/worker-api/d1-database/), una lista de sentencias que entra entera o no entra. No se puede leer, decidir en el código y escribir bajo el mismo bloqueo.
+- **[C] Lo que el código usa hoy de Postgres:** `SELECT … FOR UPDATE` en torneo, combate, inscripción, atleta y cuenta; `SKIP LOCKED` en la bandeja de correos; una docena de tipos `ENUM`; 18 migraciones de Alembic. No usa `LISTEN/NOTIFY`,
+  `JSONB` ni bloqueos consultivos. El login del público es de Firebase y el del equipo es propio (`app/services/firebase_auth.py`, `team.py`). `docs/DECISIONS.md` pide conexión directa porque el pooler por transacción rompe
+  las migraciones y las sentencias preparadas de psycopg 3.
