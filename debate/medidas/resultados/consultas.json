@@ -1,0 +1,154 @@
+[
+ {
+  "ruta": "salud",
+  "path": "/health",
+  "consultas": 0,
+  "bytes": 34,
+  "total_ms": 1.21,
+  "base_ms": 0
+ },
+ {
+  "ruta": "torneos",
+  "path": "/api/v1/tournaments",
+  "consultas": 1,
+  "bytes": 1796,
+  "total_ms": 3.62,
+  "base_ms": 0.27
+ },
+ {
+  "ruta": "torneo",
+  "path": "/api/v1/tournaments/5",
+  "consultas": 1,
+  "bytes": 359,
+  "total_ms": 3.16,
+  "base_ms": 0.3
+ },
+ {
+  "ruta": "categorías del torneo (242)",
+  "path": "/api/v1/categories?tournament_id=5",
+  "consultas": 4,
+  "bytes": 88893,
+  "total_ms": 14.57,
+  "base_ms": 2.16
+ },
+ {
+  "ruta": "categorías con inscritos",
+  "path": "/api/v1/categories?tournament_id=5&has_registrants=true",
+  "consultas": 5,
+  "bytes": 45406,
+  "total_ms": 12.03,
+  "base_ms": 2.32
+ },
+ {
+  "ruta": "categorías, todas (sin filtro)",
+  "path": "/api/v1/categories",
+  "consultas": 6,
+  "bytes": 443021,
+  "total_ms": 47.17,
+  "base_ms": 7.52
+ },
+ {
+  "ruta": "llave más grande",
+  "path": "/api/v1/categories/1142/bracket",
+  "consultas": 21,
+  "bytes": 7569,
+  "total_ms": 14.09,
+  "base_ms": 3.83
+ },
+ {
+  "ruta": "inscritos de una categoría",
+  "path": "/api/v1/categories/1142/registrants",
+  "consultas": 3,
+  "bytes": 876,
+  "total_ms": 4.86,
+  "base_ms": 0.99
+ },
+ {
+  "ruta": "podios",
+  "path": "/api/v1/tournaments/5/podiums",
+  "consultas": 7,
+  "bytes": 41903,
+  "total_ms": 27.91,
+  "base_ms": 6.3
+ },
+ {
+  "ruta": "ranking",
+  "path": "/api/v1/tournaments/5/ranking",
+  "consultas": 8,
+  "bytes": 2249,
+  "total_ms": 27.07,
+  "base_ms": 6.68
+ },
+ {
+  "ruta": "cola de un área",
+  "path": "/api/v1/areas/17/queue",
+  "consultas": 102,
+  "bytes": 31672,
+  "total_ms": 61.53,
+  "base_ms": 21.03
+ },
+ {
+  "ruta": "combates de un club",
+  "path": "/api/v1/tournaments/5/clubs/5/matches",
+  "consultas": 35,
+  "bytes": 14995,
+  "total_ms": 26.68,
+  "base_ms": 7.86
+ },
+ {
+  "ruta": "pantalla en vivo (en caché)",
+  "path": "/api/v1/tournaments/5/live",
+  "consultas": 0,
+  "bytes": 73265,
+  "total_ms": 1.36,
+  "base_ms": 0
+ },
+ {
+  "ruta": "atletas (admin)",
+  "path": "/api/v1/athletes",
+  "consultas": 21,
+  "bytes": 86753,
+  "total_ms": 22.21,
+  "base_ms": 3.6
+ },
+ {
+  "ruta": "inscripciones del torneo (admin)",
+  "path": "/api/v1/registrations?tournament_id=4",
+  "consultas": 325,
+  "bytes": 262991,
+  "total_ms": 202.13,
+  "base_ms": 52.47
+ },
+ {
+  "ruta": "inscripciones, todas (admin)",
+  "path": "/api/v1/registrations",
+  "consultas": 426,
+  "bytes": 1048712,
+  "total_ms": 369.79,
+  "base_ms": 75.16
+ },
+ {
+  "ruta": "atletas elegibles (admin)",
+  "path": "/api/v1/categories/1142/eligible-athletes",
+  "consultas": 14,
+  "bytes": 2603,
+  "total_ms": 13.4,
+  "base_ms": 2.55
+ },
+ {
+  "ruta": "premiación (admin)",
+  "path": "/api/v1/tournaments/5/awards",
+  "consultas": 7,
+  "bytes": 99898,
+  "total_ms": 34.73,
+  "base_ms": 7.37
+ },
+ {
+  "ruta": "pantalla en vivo (reconstruir la foto)",
+  "path": "",
+  "consultas": 92,
+  "bytes": 0,
+  "total_ms": 70.07,
+  "base_ms": 21.37
+ }
+]
