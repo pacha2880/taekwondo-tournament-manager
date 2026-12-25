@@ -1,0 +1,1 @@
+cd $1; echo "mypy:"; /usr/local/bin/mypy --python-version 3.12 --no-incremental --cache-dir=/dev/null nucleo.py mostrar.py | grep -E "error|Success"; echo "pyright:"; /root/.local/bin/pyright --pythonversion 3.12 nucleo.py mostrar.py | grep -E "error|warn" 

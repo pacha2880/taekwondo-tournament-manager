@@ -197,3 +197,45 @@ curso rehecha cada 2 s. «Fila aparte» es que las escrituras no esperan detrás
 - **[C]** 41 de los 50 endpoints de escritura llegan a un bloqueo; los otros 9 son login, clubes, cuentas, usuarios del equipo y crear torneo.
 - **[M]** Memoria del proceso en nativo: 86 MB al importar, 116 tras usar 18 rutas, 150 a 159 en un inicio de sesión del equipo (argon2 pide 64 MiB), 13 MB el prototipo de Rust.
 - **[M]** Solo 5 de los 52 archivos `test_*.py` no dependen de piezas internas de la app: el resto no sirve tal cual como oráculo para otro lenguaje.
+
+## 11. Cuando muchas páginas llegan a Python
+
+**[M]** Vuelta 2, `prototipos/avalancha/`: 0,5 CPU, base a 2,4 ms, cuatro mesas guardando, páginas a ritmo fijo, sin ninguna caché delante. Cien por segundo son 500 personas refrescando cada 5 s.
+
+| Lo que pide la página | Páginas por segundo | p95 al guardar | CPU del límite |
+|---|---|---|---|
+| Nada | 0 | 66 ms | 9 % |
+| Foto en memoria, un pedido | 300 | 74 y 106 ms | 28 a 32 % |
+| Foto detrás de las 61 llamadas de hoy | 20 | 89 ms (1) | 32 % |
+| Resumen en SQL, tres pedidos | 20 | 152 y 190 ms | 78 a 80 % |
+| Resumen en SQL, tres pedidos | 40 | **4.502 y 5.591 ms** | 100 % |
+| Resumen en SQL solo | 100 | 108 ms (1) | 63 % |
+| Worker con Durable Object delante, un pedido | 300 | 81 ms (1) | 30 % |
+
+- Dos agentes no coinciden en la foto con las 61 llamadas: con 20 páginas **abiertas** pidiendo a la vez, uno midió 459 a 615 ms al guardar; a **ritmo fijo**, otro midió 89. Son cargas distintas y no se reconcilió.
+- **[M]** Armar la foto cuesta 37 a 40 ms de CPU y 14 consultas, a lo sumo una vez por segundo. 63 rutas dieron el mismo JSON que hoy, salvo el orden de los combates.
+- **[M]** La foto no cubre el pesaje: 2 de 129 pedidos.
+- **[M]** La página de hoy baja 171 KB de JSON; el resumen de la foto, 48 KB, o 2,9 KB comprimido.
+- **[L]** Render Hobby incluye [5 GB de salida al mes](https://render.com/docs/outbound-bandwidth); sin tarjeta, al pasarse apaga los servicios hasta fin de mes. `app/` no comprime [C]; el personal de Render dijo en su
+  [foro](https://community.render.com/t/disable-brotli-compression/535) que su proxy comprime solo si el cliente lo pide. **[S]** Cuánto pesa de verdad cada página en la cuenta: no se vio.
+- **[L]** La CDN de Vercel acepta en la respuesta de una función `s-maxage`, `stale-while-revalidate` y [`stale-if-error`](https://vercel.com/docs/caching/cache-control-headers): ante un error o fallo de red entrega la copia
+  anterior. Es por región y puede desalojarse. Nadie lo probó.
+- **[C]** `load` en `public.ts` guarda el error en lugar del último dato bueno, y `client.ts` espera hasta 90 s antes de rendirse.
+
+## 12. Las reglas en otro lenguaje
+
+- **[M]** `prototipos/reglas_rust/`: rounds, retiro, deshacer, llamado, inspección, corrección, avance y medallas de llave, 319 líneas de Rust. Contra las funciones reales de Python: 453.000 acciones al azar y todas las llaves
+  de 2 y 4, cero diferencias. De ocho errores metidos a propósito se vieron los ocho; uno solo al dirigir el azar.
+- **[M]** `POST /matches/{id}/rounds` entero en Rust, con token, rol, bloqueo y `422`: 263 pedidos de juego iguales. En formato y permisos, 93 de 284 salieron distintos en la primera pasada y 36 de 309 en la segunda, 35 de ellos
+  por JSON roto o `NaN`.
+- **[M]** Guardar un round con la base a 2,4 ms: p50 de 23 ms en Rust contra 68 a 73 en Python, **por hacer menos viajes**. Arranque: 0,01 a 0,03 s contra 1,7.
+- **[M]** El mismo núcleo en Python puro (`prototipos/nucleo_python/`): 335 líneas, cero diferencias en 198.000 acciones, los mismos 7 avisos al agregar un estado. Las reglas que el celular necesita: 53 líneas de TypeScript.
+- **[M]** En WebAssembly, el núcleo de Rust pesa 64 KB y repitió 16.800 torneos sin diferencias.
+- Sin portar: poomsae, Festival, ranking, sorteo, token de Firebase, correos. **[M]** Cuando Rust escribe, el `/live` de Python no se entera.
+
+## 13. La mesa y la señal
+
+- **[C]** `match-score-form.tsx` llama a `addRound` sin atrapar un fallo de red. **[S]** Sin señal al guardar, la mesa vería una pantalla de error y perdería los puntos escritos; no se probó en un navegador.
+- **[C]** No hay evidencia escrita de que la señal haya impedido cargar un round: `docs/DECISIONS.md` habla de rounds **reenviados** porque se perdió la respuesta, y `round_number` lo resuelve.
+- **[M]** En el torneo de prueba, cada área tiene de 10 a 18 combates listos para pelear.
+- **[M]** Matar Python deja sin pantalla a los 100 espectadores que lo miran directo; el proceso vuelve a dar la foto en 2,3 a 2,4 s, sin contar migraciones ni a Render.
