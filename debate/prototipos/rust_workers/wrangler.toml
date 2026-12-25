@@ -1,0 +1,11 @@
+name = "torneos-workers"
+main = "build/index.js"
+compatibility_date = "2026-12-16"
+
+[[hyperdrive]]
+binding = "DB"
+id = "00000000000000000000000000000000"
+localConnectionString = "postgresql://taekwondo:taekwondo@127.0.0.1:5433/tkd?sslmode=disable"
+
+[build]
+command = "worker-build --release"

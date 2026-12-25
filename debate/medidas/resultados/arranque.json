@@ -1,0 +1,22 @@
+[
+ {
+  "cpu": "libre",
+  "alembic upgrade head (ya migrada)": 0.59,
+  "importar app.main": 0.97
+ },
+ {
+  "cpu": 1,
+  "alembic upgrade head (ya migrada)": 0.44,
+  "importar app.main": 0.94
+ },
+ {
+  "cpu": 0.5,
+  "alembic upgrade head (ya migrada)": 0.82,
+  "importar app.main": 1.87
+ },
+ {
+  "cpu": 0.1,
+  "alembic upgrade head (ya migrada)": 5.1,
+  "importar app.main": 10.7
+ }
+]

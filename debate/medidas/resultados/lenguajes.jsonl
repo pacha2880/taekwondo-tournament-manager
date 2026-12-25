@@ -1,0 +1,66 @@
+{"nota": "base local", "cpu": "libre", "a_la_vez": 1, "ruta": "categorías con inscritos", "variante": "hoy", "p50_ms": 12.67, "p95_ms": 14.71, "req_s": 71.3, "cpu_ms_por_req": 11.21}
+{"nota": "base local", "cpu": "libre", "a_la_vez": 1, "ruta": "categorías con inscritos", "variante": "Python, SQL a mano", "p50_ms": 4.49, "p95_ms": 5.22, "req_s": 220.7, "cpu_ms_por_req": 2.72}
+{"nota": "base local", "cpu": "libre", "a_la_vez": 1, "ruta": "categorías con inscritos", "variante": "Rust", "p50_ms": 2.01, "p95_ms": 2.36, "req_s": 490.0, "cpu_ms_por_req": 0.39}
+{"nota": "base local", "cpu": "libre", "a_la_vez": 1, "ruta": "una llave de 8", "variante": "hoy", "p50_ms": 9.53, "p95_ms": 11.85, "req_s": 100.7, "cpu_ms_por_req": 7.42}
+{"nota": "base local", "cpu": "libre", "a_la_vez": 1, "ruta": "una llave de 8", "variante": "Python, carga junta", "p50_ms": 7.31, "p95_ms": 9.27, "req_s": 133.3, "cpu_ms_por_req": 5.65}
+{"nota": "base local", "cpu": "libre", "a_la_vez": 1, "ruta": "una llave de 8", "variante": "Python, SQL a mano", "p50_ms": 4.14, "p95_ms": 5.16, "req_s": 236.0, "cpu_ms_por_req": 2.23}
+{"nota": "base local", "cpu": "libre", "a_la_vez": 1, "ruta": "una llave de 8", "variante": "Rust", "p50_ms": 1.55, "p95_ms": 1.83, "req_s": 633.3, "cpu_ms_por_req": 0.28}
+{"nota": "base local", "cpu": "libre", "a_la_vez": 1, "ruta": "inscripciones del torneo", "variante": "hoy", "p50_ms": 173.08, "p95_ms": 262.91, "req_s": 5.3, "cpu_ms_por_req": 175.0}
+{"nota": "base local", "cpu": "libre", "a_la_vez": 1, "ruta": "inscripciones del torneo", "variante": "Python, carga junta", "p50_ms": 27.5, "p95_ms": 90.77, "req_s": 27.3, "cpu_ms_por_req": 32.93}
+{"nota": "base local", "cpu": "libre", "a_la_vez": 1, "ruta": "inscripciones del torneo", "variante": "Python, SQL a mano", "p50_ms": 11.32, "p95_ms": 12.28, "req_s": 88.7, "cpu_ms_por_req": 7.89}
+{"nota": "base local", "cpu": "libre", "a_la_vez": 1, "ruta": "inscripciones del torneo", "variante": "Rust", "p50_ms": 3.95, "p95_ms": 4.38, "req_s": 250.7, "cpu_ms_por_req": 1.17}
+{"nota": "base a 2,4 ms", "cpu": "libre", "a_la_vez": 1, "ruta": "categorías con inscritos", "variante": "hoy", "p50_ms": 32.99, "p95_ms": 40.64, "req_s": 29.3, "cpu_ms_por_req": 14.32}
+{"nota": "base a 6,5 ms", "cpu": "libre", "a_la_vez": 1, "ruta": "categorías con inscritos", "variante": "hoy", "p50_ms": 63.31, "p95_ms": 74.39, "req_s": 15.3, "cpu_ms_por_req": 17.39}
+{"nota": "base a 31 ms", "cpu": "libre", "a_la_vez": 1, "ruta": "categorías con inscritos", "variante": "hoy", "p50_ms": 235.28, "p95_ms": 288.33, "req_s": 4.0, "cpu_ms_por_req": 26.67}
+{"nota": "base a 2,4 ms", "cpu": "libre", "a_la_vez": 1, "ruta": "categorías con inscritos", "variante": "Python, SQL a mano", "p50_ms": 12.95, "p95_ms": 14.2, "req_s": 76.7, "cpu_ms_por_req": 3.57}
+{"nota": "base a 6,5 ms", "cpu": "libre", "a_la_vez": 1, "ruta": "categorías con inscritos", "variante": "Python, SQL a mano", "p50_ms": 26.12, "p95_ms": 27.5, "req_s": 38.7, "cpu_ms_por_req": 4.31}
+{"nota": "base a 31 ms", "cpu": "libre", "a_la_vez": 1, "ruta": "categorías con inscritos", "variante": "Python, SQL a mano", "p50_ms": 99.8, "p95_ms": 103.22, "req_s": 10.0, "cpu_ms_por_req": 5.33}
+{"nota": "base a 2,4 ms", "cpu": "libre", "a_la_vez": 1, "ruta": "categorías con inscritos", "variante": "Rust", "p50_ms": 7.26, "p95_ms": 8.0, "req_s": 136.0, "cpu_ms_por_req": 0.34}
+{"nota": "base a 6,5 ms", "cpu": "libre", "a_la_vez": 1, "ruta": "categorías con inscritos", "variante": "Rust", "p50_ms": 16.15, "p95_ms": 17.13, "req_s": 61.3, "cpu_ms_por_req": 0.33}
+{"nota": "base a 31 ms", "cpu": "libre", "a_la_vez": 1, "ruta": "categorías con inscritos", "variante": "Rust", "p50_ms": 65.04, "p95_ms": 66.13, "req_s": 15.3, "cpu_ms_por_req": 0.43}
+{"nota": "base a 2,4 ms", "cpu": "libre", "a_la_vez": 1, "ruta": "una llave de 8", "variante": "hoy", "p50_ms": 51.93, "p95_ms": 55.73, "req_s": 19.3, "cpu_ms_por_req": 12.07}
+{"nota": "base a 6,5 ms", "cpu": "libre", "a_la_vez": 1, "ruta": "una llave de 8", "variante": "hoy", "p50_ms": 117.68, "p95_ms": 121.77, "req_s": 8.7, "cpu_ms_por_req": 16.15}
+{"nota": "base a 31 ms", "cpu": "libre", "a_la_vez": 1, "ruta": "una llave de 8", "variante": "hoy", "p50_ms": 488.28, "p95_ms": 488.97, "req_s": 2.7, "cpu_ms_por_req": 20.0}
+{"nota": "base a 2,4 ms", "cpu": "libre", "a_la_vez": 1, "ruta": "una llave de 8", "variante": "Python, carga junta", "p50_ms": 35.02, "p95_ms": 38.0, "req_s": 28.7, "cpu_ms_por_req": 9.77}
+{"nota": "base a 6,5 ms", "cpu": "libre", "a_la_vez": 1, "ruta": "una llave de 8", "variante": "Python, carga junta", "p50_ms": 73.8, "p95_ms": 77.01, "req_s": 14.0, "cpu_ms_por_req": 12.38}
+{"nota": "base a 2,4 ms", "cpu": "libre", "a_la_vez": 1, "ruta": "una llave de 8", "variante": "Python, SQL a mano", "p50_ms": 18.18, "p95_ms": 19.25, "req_s": 54.7, "cpu_ms_por_req": 3.41}
+{"nota": "base a 6,5 ms", "cpu": "libre", "a_la_vez": 1, "ruta": "una llave de 8", "variante": "Python, SQL a mano", "p50_ms": 40.12, "p95_ms": 43.01, "req_s": 25.3, "cpu_ms_por_req": 4.74}
+{"nota": "base a 31 ms", "cpu": "libre", "a_la_vez": 1, "ruta": "una llave de 8", "variante": "Python, carga junta", "p50_ms": 294.08, "p95_ms": 298.43, "req_s": 4.0, "cpu_ms_por_req": 15.0}
+{"nota": "base a 2,4 ms", "cpu": "libre", "a_la_vez": 1, "ruta": "una llave de 8", "variante": "Rust", "p50_ms": 18.66, "p95_ms": 20.67, "req_s": 52.7, "cpu_ms_por_req": 0.63}
+{"nota": "base a 6,5 ms", "cpu": "libre", "a_la_vez": 1, "ruta": "una llave de 8", "variante": "Rust", "p50_ms": 43.51, "p95_ms": 46.87, "req_s": 22.7, "cpu_ms_por_req": 0.59}
+{"nota": "base a 31 ms", "cpu": "libre", "a_la_vez": 1, "ruta": "una llave de 8", "variante": "Python, SQL a mano", "p50_ms": 164.32, "p95_ms": 168.24, "req_s": 6.7, "cpu_ms_por_req": 6.0}
+{"nota": "base a 31 ms", "cpu": "libre", "a_la_vez": 1, "ruta": "una llave de 8", "variante": "Rust", "p50_ms": 190.54, "p95_ms": 285.51, "req_s": 5.3, "cpu_ms_por_req": 1.25}
+{"nota": "base a 2,4 ms", "cpu": "libre", "a_la_vez": 1, "ruta": "inscripciones del torneo", "variante": "hoy", "p50_ms": 1156.45, "p95_ms": 1205.97, "req_s": 1.3, "cpu_ms_por_req": 300.0}
+{"nota": "base a 2,4 ms", "cpu": "libre", "a_la_vez": 1, "ruta": "inscripciones del torneo", "variante": "Python, carga junta", "p50_ms": 53.52, "p95_ms": 120.28, "req_s": 16.7, "cpu_ms_por_req": 39.2}
+{"nota": "base a 6,5 ms", "cpu": "libre", "a_la_vez": 1, "ruta": "inscripciones del torneo", "variante": "hoy", "p50_ms": 2583.66, "p95_ms": 2583.66, "req_s": 0.7, "cpu_ms_por_req": 380.0}
+{"nota": "base a 2,4 ms", "cpu": "libre", "a_la_vez": 1, "ruta": "inscripciones del torneo", "variante": "Python, SQL a mano", "p50_ms": 25.56, "p95_ms": 28.88, "req_s": 39.3, "cpu_ms_por_req": 10.85}
+{"nota": "base a 6,5 ms", "cpu": "libre", "a_la_vez": 1, "ruta": "inscripciones del torneo", "variante": "Python, carga junta", "p50_ms": 86.62, "p95_ms": 154.93, "req_s": 10.7, "cpu_ms_por_req": 48.12}
+{"nota": "base a 2,4 ms", "cpu": "libre", "a_la_vez": 1, "ruta": "inscripciones del torneo", "variante": "Rust", "p50_ms": 15.84, "p95_ms": 18.23, "req_s": 62.7, "cpu_ms_por_req": 1.38}
+{"nota": "base a 6,5 ms", "cpu": "libre", "a_la_vez": 1, "ruta": "inscripciones del torneo", "variante": "Python, SQL a mano", "p50_ms": 42.85, "p95_ms": 48.5, "req_s": 23.3, "cpu_ms_por_req": 11.71}
+{"nota": "base a 6,5 ms", "cpu": "libre", "a_la_vez": 1, "ruta": "inscripciones del torneo", "variante": "Rust", "p50_ms": 32.78, "p95_ms": 34.7, "req_s": 30.7, "cpu_ms_por_req": 1.52}
+{"nota": "base a 31 ms", "cpu": "libre", "a_la_vez": 1, "ruta": "inscripciones del torneo", "variante": "hoy", "p50_ms": 10697.85, "p95_ms": 10697.85, "req_s": 0.7, "cpu_ms_por_req": 500.0}
+{"nota": "base a 31 ms", "cpu": "libre", "a_la_vez": 1, "ruta": "inscripciones del torneo", "variante": "Python, carga junta", "p50_ms": 249.24, "p95_ms": 305.84, "req_s": 4.0, "cpu_ms_por_req": 41.67}
+{"nota": "base a 31 ms", "cpu": "libre", "a_la_vez": 1, "ruta": "inscripciones del torneo", "variante": "Python, SQL a mano", "p50_ms": 136.91, "p95_ms": 142.13, "req_s": 7.3, "cpu_ms_por_req": 10.0}
+{"nota": "base a 31 ms", "cpu": "libre", "a_la_vez": 1, "ruta": "inscripciones del torneo", "variante": "Rust", "p50_ms": 129.18, "p95_ms": 129.96, "req_s": 8.0, "cpu_ms_por_req": 0.83}
+{"nota": "20 a la vez", "cpu": 0.5, "a_la_vez": 20, "ruta": "categorías con inscritos", "variante": "hoy", "p50_ms": 604.27, "p95_ms": 821.8, "req_s": 34.3, "cpu_ms_por_req": 16.41}
+{"nota": "uno a la vez", "cpu": 0.1, "a_la_vez": 1, "ruta": "categorías con inscritos", "variante": "hoy", "p50_ms": 102.9, "p95_ms": 195.17, "req_s": 6.5, "cpu_ms_por_req": 15.38}
+{"nota": "20 a la vez", "cpu": 0.5, "a_la_vez": 20, "ruta": "categorías con inscritos", "variante": "Python, SQL a mano", "p50_ms": 159.51, "p95_ms": 258.12, "req_s": 130.7, "cpu_ms_por_req": 4.03}
+{"nota": "uno a la vez", "cpu": 0.1, "a_la_vez": 1, "ruta": "categorías con inscritos", "variante": "Python, SQL a mano", "p50_ms": 7.11, "p95_ms": 92.35, "req_s": 27.0, "cpu_ms_por_req": 3.7}
+{"nota": "20 a la vez", "cpu": 0.5, "a_la_vez": 20, "ruta": "categorías con inscritos", "variante": "Rust", "p50_ms": 29.4, "p95_ms": 139.41, "req_s": 418.7, "cpu_ms_por_req": 0.38}
+{"nota": "uno a la vez", "cpu": 0.1, "a_la_vez": 1, "ruta": "categorías con inscritos", "variante": "Rust", "p50_ms": 2.2, "p95_ms": 4.03, "req_s": 242.8, "cpu_ms_por_req": 0.4}
+{"nota": "20 a la vez", "cpu": 0.5, "a_la_vez": 20, "ruta": "una llave de 8", "variante": "hoy", "p50_ms": 539.85, "p95_ms": 777.44, "req_s": 39.3, "cpu_ms_por_req": 14.32}
+{"nota": "20 a la vez", "cpu": 0.5, "a_la_vez": 20, "ruta": "una llave de 8", "variante": "Python, carga junta", "p50_ms": 393.17, "p95_ms": 577.05, "req_s": 53.3, "cpu_ms_por_req": 10.12}
+{"nota": "uno a la vez", "cpu": 0.1, "a_la_vez": 1, "ruta": "una llave de 8", "variante": "hoy", "p50_ms": 101.33, "p95_ms": 190.19, "req_s": 9.2, "cpu_ms_por_req": 11.35}
+{"nota": "20 a la vez", "cpu": 0.5, "a_la_vez": 20, "ruta": "una llave de 8", "variante": "Python, SQL a mano", "p50_ms": 164.13, "p95_ms": 205.13, "req_s": 133.7, "cpu_ms_por_req": 3.87}
+{"nota": "uno a la vez", "cpu": 0.1, "a_la_vez": 1, "ruta": "una llave de 8", "variante": "Python, carga junta", "p50_ms": 97.99, "p95_ms": 100.96, "req_s": 11.8, "cpu_ms_por_req": 8.72}
+{"nota": "20 a la vez", "cpu": 0.5, "a_la_vez": 20, "ruta": "una llave de 8", "variante": "Rust", "p50_ms": 32.07, "p95_ms": 139.88, "req_s": 406.3, "cpu_ms_por_req": 0.32}
+{"nota": "uno a la vez", "cpu": 0.1, "a_la_vez": 1, "ruta": "una llave de 8", "variante": "Python, SQL a mano", "p50_ms": 7.36, "p95_ms": 91.27, "req_s": 27.0, "cpu_ms_por_req": 3.7}
+{"nota": "uno a la vez", "cpu": 0.1, "a_la_vez": 1, "ruta": "una llave de 8", "variante": "Rust", "p50_ms": 1.57, "p95_ms": 2.63, "req_s": 341.5, "cpu_ms_por_req": 0.29}
+{"nota": "20 a la vez", "cpu": 0.5, "a_la_vez": 20, "ruta": "inscripciones del torneo", "variante": "hoy", "p50_ms": 10098.88, "p95_ms": 13076.18, "req_s": 6.7, "cpu_ms_por_req": 327.0}
+{"nota": "uno a la vez", "cpu": 0.1, "a_la_vez": 1, "ruta": "inscripciones del torneo", "variante": "hoy", "p50_ms": 2493.19, "p95_ms": 2700.71, "req_s": 0.5, "cpu_ms_por_req": 250.0}
+{"nota": "20 a la vez", "cpu": 0.5, "a_la_vez": 20, "ruta": "inscripciones del torneo", "variante": "Python, carga junta", "p50_ms": 1608.19, "p95_ms": 2304.58, "req_s": 15.7, "cpu_ms_por_req": 46.6}
+{"nota": "uno a la vez", "cpu": 0.1, "a_la_vez": 1, "ruta": "inscripciones del torneo", "variante": "Python, carga junta", "p50_ms": 297.73, "p95_ms": 1093.88, "req_s": 3.0, "cpu_ms_por_req": 35.83}
+{"nota": "20 a la vez", "cpu": 0.5, "a_la_vez": 20, "ruta": "inscripciones del torneo", "variante": "Python, SQL a mano", "p50_ms": 402.03, "p95_ms": 597.74, "req_s": 51.7, "cpu_ms_por_req": 10.71}
+{"nota": "uno a la vez", "cpu": 0.1, "a_la_vez": 1, "ruta": "inscripciones del torneo", "variante": "Python, SQL a mano", "p50_ms": 99.27, "p95_ms": 193.91, "req_s": 9.0, "cpu_ms_por_req": 11.39}
+{"nota": "20 a la vez", "cpu": 0.5, "a_la_vez": 20, "ruta": "inscripciones del torneo", "variante": "Rust", "p50_ms": 25.92, "p95_ms": 263.68, "req_s": 325.3, "cpu_ms_por_req": 1.18}
+{"nota": "uno a la vez", "cpu": 0.1, "a_la_vez": 1, "ruta": "inscripciones del torneo", "variante": "Rust", "p50_ms": 4.27, "p95_ms": 68.79, "req_s": 84.5, "cpu_ms_por_req": 1.18}

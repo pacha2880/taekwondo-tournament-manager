@@ -1,0 +1,157 @@
+# Hechos y medidas
+
+25 de diciembre de 2026. Código medido: `dev` en `43243b9`. Cada línea dice de dónde sale:
+**[M]** medido aquí · **[L]** leído en la fuente enlazada · **[C]** leído en el código · **[S]** supuesto, sin comprobar.
+
+## 1. Quién llama a la API
+
+- **[C]** El navegador nunca llama a la API. El frontend de Kike (Next 16 en Vercel, commit `1b345d9`) la llama desde su servidor,
+  tanto en lo público (`src/lib/api/public.ts`) como en el admin (`src/lib/session.ts`). El camino es
+  teléfono → Vercel → Render → Neon.
+- **[C]** Lo público pasa por una caché de Next de 2 s compartida entre visitantes (`revalidate: 2, expire: 4`) y las páginas de un torneo en
+  curso se refrescan cada 5 s (`live-refresh.tsx`). Por eso 500 personas mirando una página no son 500 veces más pedidos a la API.
+- **[L]** Las funciones de Vercel corren por defecto en Washington (`iad1`): [Vercel, regiones](https://vercel.com/docs/functions/configuring-functions/region.md).
+  **[S]** Que el proyecto de Kike siga en ese valor: no hay `vercel.json` en el repo y no se vio el panel.
+- **[C]** **Las páginas piden de a una llave.** La página pública de un torneo en curso hace `getBracket` por cada categoría con llave, todas a la vez
+  (`tournament-detail.tsx`, `fetchCategoryStats`); la portada hace lo mismo por cada torneo en curso (`tournament-list.tsx`,
+  `fetchLiveStats`); en pesaje pide `getRegistrants` por cada categoría con inscritos; el admin repite el patrón
+  (`admin/(panel)/torneos/[id]/page.tsx`) **sin caché**.
+- **[C]** El frontend publicado todavía no usa `/live` ni `/live/stream`: están en `dev` desde la 0.11.0 y no en producción.
+
+## 2. El torneo de prueba
+
+`medidas/sembrar.py` lo arma por la API con semilla fija: 400 atletas, 20 clubes, tres torneos terminados, uno en pesaje y uno en curso con
+300 inscritos.
+
+- **[M]** El torneo en curso: 242 categorías, 336 inscripciones, 124 categorías con inscritos, **58 llaves**, 200 combates. La base entera pesa 9,6 MB.
+- **[S]** 300 es el tamaño que el propio repo usa como referencia (`docs/BACKLOG.md`, «300 inscritos»). No se vio un torneo real cargado.
+  El reparto de edades, grados y pesos es inventado, así que el número de llaves puede variar.
+
+## 3. El servidor duerme
+
+- **[M]** Primer `GET /health` con el navegador el 25/12, 16:57 UTC: `dev` tardó como mucho **23 s** en responder y producción **38 s**. Una muestra de cada uno.
+  Los dos estaban dormidos. Los dos dicen `0.10.0` (`app/version.py` de `dev` todavía dice eso).
+- **[L]** El plan gratis de Render duerme tras 15 min sin tráfico, despertar «toma cerca de un minuto», da 750 h al mes por cuenta y una sola
+  instancia: [Render, free](https://render.com/docs/free). CPU: **0,1** en Free y **0,5** en Starter, 512 MB los dos:
+  [planes](https://render.com/docs/compute-plans). Starter cuesta **7 USD al mes** y no duerme: [precios](https://render.com/pricing).
+- **[M]** Parte de la espera es de la app. `alembic upgrade head` sin nada que migrar más `import app.main` (`medidas/arranque.py`):
+
+  | CPU | alembic | importar | suma |
+  |---|---|---|---|
+  | 1 | 0,4 s | 0,9 s | 1,3 s |
+  | 0,5 | 0,8 s | 1,9 s | 2,7 s |
+  | 0,1 | 5,1 s | 10,7 s | 15,8 s |
+
+  **[S]** Que Render aplique el límite de 0,1 también durante el arranque. Si no lo hace, la parte de la app es menor.
+- **[L]** Neon gratis también duerme, a los 5 min, y no se puede apagar en ese plan; despertar toma «unos cientos de milisegundos». Da 100 CU-hora al mes:
+  [precios](https://neon.com/pricing), [latencia](https://neon.com/docs/connect/connection-latency).
+- **[C]** `docs/DECISIONS.md` y `docs/BACKLOG.md` ya dicen que el día del evento hacen falta 0,5 CPU o más y un plan que no duerma.
+
+## 4. Un atasco que deja al servidor sin responder
+
+**[M]** `medidas/estancamiento.py` lanza a la vez los mismos pedidos que la página de Kike contra una copia local. «Atascado» es sin respuesta a los 12 s.
+
+| Servidor | Estado | 58 llaves juntas | 127 listas juntas |
+|---|---|---|---|
+| `dev` tal cual | recién arrancado | atascado 3 de 3 | atascado 3 de 3 |
+| `dev` tal cual | ya usado | atascado 2 de 3 | atascado 3 de 3 (una, a medias) |
+| `dev` tal cual, 0,5 CPU | ya usado | atascado 2 de 3 | atascado 3 de 3 |
+| Pool de 40 conexiones | recién arrancado | 0,8 s | atascado 3 de 3 |
+| A lo sumo 12 pedidos a la vez | recién arrancado | 0,7 s | 0,8 s |
+| A lo sumo 12 pedidos a la vez, 0,5 CPU | ya usado | 1,4 s | 1,5 s |
+
+- **Por qué [C, M].** Cada endpoint es `def`: FastAPI lo corre en uno de 40 hilos y la sesión retiene una conexión desde la primera consulta hasta
+  después de validar la respuesta, que necesita **otro** hilo. El pool es el de fábrica: 5 conexiones más 10 (`app/database.py`). Con 15 pedidos esperando
+  un hilo para validar y los 40 hilos esperando una conexión, nadie avanza hasta que el pool se rinde a los 30 s, con `500`
+  (`QueuePool limit of size 5 overflow 10 reached, connection timed out, timeout 30.00`; en Postgres, las conexiones quedan `idle in transaction`).
+- No es de CPU ni de lenguaje: es de concurrencia. Lo evita limitar los pedidos en vuelo, o no retener la conexión.
+- **[S]** Que pase igual en Render. No se probó contra los servicios reales porque los usa gente; depende de que Vercel mande los pedidos en paralelo y de
+  que Render no los encole. Producción tiene hoy pocos torneos con llaves, y eso explicaría que nadie lo haya visto.
+- Agrandar el pool solo mueve el límite. Tampoco alcanza igualar hilos y conexiones: con 15 y 15 también hubo `TimeoutError`.
+
+## 5. Dónde se va el tiempo
+
+**[M]** `medidas/consultas.py` y `medidas/http_medida.py`, Python 3.10, base local a 0,06 ms, de a un pedido:
+
+| Ruta | Consultas | p50 | CPU de Python | KB |
+|---|---|---|---|---|
+| `/tournaments` | 1 | 2,7 ms | 1,9 ms | 1,8 |
+| `/categories?tournament_id=` (242) | 4 | 14 ms | 13 ms | 87 |
+| `/categories?...&has_registrants=true` | 5 | 12 ms | 11 ms | 44 |
+| `/categories/{id}/bracket` (16 lugares) | 21 | 11 ms | 9 ms | 7 |
+| `/tournaments/{id}/podiums` | 7 | 27 ms | 30 ms | 41 |
+| `/areas/{id}/queue` | **102** | 52 ms | 43 ms | 31 |
+| rehacer la foto de `/live` | **92** | 70 ms | – | 72 |
+| `/live` ya hecha | 0 | 1,7 ms | 0,8 ms | 72 |
+| `/athletes` (400) | 21 | 23 ms | 22 ms | 85 |
+| `/registrations?tournament_id=` | **325** | 209 ms | 195 ms | 257 |
+| `/registrations` (todas; la usa la lista de torneos del admin) | **426** | 345 ms | 314 ms | 1.024 |
+
+- Con la base al lado, entre 60 y 80 % del tiempo es Python, no Postgres.
+- Tres rutas hacen una consulta por fila (N+1): inscripciones (el atleta de cada una), cola y foto en vivo.
+- Faltan índices en `categories.tournament_id` y `registrations.category_id`; con 1.300 filas el recorrido completo tarda 0,13 ms, así que hoy no importa.
+
+### La página entera, según la CPU
+
+**[M]** `medidas/paginas.py`, con el límite de 12 pedidos a la vez para que no se atasque y la base local:
+
+| Página | Pedidos | CPU por carga | 0,1 CPU (gratis) | 0,5 CPU (7 USD) | 1 CPU |
+|---|---|---|---|---|---|
+| Torneo en curso | 61 | 0,44–0,83 s | **8,7 s** | 1,0 s | 0,6 s |
+| Torneo en pesaje | 129 | 0,51–0,95 s | 9,4 s | 1,7 s | 1,9 s |
+| Una llave | 5 | 0,06–0,08 s | 0,7 s | 0,12 s | 0,07 s |
+
+- En la de pesaje parte del tiempo es del cliente de prueba, que abre 127 conexiones en el mismo equipo.
+- Con al menos una persona mirando, la página del torneo se pide cada 2 a 5 s: son 0,09 a 0,22 s de CPU por segundo. **Con 0,1 CPU no alcanza; con 0,5, sí.**
+- Un solo endpoint de resumen (`/sql/tournaments/{id}/summary` del prototipo: pendientes y jugados por llave) responde en 2,5 ms con **1,5 ms de CPU**, en
+  lugar de 58 pedidos y unos 400 ms. Exige que Kike cambie una llamada.
+
+### La pantalla en vivo
+
+**[M]** `medidas/en_vivo.py`: 500 pantallas por SSE, un round por segundo durante 15 s, todas las entregas hechas. Sin límite de CPU, p95 0,26 s y 3 % de un núcleo;
+con 0,5 CPU, p95 0,29 s. El guion simula una sola área con hasta 15 combates en cola.
+
+## 6. El mismo JSON en Python y en Rust
+
+**[M]** `medidas/lenguajes.py`: tres rutas en cuatro variantes; se comprobó que las cuatro devuelven el mismo JSON en 60 rutas (el orden de los combates de una llave
+no está fijado hoy y se ignoró). El Rust es axum + sqlx (`prototipos/rust`) con las mismas consultas que «SQL a mano» (`prototipos/consultas.sql`).
+
+CPU por pedido, base local, de a uno:
+
+| Ruta | Hoy | Python, carga junta | Python, SQL a mano | Rust |
+|---|---|---|---|---|
+| Categorías con inscritos | 11,2 ms | – | 2,7 ms | 0,4 ms |
+| Una llave de 8 | 7,4 ms | 5,7 ms | 2,2 ms | 0,3 ms |
+| Inscripciones del torneo | **175 ms** | 33 ms | 7,9 ms | 1,2 ms |
+
+Tiempo de respuesta (p50) según lo lejos que esté la base:
+
+| Inscripciones del torneo | base local | 2,4 ms | 6,5 ms | 31 ms |
+|---|---|---|---|---|
+| Hoy | 173 ms | 1.156 ms | 2.584 ms | 10.698 ms |
+| Python, carga junta | 28 ms | 54 ms | 87 ms | 249 ms |
+| Python, SQL a mano | 11 ms | 26 ms | 43 ms | 137 ms |
+| Rust | 4 ms | 16 ms | 33 ms | 129 ms |
+
+| Una llave de 8 | base local | 2,4 ms | 6,5 ms | 31 ms |
+|---|---|---|---|---|
+| Hoy | 9,5 ms | 52 ms | 118 ms | 488 ms |
+| Python, SQL a mano | 4,1 ms | 18 ms | 40 ms | 164 ms |
+| Rust | 1,6 ms | 19 ms | 44 ms | 191 ms |
+
+- Lectura: de «hoy» a «carga junta» son unas líneas de código y dan 5 veces menos CPU en inscripciones. De «SQL a mano» a Rust son 6 a 8 veces menos CPU.
+- **Con la base a unos milisegundos, Rust y Python con SQL a mano tardan casi lo mismo:** manda el número de viajes a la base.
+- Con 0,5 CPU y 20 pedidos a la vez, una llave: hoy 540 ms, SQL a mano 164 ms, Rust 32 ms.
+- El prototipo de Rust no verifica el token en inscripciones y no tiene las reglas de escritura. Son lecturas, que es donde Rust menos arriesga.
+- **[S]** La distancia real entre Render y Neon. `docs/DECISIONS.md` dice que los dos están en Ohio; lo normal en una misma región son 1 a 3 ms, sin medir aquí.
+
+## 7. Lo que habría que migrar
+
+**[C, M]** 91 operaciones en 65 rutas, 7.550 líneas en `app/` (3.411 en `services/`), 18 migraciones y 13.316 líneas de pruebas. 47 líneas de `app/` tocan bloqueos de filas o de torneo.
+
+- La suite (475 pasan, 32 se saltan en SQLite; 3 min 8 s aquí) usa `TestClient` y **parchea módulos de Python** (reloj, sorteo, claves de Firebase, sesiones). Sirve de oráculo para otro lenguaje solo la
+  parte que habla HTTP: el simulador y sus invariantes, que por regla no importan `app`, pero que hoy corren en el mismo proceso.
+- El OpenAPI es el contrato: de ahí salen los tipos de Kike. Textos, `operationId`, tags y los `422` en español habría que reproducirlos.
+- En memoria del proceso viven la versión, la caché y el sondeo de `/live`, y el vigilante de correos (`app/services/live_board.py`, `live_stream.py`, `closing_emails.py`).
+- El ritmo del proyecto es alto: 401 commits desde el 25/10 en esta rama y seis versiones menores en un mes (0.8.0 a 0.14.0 entre el 24/11 y el 16/12).
+- Producción está en 0.10.0 y `dev` lleva 0.11.0 a 0.14.0 sin publicar.

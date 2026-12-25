@@ -1,0 +1,19 @@
+[package]
+name = "torneos-workers"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+worker = { version = "0.10", features = ["tokio-postgres"] }
+tokio-postgres = { version = "0.7", features = ["js"], default-features = false }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+wasm-bindgen-futures = "0.4"
+
+[profile.release]
+lto = true
+opt-level = "s"
