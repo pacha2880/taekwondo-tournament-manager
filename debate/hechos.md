@@ -8,8 +8,10 @@
 - **[C]** El navegador nunca llama a la API. El frontend de Kike (Next 16 en Vercel, commit `1b345d9`) la llama desde su servidor,
   tanto en lo público (`src/lib/api/public.ts`) como en el admin (`src/lib/session.ts`). El camino es
   teléfono → Vercel → Render → Neon.
-- **[C]** Lo público pasa por una caché de Next de 2 s compartida entre visitantes (`revalidate: 2, expire: 4`) y las páginas de un torneo en
-  curso se refrescan cada 5 s (`live-refresh.tsx`). Por eso 500 personas mirando una página no son 500 veces más pedidos a la API.
+- **[C]** Lo público pasa por `"use cache"` de Next, 2 s (`revalidate: 2, expire: 4`), en la memoria de **cada instancia** de Vercel, y las páginas de un torneo en curso se refrescan cada 5 s
+  (`live-refresh.tsx`). El comentario de `public.ts` espera «cerca de un pedido por recurso cada pocos segundos, mire quien mire».
+- **[L] Corregido en la vuelta 2:** eso no está asegurado. En serverless esas entradas [«typically don't persist across requests»](https://nextjs.org/docs/app/api-reference/directives/use-cache), porque cada
+  pedido puede caer en otra instancia; para compartirlas está `use cache: remote`. **[S]** Cuánto acierta hoy: nadie lo midió. Se sabe contando pedidos en Render con gente mirando.
 - **[L]** Las funciones de Vercel corren por defecto en Washington (`iad1`): [Vercel, regiones](https://vercel.com/docs/functions/configuring-functions/region.md).
   **[S]** Que el proyecto de Kike siga en ese valor: no hay `vercel.json` en el repo y no se vio el panel.
 - **[C]** **Las páginas piden de a una llave.** La página pública de un torneo en curso hace `getBracket` por cada categoría con llave, todas a la vez

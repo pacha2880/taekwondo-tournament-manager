@@ -1,0 +1,5 @@
+[workspace]
+members = ["reglas", "repeticion", "servidor"]
+resolver = "3"
+[profile.release]
+lto = "thin"

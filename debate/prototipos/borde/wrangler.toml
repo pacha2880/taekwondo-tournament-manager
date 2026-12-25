@@ -1,0 +1,13 @@
+name = "borde"
+main = "src/index.js"
+compatibility_date = "2026-12-16"
+[[durable_objects.bindings]]
+name = "FOTOS"
+class_name = "Fotos"
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Fotos"]
+[vars]
+ORIGEN = "http://127.0.0.1:9190"
+MODO = "aviso"
+SECRETO = "local"
