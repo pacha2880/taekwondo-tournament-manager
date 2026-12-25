@@ -13,3 +13,6 @@ Sirven para medir, no para publicar. Escritos durante el debate, algunos con pri
 - `copia/` (vuelta 3, A): 68 líneas que guardan un momento cada respuesta pública (`copia.py`) y sus medidas (`corre.py`, `r.jsonl`; `r1.jsonl` es de versiones anteriores). Espera estar en `/tmp/a-3`.
 - `rust_todo/` (vuelta 3, B): validador del OpenAPI y poomsae, podios y ranking en Rust, con la suite corriendo contra los dos (`suite.sh`). Espera estar en `/tmp/b-3`.
 - `objeto/` (vuelta 3, C): un Durable Object por torneo, con copia a Postgres. Espera estar en `/tmp/c-3`.
+- `copia/corregida/` (réplica de A): la copia que no guarda podios viejos y el resumen por categoría (`avance.py`), con la carga del admin y la recarga de la mesa. Espera estar en `/tmp/a-3r`.
+- `panel/` (réplica de B): el panel del admin y el acta con el podio viejo. `guardar_rapido/` (réplica de C): el guardado con menos viajes y la copia de un solo torneo. Esperan `/tmp/b-3r` y `/tmp/c-3r`, con los
+  auxiliares de `../medidas/` y `../copia/`.

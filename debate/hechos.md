@@ -239,3 +239,28 @@ curso rehecha cada 2 s. «Fila aparte» es que las escrituras no esperan detrás
 - **[C]** No hay evidencia escrita de que la señal haya impedido cargar un round: `docs/DECISIONS.md` habla de rounds **reenviados** porque se perdió la respuesta, y `round_number` lo resuelve.
 - **[M]** En el torneo de prueba, cada área tiene de 10 a 18 combates listos para pelear.
 - **[M]** Matar Python deja sin pantalla a los 100 espectadores que lo miran directo; el proceso vuelve a dar la foto en 2,3 a 2,4 s, sin contar migraciones ni a Render.
+
+## 14. Guardar y volver a ver, con el panel del admin abierto
+
+**[M]** Vuelta 3, `prototipos/copia/corregida/`, `panel/` y `guardar_rapido/`: 0,5 CPU, base a 2,4 ms, cuatro mesas guardando una vez por segundo cada una. Tras guardar, la página de la mesa hace cinco lecturas:
+categoría, llave, inscripciones, torneo y podios (`admin/(panel)/categorias/[id]/page.tsx`) [C].
+
+| Servidor | Quién más está | p95 al guardar | Guardar y volver a ver |
+|---|---|---|---|
+| Hoy | nadie | 65 ms | 249 ms (p95, ya con inscripciones juntas) |
+| Hoy | el panel del admin cada 10 s | **831 y 836 ms** | 1.692 ms (p95) |
+| A lo sumo 3 lecturas a la vez | lo mismo | 92 y 110 ms | 865 ms (p95) |
+| Resumen e inscripciones juntas | lo mismo | 64 ms | 232 ms (p95) |
+| Copia sobre las 61 llamadas de hoy | 20 páginas públicas por segundo | 65 a 77 ms | 1.036 ms (**mediana**) |
+| Resumen y copia | 20 y 40 páginas por segundo | – | 155 y 158 ms |
+| Resumen sin copia | 40 páginas por segundo | 5.397 y 7.404 ms | – |
+
+- Otro agente lo repitió con sus guiones: panel cada 5 s, 742 y 936 ms al guardar; panel cada 10 s con 20 páginas públicas por segundo, 878 y 910, y con el resumen 155 y 163.
+- **[M]** La copia corta son 68 líneas, 81 con la regla de podios. Sin esa regla mostraba el podio viejo tras la final en todas las pruebas.
+- **[M]** Guardar un round: 50 ms de p50 hoy, **22 con unas 40 líneas que hacen menos viajes**, 16 en Rust. Mismo resultado en 1.500 acciones y 40 pares simultáneos.
+- **[M]** Inscripciones con la carga junta, una línea: de 973 a 44 ms.
+- **[M]** Un Durable Object por torneo en local: 4 a 5 ms al guardar con 300 páginas por segundo en `workerd` directo, 177 a 209 en `wrangler dev`. Con 100 páginas por segundo y 500 pantallas en vivo, 32 ms contra 145 y
+  202 de Python. Diecinueve muertes en plena carga y 106 rounds sin perder ninguno. No incluye la red de Cloudflare ni su réplica.
+- **[M]** Portar poomsae, podios y ranking a Rust: 27 minutos hasta correr la suite, 506 de 507 pruebas; un validador de 510 líneas dio la misma respuesta que FastAPI en 14.856 de 14.886 pedidos.
+- **[M]** Corrige la sección 10: de las 467 pruebas fuera del caos, 384 no llaman ni parchean piezas internas. La suite sirve de juez más de lo que se dijo.
+- El arreglo del atasco (sección 4) entró a `dev` en el PR #59, después de estas medidas, con un tope de 12 pedidos con sesión a la vez. Las filas «hoy» ya se midieron con un tope de 12 equivalente.
