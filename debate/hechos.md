@@ -155,3 +155,43 @@ Tiempo de respuesta (p50) según lo lejos que esté la base:
 - En memoria del proceso viven la versión, la caché y el sondeo de `/live`, y el vigilante de correos (`app/services/live_board.py`, `live_stream.py`, `closing_emails.py`).
 - El ritmo del proyecto es alto: 401 commits desde el 25/10 en esta rama y seis versiones menores en un mes (0.8.0 a 0.14.0 entre el 24/11 y el 16/12).
 - Producción está en 0.10.0 y `dev` lleva 0.11.0 a 0.14.0 sin publicar.
+
+## 8. Guardar un round mientras el público mira
+
+**[M]** `medidas/mesa.py`, sobre una copia de la base: 0,5 CPU, una mesa que guarda un round tras otro cada 0,4 s (90 a 100 por corrida, ningún error) y la página pública del torneo en
+curso rehecha cada 2 s. «Fila aparte» es que las escrituras no esperan detrás de las lecturas.
+
+| Servidor | p50 | p95, base local | p95, base a 2,4 ms | La página tarda |
+|---|---|---|---|---|
+| Nadie mirando | 13 ms | 25 ms | 69 ms | – |
+| Límite de 12 | 15 ms | **389 a 827 ms** (3 corridas) | 728 ms | 1,1 s |
+| Límite de 12 y fila aparte | 16 ms | 363 a 390 ms (2) | 354 ms | 1,1 s |
+| Límite de 3 lecturas y fila aparte | 15 ms | 97 a 127 ms (3) | 95 ms | 0,9 s |
+| 58 llaves, Python con SQL a mano | 14 ms | 139 a 190 ms (2) | 144 ms | 0,3 s |
+| 58 llaves servidas por Rust, escritura en Python | 13 ms | 17 a 18 ms (2) | 73 ms | 0,1 a 0,2 s |
+| Un resumen en Python en lugar de las 58 | 13 ms | 16 a 18 ms (2) | 68 ms | 0,02 a 0,05 s |
+
+- **Con el resumen, hasta 0,1 CPU (la del plan gratis) dio p95 de 207 ms** con la base a 2,4 ms, máximo 787 (una corrida).
+- El límite de 3 con fila aparte no necesita que Kike cambie nada. A las escrituras también hay que ponerles un tope, más chico que el pool; el guion no lo hace porque la mesa es una sola.
+- La fila aparte solo cubre escrituras: lo que la mesa **lee** (su cola, el combate) sigue detrás del público.
+- El guardado con la base a 2,4 ms cuesta 56 ms aun sin nadie: son viajes a la base, no lenguaje.
+- **[M]** Iniciar un torneo de 300 inscritos (`medidas/iniciar.py`, 0,5 CPU): 0,5 s con la base al lado, 1,3 s a 2,4 ms, 3,1 s a 6,5 ms, siempre con 0,26 a 0,30 s de CPU. También son viajes.
+- **[S]** Una sola mesa y una sola página. Con cuatro áreas, admin sin caché y varias páginas abiertas la carga es mayor.
+
+## 9. El vigilante de correos y la base gratis
+
+- **[C]** `watch` (`app/services/closing_emails.py`) consulta la base cada 60 s, haya o no correos configurados.
+- **[L]** Neon se suspende tras 5 minutos sin consultas; el plan gratis da 100 CU-hora por proyecto y al agotarse suspende el cómputo hasta el mes siguiente o hasta pagar
+  ([planes](https://neon.com/docs/introduction/plans), [ciclo de vida](https://neon.com/docs/introduction/compute-lifecycle)).
+- **Cuenta:** un servidor que no duerme mantiene a Neon despierto: 0,25 CU × 730 h = 182 CU-hora al mes. Las 100 se acaban **hacia el día 17**. Hoy no pasa porque el Render gratis también duerme.
+- Salidas: que `watch` duerma hasta el próximo cierre o reintento (código), o Neon Launch, que por uso serían unos 19 USD al mes.
+- **[S]** Si `dev` es una rama del mismo proyecto de Neon que producción, el tope es compartido. El README sugiere que sí; no se vio el panel.
+
+## 10. Lo que el lenguaje habría evitado
+
+- **[M]** De los 50 commits `fix:` desde octubre, Rust habría impedido **7**, y 2 a medias (lectura de un agente en la vuelta 1; la clasificación es suya). Dieciséis eran de bloqueos, consultas o estado oculto.
+- **[M]** `medidas/guardia_de_bloqueos.py` anota cada escritura hecha sin el torneo bloqueado. En la vuelta 1 vio 5.274 escrituras con bloqueo en la suite entera y marcó los tres bloqueos quitados a propósito.
+  Quien coordina lo repitió quitando el de `record_round`: lo marcó. No ve un estado revisado antes de bloquear ni lo que las pruebas no ejecutan.
+- **[C]** 41 de los 50 endpoints de escritura llegan a un bloqueo; los otros 9 son login, clubes, cuentas, usuarios del equipo y crear torneo.
+- **[M]** Memoria del proceso en nativo: 86 MB al importar, 116 tras usar 18 rutas, 150 a 159 en un inicio de sesión del equipo (argon2 pide 64 MiB), 13 MB el prototipo de Rust.
+- **[M]** Solo 5 de los 52 archivos `test_*.py` no dependen de piezas internas de la app: el resto no sirve tal cual como oráculo para otro lenguaje.

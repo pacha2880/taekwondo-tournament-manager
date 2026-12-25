@@ -1,4 +1,5 @@
 import argparse
+import importlib.util
 import os
 import sys
 from pathlib import Path
@@ -15,6 +16,8 @@ parser.add_argument("--puerto", type=int, required=True)
 parser.add_argument("--conexiones", type=int, default=None)
 parser.add_argument("--hilos", type=int, default=None)
 parser.add_argument("--pedidos-a-la-vez", type=int, default=None)
+parser.add_argument("--fila-aparte-para-la-mesa", action="store_true")
+parser.add_argument("--con-resumen", action="store_true")
 args = parser.parse_args()
 
 if args.conexiones:
@@ -28,6 +31,9 @@ import uvicorn  # noqa: E402
 
 from app.main import app  # noqa: E402
 
+if args.con_resumen:
+    prototype = importlib.util.spec_from_file_location("prototipo", ROOT / "debate" / "prototipos" / "python_afinado" / "servidor.py")
+    prototype.loader.exec_module(importlib.util.module_from_spec(prototype))
 
 in_flight = asyncio.Semaphore(args.pedidos_a_la_vez or 10_000)
 
@@ -35,7 +41,7 @@ in_flight = asyncio.Semaphore(args.pedidos_a_la_vez or 10_000)
 async def limited(scope, receive, send):
     if args.hilos:
         anyio.to_thread.current_default_thread_limiter().total_tokens = args.hilos
-    if scope["type"] != "http" or "/live" in scope["path"]:
+    if scope["type"] != "http" or "/live" in scope["path"] or (args.fila_aparte_para_la_mesa and scope["method"] != "GET"):
         return await app(scope, receive, send)
     async with in_flight:
         await app(scope, receive, send)

@@ -18,8 +18,8 @@ PERIOD_MICROSECONDS = 100_000
 SAMPLES = 5
 
 
-def limit_cpu(pid: int, share: float) -> None:
-    group = CGROUP / f"medida-{share}"
+def limit_cpu(pid: int, share: float, group_of: int | None = None) -> None:
+    group = CGROUP / f"medida-{group_of or pid}-{share}"
     group.mkdir(exist_ok=True)
     (group / "cpu.cfs_period_us").write_text(str(PERIOD_MICROSECONDS))
     (group / "cpu.cfs_quota_us").write_text(str(int(PERIOD_MICROSECONDS * share)))
