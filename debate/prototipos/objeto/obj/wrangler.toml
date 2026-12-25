@@ -1,0 +1,15 @@
+name = "torneo-objeto"
+main = "src/index.ts"
+compatibility_date = "2026-12-16"
+[[durable_objects.bindings]]
+name = "TORNEOS"
+class_name = "Torneo"
+[[durable_objects.bindings]]
+name = "INDICE"
+class_name = "Indice"
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Torneo", "Indice"]
+[vars]
+CLAVE = "medida-local-solo-para-la-prueba-0123456789"
+ESPEJO = ""

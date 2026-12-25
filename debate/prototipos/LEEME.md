@@ -10,3 +10,6 @@ Sirven para medir, no para publicar. Escritos durante el debate, algunos con pri
 - `foto/corregida/` (réplica de A): la misma foto con la versión leída de Postgres, para que dos procesos se enteren.
 - `nucleo_python/` (réplica de B): el mismo núcleo de reglas en Python puro con `assert_never`, y las 53 líneas de TypeScript para el celular. Usa `repite.py` y el comparador de `reglas_rust/`.
 - `avalancha/` (réplica de C): páginas a ritmo fijo contra Python y contra el borde; `resultados.jsonl` tiene todas las corridas.
+- `copia/` (vuelta 3, A): 68 líneas que guardan un momento cada respuesta pública (`copia.py`) y sus medidas (`corre.py`, `r.jsonl`; `r1.jsonl` es de versiones anteriores). Espera estar en `/tmp/a-3`.
+- `rust_todo/` (vuelta 3, B): validador del OpenAPI y poomsae, podios y ranking en Rust, con la suite corriendo contra los dos (`suite.sh`). Espera estar en `/tmp/b-3`.
+- `objeto/` (vuelta 3, C): un Durable Object por torneo, con copia a Postgres. Espera estar en `/tmp/c-3`.

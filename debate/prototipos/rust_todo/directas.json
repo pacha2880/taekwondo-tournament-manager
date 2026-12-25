@@ -1,0 +1,2267 @@
+{
+ "tests/chaos/test_chaotic_organizer.py::test_chaotic_organizer": [
+  [],
+  []
+ ],
+ "tests/chaos/test_concurrent_accounts.py::test_same_public_registration_at_once": [
+  [],
+  []
+ ],
+ "tests/chaos/test_concurrent_accounts.py::test_first_requests_of_a_new_account_at_once": [
+  [],
+  []
+ ],
+ "tests/chaos/test_concurrent_accounts.py::test_weight_patch_at_once_with_a_registration_never_leaves_registered_an_athlete_who_no_longer_fits": [
+  [],
+  []
+ ],
+ "tests/chaos/test_concurrent_accounts.py::test_new_athletes_at_once_never_pass_the_account_limit": [
+  [],
+  []
+ ],
+ "tests/chaos/test_concurrent_outbox.py::test_varias_vueltas_simultaneas_no_duplican_envios": [
+  [],
+  []
+ ],
+ "tests/chaos/test_concurrent_poomsae_scores.py::test_two_equal_scores_at_once_let_only_one_through": [
+  [],
+  []
+ ],
+ "tests/chaos/test_concurrent_poomsae_scores.py::test_marking_absent_and_recording_the_score_at_once_never_leave_both": [
+  [],
+  []
+ ],
+ "tests/chaos/test_concurrent_queue.py::test_dos_reordenamientos_a_la_vez_dejan_una_cola_de_uno_de_los_dos": [
+  [],
+  []
+ ],
+ "tests/chaos/test_concurrent_requests.py::test_same_registration_at_once": [
+  [],
+  []
+ ],
+ "tests/chaos/test_concurrent_requests.py::test_same_poomsae_registration_at_once": [
+  [],
+  []
+ ],
+ "tests/chaos/test_concurrent_requests.py::test_sparring_and_poomsae_registration_at_once_both_succeed": [
+  [],
+  []
+ ],
+ "tests/chaos/test_concurrent_requests.py::test_two_different_poomsae_categories_at_once_leave_one_registration": [
+  [],
+  []
+ ],
+ "tests/chaos/test_concurrent_requests.py::test_open_registration_at_once": [
+  [],
+  []
+ ],
+ "tests/chaos/test_concurrent_requests.py::test_close_registration_at_once": [
+  [],
+  []
+ ],
+ "tests/chaos/test_concurrent_requests.py::test_same_weigh_in_at_once": [
+  [],
+  []
+ ],
+ "tests/chaos/test_concurrent_requests.py::test_start_at_once": [
+  [],
+  []
+ ],
+ "tests/chaos/test_concurrent_requests.py::test_same_round_at_once": [
+  [],
+  []
+ ],
+ "tests/chaos/test_concurrent_requests.py::test_finish_at_once": [
+  [],
+  []
+ ],
+ "tests/chaos/test_concurrent_requests.py::test_same_forfeit_at_once": [
+  [],
+  []
+ ],
+ "tests/chaos/test_concurrent_requests.py::test_delete_registration_at_once": [
+  [],
+  []
+ ],
+ "tests/chaos/test_concurrent_requests.py::test_registering_while_the_date_moves_to_another_year_never_leaves_a_registrant_whose_age_no_longer_fits": [
+  [],
+  []
+ ],
+ "tests/chaos/test_concurrent_requests.py::test_moving_the_deadline_while_registration_closes": [
+  [],
+  []
+ ],
+ "tests/chaos/test_concurrent_requests.py::test_category_structure_while_registration_opens": [
+  [],
+  []
+ ],
+ "tests/chaos/test_concurrent_requests.py::test_exhibition_bracket_create_and_delete_at_once": [
+  [],
+  []
+ ],
+ "tests/chaos/test_concurrent_requests.py::test_same_award_delivery_at_once": [
+  [],
+  []
+ ],
+ "tests/chaos/test_concurrent_requests.py::test_correcting_a_winner_while_the_next_match_gets_its_first_round_only_one_of_the_two_goes_through": [
+  [],
+  []
+ ],
+ "tests/chaos/test_concurrent_requests.py::test_same_correction_at_once_every_copy_replaces_the_whole_result_and_logs_its_own_row": [
+  [],
+  []
+ ],
+ "tests/chaos/test_concurrent_requests.py::test_category_change_at_once_with_a_weigh_in_of_the_same_athlete_judges_the_weight_against_the_final_category": [
+  [],
+  []
+ ],
+ "tests/chaos/test_concurrent_requests.py::test_same_new_club_at_once": [
+  [],
+  []
+ ],
+ "tests/chaos/test_concurrent_requests.py::test_same_new_ci_at_once": [
+  [],
+  []
+ ],
+ "tests/chaos/test_concurrent_requests.py::test_weigh_ins_while_the_tournament_starts_no_confirmed_weigh_in_ends_as_no_show": [
+  [],
+  []
+ ],
+ "tests/chaos/test_invariants.py::test_a_played_tournament_has_no_violations": [
+  [],
+  []
+ ],
+ "tests/chaos/test_invariants.py::test_detects_weigh_in_before_the_weigh_in_stage": [
+  [],
+  []
+ ],
+ "tests/chaos/test_invariants.py::test_detects_an_athlete_registered_twice_in_a_tournament": [
+  [],
+  []
+ ],
+ "tests/chaos/test_invariants.py::test_detects_a_registration_that_no_longer_fits": [
+  [],
+  []
+ ],
+ "tests/chaos/test_invariants.py::test_detects_a_winner_who_did_not_fight": [
+  [],
+  []
+ ],
+ "tests/chaos/test_invariants.py::test_detects_a_missing_bracket": [
+  [],
+  []
+ ],
+ "tests/chaos/test_invariants.py::test_detects_a_finished_match_without_rounds": [
+  [],
+  []
+ ],
+ "tests/chaos/test_invariants.py::test_detects_a_lifecycle_going_back": [
+  [],
+  []
+ ],
+ "tests/simulation/test_account_simulation.py::test_simulated_accounts_never_see_each_others_data_and_only_register_where_they_fit[1]": [
+  [],
+  []
+ ],
+ "tests/simulation/test_account_simulation.py::test_simulated_accounts_never_see_each_others_data_and_only_register_where_they_fit[25]": [
+  [],
+  []
+ ],
+ "tests/simulation/test_account_simulation.py::test_simulated_accounts_never_see_each_others_data_and_only_register_where_they_fit[27]": [
+  [],
+  []
+ ],
+ "tests/simulation/test_account_simulation.py::test_simulated_accounts_never_see_each_others_data_and_only_register_where_they_fit[44]": [
+  [],
+  []
+ ],
+ "tests/simulation/test_account_simulation.py::test_simulated_accounts_never_see_each_others_data_and_only_register_where_they_fit[53]": [
+  [],
+  []
+ ],
+ "tests/simulation/test_account_simulation.py::test_simulated_accounts_never_see_each_others_data_and_only_register_where_they_fit[78]": [
+  [],
+  []
+ ],
+ "tests/simulation/test_account_simulation.py::test_simulated_accounts_never_see_each_others_data_and_only_register_where_they_fit[99]": [
+  [],
+  []
+ ],
+ "tests/simulation/test_admin_corrections_simulation.py::test_simulated_admin_corrections_keep_registrations_fitting_and_freeze_on_start[1]": [
+  [],
+  []
+ ],
+ "tests/simulation/test_admin_corrections_simulation.py::test_simulated_admin_corrections_keep_registrations_fitting_and_freeze_on_start[25]": [
+  [],
+  []
+ ],
+ "tests/simulation/test_admin_corrections_simulation.py::test_simulated_admin_corrections_keep_registrations_fitting_and_freeze_on_start[27]": [
+  [],
+  []
+ ],
+ "tests/simulation/test_admin_corrections_simulation.py::test_simulated_admin_corrections_keep_registrations_fitting_and_freeze_on_start[44]": [
+  [],
+  []
+ ],
+ "tests/simulation/test_admin_corrections_simulation.py::test_simulated_admin_corrections_keep_registrations_fitting_and_freeze_on_start[53]": [
+  [],
+  []
+ ],
+ "tests/simulation/test_admin_corrections_simulation.py::test_simulated_admin_corrections_keep_registrations_fitting_and_freeze_on_start[78]": [
+  [],
+  []
+ ],
+ "tests/simulation/test_admin_corrections_simulation.py::test_simulated_admin_corrections_keep_registrations_fitting_and_freeze_on_start[99]": [
+  [],
+  []
+ ],
+ "tests/simulation/test_closing_emails_simulation.py::test_simulated_closing_emails_keep_every_invariant[1]": [
+  [
+   "app/services/closing_emails.py:run_once"
+  ],
+  []
+ ],
+ "tests/simulation/test_closing_emails_simulation.py::test_simulated_closing_emails_keep_every_invariant[25]": [
+  [
+   "app/services/closing_emails.py:run_once"
+  ],
+  []
+ ],
+ "tests/simulation/test_closing_emails_simulation.py::test_simulated_closing_emails_keep_every_invariant[27]": [
+  [
+   "app/services/closing_emails.py:run_once"
+  ],
+  []
+ ],
+ "tests/simulation/test_closing_emails_simulation.py::test_simulated_closing_emails_keep_every_invariant[44]": [
+  [
+   "app/services/closing_emails.py:run_once"
+  ],
+  []
+ ],
+ "tests/simulation/test_closing_emails_simulation.py::test_simulated_closing_emails_keep_every_invariant[53]": [
+  [
+   "app/services/closing_emails.py:run_once"
+  ],
+  []
+ ],
+ "tests/simulation/test_closing_emails_simulation.py::test_simulated_closing_emails_keep_every_invariant[78]": [
+  [
+   "app/services/closing_emails.py:run_once"
+  ],
+  []
+ ],
+ "tests/simulation/test_closing_emails_simulation.py::test_simulated_closing_emails_keep_every_invariant[99]": [
+  [
+   "app/services/closing_emails.py:run_once"
+  ],
+  []
+ ],
+ "tests/simulation/test_modality_simulation.py::test_simulated_athletes_register_once_per_modality[1]": [
+  [],
+  []
+ ],
+ "tests/simulation/test_modality_simulation.py::test_simulated_athletes_register_once_per_modality[25]": [
+  [],
+  []
+ ],
+ "tests/simulation/test_modality_simulation.py::test_simulated_athletes_register_once_per_modality[27]": [
+  [],
+  []
+ ],
+ "tests/simulation/test_modality_simulation.py::test_simulated_athletes_register_once_per_modality[44]": [
+  [],
+  []
+ ],
+ "tests/simulation/test_modality_simulation.py::test_simulated_athletes_register_once_per_modality[53]": [
+  [],
+  []
+ ],
+ "tests/simulation/test_modality_simulation.py::test_simulated_athletes_register_once_per_modality[78]": [
+  [],
+  []
+ ],
+ "tests/simulation/test_modality_simulation.py::test_simulated_athletes_register_once_per_modality[99]": [
+  [],
+  []
+ ],
+ "tests/simulation/test_poomsae_scores_simulation.py::test_simulated_poomsae_scores_keep_the_ranking_ordered_without_ties[1]": [
+  [],
+  []
+ ],
+ "tests/simulation/test_poomsae_scores_simulation.py::test_simulated_poomsae_scores_keep_the_ranking_ordered_without_ties[25]": [
+  [],
+  []
+ ],
+ "tests/simulation/test_poomsae_scores_simulation.py::test_simulated_poomsae_scores_keep_the_ranking_ordered_without_ties[27]": [
+  [],
+  []
+ ],
+ "tests/simulation/test_poomsae_scores_simulation.py::test_simulated_poomsae_scores_keep_the_ranking_ordered_without_ties[44]": [
+  [],
+  []
+ ],
+ "tests/simulation/test_poomsae_scores_simulation.py::test_simulated_poomsae_scores_keep_the_ranking_ordered_without_ties[53]": [
+  [],
+  []
+ ],
+ "tests/simulation/test_poomsae_scores_simulation.py::test_simulated_poomsae_scores_keep_the_ranking_ordered_without_ties[78]": [
+  [],
+  []
+ ],
+ "tests/simulation/test_poomsae_scores_simulation.py::test_simulated_poomsae_scores_keep_the_ranking_ordered_without_ties[99]": [
+  [],
+  []
+ ],
+ "tests/simulation/test_read_invariants.py::test_a_queue_with_consecutive_estimates_passes": [
+  [],
+  []
+ ],
+ "tests/simulation/test_read_invariants.py::test_a_queue_that_breaks_the_estimates_fails[time_goes_down]": [
+  [],
+  []
+ ],
+ "tests/simulation/test_read_invariants.py::test_a_queue_that_breaks_the_estimates_fails[finished_with_estimate]": [
+  [],
+  []
+ ],
+ "tests/simulation/test_read_invariants.py::test_a_queue_that_breaks_the_estimates_fails[queue_out_of_order]": [
+  [],
+  []
+ ],
+ "tests/simulation/test_read_invariants.py::test_private_data_anywhere_in_the_body_fails": [
+  [],
+  []
+ ],
+ "tests/simulation/test_read_invariants.py::test_my_matches_reject_byes_repeats_and_foreign_matches": [
+  [],
+  []
+ ],
+ "tests/simulation/test_role_simulation.py::test_simulated_roles_are_allowed_and_denied_as_the_table_says[1]": [
+  [],
+  []
+ ],
+ "tests/simulation/test_role_simulation.py::test_simulated_roles_are_allowed_and_denied_as_the_table_says[25]": [
+  [],
+  []
+ ],
+ "tests/simulation/test_role_simulation.py::test_simulated_roles_are_allowed_and_denied_as_the_table_says[27]": [
+  [],
+  []
+ ],
+ "tests/simulation/test_role_simulation.py::test_simulated_roles_are_allowed_and_denied_as_the_table_says[44]": [
+  [],
+  []
+ ],
+ "tests/simulation/test_role_simulation.py::test_simulated_roles_are_allowed_and_denied_as_the_table_says[53]": [
+  [],
+  []
+ ],
+ "tests/simulation/test_role_simulation.py::test_simulated_roles_are_allowed_and_denied_as_the_table_says[78]": [
+  [],
+  []
+ ],
+ "tests/simulation/test_role_simulation.py::test_simulated_roles_are_allowed_and_denied_as_the_table_says[99]": [
+  [],
+  []
+ ],
+ "tests/simulation/test_simulation.py::test_simulated_tournament_keeps_every_invariant[1]": [
+  [],
+  [
+   "app.services.tournaments.generate_bracket"
+  ]
+ ],
+ "tests/simulation/test_simulation.py::test_simulated_tournament_keeps_every_invariant[25]": [
+  [],
+  [
+   "app.services.tournaments.generate_bracket"
+  ]
+ ],
+ "tests/simulation/test_simulation.py::test_simulated_tournament_keeps_every_invariant[27]": [
+  [],
+  [
+   "app.services.tournaments.generate_bracket"
+  ]
+ ],
+ "tests/simulation/test_simulation.py::test_simulated_tournament_keeps_every_invariant[44]": [
+  [],
+  [
+   "app.services.tournaments.generate_bracket"
+  ]
+ ],
+ "tests/simulation/test_simulation.py::test_simulated_tournament_keeps_every_invariant[53]": [
+  [],
+  [
+   "app.services.tournaments.generate_bracket"
+  ]
+ ],
+ "tests/simulation/test_simulation.py::test_simulated_tournament_keeps_every_invariant[78]": [
+  [],
+  [
+   "app.services.tournaments.generate_bracket"
+  ]
+ ],
+ "tests/simulation/test_simulation.py::test_simulated_tournament_keeps_every_invariant[99]": [
+  [],
+  [
+   "app.services.tournaments.generate_bracket"
+  ]
+ ],
+ "tests/simulation/test_team_simulation.py::test_simulated_team_keeps_every_invariant[1]": [
+  [],
+  []
+ ],
+ "tests/simulation/test_team_simulation.py::test_simulated_team_keeps_every_invariant[25]": [
+  [],
+  []
+ ],
+ "tests/simulation/test_team_simulation.py::test_simulated_team_keeps_every_invariant[27]": [
+  [],
+  []
+ ],
+ "tests/simulation/test_team_simulation.py::test_simulated_team_keeps_every_invariant[44]": [
+  [],
+  []
+ ],
+ "tests/simulation/test_team_simulation.py::test_simulated_team_keeps_every_invariant[53]": [
+  [],
+  []
+ ],
+ "tests/simulation/test_team_simulation.py::test_simulated_team_keeps_every_invariant[78]": [
+  [],
+  []
+ ],
+ "tests/simulation/test_team_simulation.py::test_simulated_team_keeps_every_invariant[99]": [
+  [],
+  []
+ ],
+ "tests/test_api_abandonment.py::test_abandono_con_rounds_o_retiro_sin_rounds_y_deshacerlo": [
+  [],
+  []
+ ],
+ "tests/test_api_abandonment.py::test_descalificacion_de_la_mesa_y_motivo_por_puntos": [
+  [],
+  []
+ ],
+ "tests/test_api_abandonment.py::test_an_abandonment_with_rounds_counts_as_lost_fighting_and_takes_the_bronze": [
+  [],
+  []
+ ],
+ "tests/test_api_abandonment.py::test_motivo_5_bye_automatic_walkover_and_no_contest_have_no_method": [
+  [],
+  []
+ ],
+ "tests/test_api_account_athletes.py::test_la_cuenta_crea_y_lista_los_suyos_y_el_admin_ve_y_edita_todos": [
+  [],
+  []
+ ],
+ "tests/test_api_account_athletes.py::test_un_ci_que_ya_existe_es_409_y_no_crea_nada": [
+  [],
+  []
+ ],
+ "tests/test_api_account_athletes.py::test_el_atleta_ajeno_o_sin_cuenta_es_404_como_si_no_existiera": [
+  [],
+  []
+ ],
+ "tests/test_api_account_athletes.py::test_el_patch_cambia_solo_lo_enviado_y_un_ci_repetido_o_un_club_inexistente_falla": [
+  [],
+  []
+ ],
+ "tests/test_api_account_athletes.py::test_con_inscripciones_abiertas_el_retiro_se_confirma_y_la_inscripcion_pasa_sola": [
+  [],
+  []
+ ],
+ "tests/test_api_account_athletes.py::test_desde_el_pesaje_un_cambio_que_lo_saca_es_409_aunque_se_confirme_y_al_finalizar_no_toca_la_inscripcion": [
+  [],
+  []
+ ],
+ "tests/test_api_account_athletes.py::test_el_admin_vincula_y_desvincula_y_las_inscripciones_no_cambian": [
+  [],
+  []
+ ],
+ "tests/test_api_account_athletes.py::test_clubes_1_4_5_la_lista_es_publica_y_una_cuenta_no_crea_clubes_ni_los_escribe_a_mano": [
+  [],
+  []
+ ],
+ "tests/test_api_account_athletes.py::test_una_cuenta_puede_tener_hasta_200_atletas": [
+  [],
+  []
+ ],
+ "tests/test_api_account_athletes.py::test_un_torneo_en_preparacion_no_existe_para_la_cuenta": [
+  [],
+  []
+ ],
+ "tests/test_api_account_registrations.py::test_la_cuenta_inscribe_a_su_atleta_una_vez_y_el_admin_sigue_inscribiendo_a_cualquiera": [
+  [],
+  []
+ ],
+ "tests/test_api_account_registrations.py::test_las_reglas_de_post_registrations_valen_igual_para_la_cuenta_y_para_el_admin": [
+  [],
+  []
+ ],
+ "tests/test_api_account_registrations.py::test_un_atleta_o_una_inscripcion_ajena_o_inexistente_es_404": [
+  [],
+  []
+ ],
+ "tests/test_api_account_registrations.py::test_la_cuenta_retira_con_inscripciones_abiertas_aunque_inscribiera_el_organizador_y_desde_el_pesaje_ya_no": [
+  [],
+  []
+ ],
+ "tests/test_api_account_registrations.py::test_la_cuenta_lista_las_inscripciones_de_sus_atletas_en_orden_con_sus_pesos": [
+  [],
+  []
+ ],
+ "tests/test_api_accounts.py::test_el_primer_login_crea_la_cuenta_el_mismo_uid_la_actualiza_y_no_tiene_roles_del_equipo": [
+  [],
+  []
+ ],
+ "tests/test_api_accounts.py::test_dos_primeros_requests_a_la_vez_dejan_una_sola_cuenta": [
+  [],
+  [
+   "app.services.accounts._account_by_uid"
+  ]
+ ],
+ "tests/test_api_accounts.py::test_un_token_que_no_corresponde_no_entra_ni_crea_nada": [
+  [],
+  []
+ ],
+ "tests/test_api_accounts.py::test_el_admin_lista_busca_desactiva_y_reactiva_cuentas": [
+  [],
+  []
+ ],
+ "tests/test_api_accounts.py::test_ningun_endpoint_publico_devuelve_el_correo_ni_el_nombre_de_una_cuenta": [
+  [],
+  []
+ ],
+ "tests/test_api_admin_corrects.py::test_el_admin_inscribe_en_pesaje_con_las_mismas_reglas_de_encaje": [
+  [],
+  []
+ ],
+ "tests/test_api_admin_corrects.py::test_el_admin_retira_en_pesaje_con_pesaje_cargado_o_sin_el": [
+  [],
+  []
+ ],
+ "tests/test_api_admin_corrects.py::test_cambiar_de_categoria_reinicia_el_pesaje_y_borra_los_pesos_y_solo_a_una_donde_encaja": [
+  [],
+  []
+ ],
+ "tests/test_api_admin_corrects.py::test_en_pesaje_un_cambio_que_no_lo_saca_es_200_y_uno_que_lo_saca_pide_confirmar_y_la_inscripcion_pasa_sola": [
+  [],
+  []
+ ],
+ "tests/test_api_admin_corrects.py::test_si_ahora_encaja_en_festival_pasa_a_not_required_y_si_no_encaja_en_ninguna_se_retira": [
+  [],
+  []
+ ],
+ "tests/test_api_admin_corrects.py::test_start_sortea_con_las_inscripciones_de_ese_momento_y_despues_todo_se_congela": [
+  [],
+  []
+ ],
+ "tests/test_api_admin_corrects.py::test_en_draft_inscribir_y_cambiar_de_categoria_es_409": [
+  [],
+  []
+ ],
+ "tests/test_api_admin_corrects.py::test_la_cuenta_no_cambia_de_categoria_y_en_pesaje_no_inscribe_ni_retira": [
+  [],
+  []
+ ],
+ "tests/test_api_areas.py::test_las_areas_salen_ordenadas_por_id_y_son_publicas_salvo_en_draft": [
+  [],
+  []
+ ],
+ "tests/test_api_areas.py::test_se_crea_un_area_y_se_asignan_categorias_en_cualquier_estado": [
+  [],
+  []
+ ],
+ "tests/test_api_areas.py::test_sin_token_es_401_y_torneo_inexistente_404": [
+  [],
+  []
+ ],
+ "tests/test_api_areas.py::test_nombre_unico_por_torneo_cuerpo_valido_patch_parcial_y_borrado": [
+  [],
+  []
+ ],
+ "tests/test_api_areas.py::test_al_borrar_un_area_en_combate_bloquea_llamado_conserva_fase_y_terminado_queda_sin_area": [
+  [],
+  []
+ ],
+ "tests/test_api_areas.py::test_al_borrar_un_area_cada_categoria_va_al_area_de_menor_carga": [
+  [],
+  []
+ ],
+ "tests/test_api_areas.py::test_una_llave_de_exhibicion_pendiente_se_mueve_entera": [
+  [],
+  []
+ ],
+ "tests/test_api_areas.py::test_antes_de_iniciar_las_categorias_asignadas_quedan_sin_area_y_se_reparten_al_iniciar": [
+  [],
+  []
+ ],
+ "tests/test_api_areas.py::test_se_asigna_por_division_genero_filtros_combinados_o_ids_y_null_quita_el_area": [
+  [],
+  []
+ ],
+ "tests/test_api_areas.py::test_sin_selector_con_los_dos_o_con_ids_ajenos_es_422_y_no_cambia_nada": [
+  [],
+  []
+ ],
+ "tests/test_api_areas.py::test_en_curso_los_pendientes_pasan_al_final_de_la_nueva_area_y_la_misma_area_no_cambia_nada": [
+  [],
+  []
+ ],
+ "tests/test_api_areas.py::test_un_combate_en_combate_o_terminado_se_queda_en_su_area": [
+  [],
+  []
+ ],
+ "tests/test_api_athlete_duplicates.py::test_un_atleta_parecido_se_guarda_igual_y_avisa_con_un_id_que_la_cuenta_no_puede_ver": [
+  [
+   "app/services/athletes.py:normalized_name"
+  ],
+  []
+ ],
+ "tests/test_api_athlete_duplicates.py::test_sin_parecidos_o_con_otra_fecha_u_otro_nombre_la_lista_es_vacia": [
+  [],
+  []
+ ],
+ "tests/test_api_athlete_duplicates.py::test_con_un_solo_ci_se_avisa_y_con_dos_ci_distintos_no": [
+  [],
+  []
+ ],
+ "tests/test_api_athlete_duplicates.py::test_el_patch_que_cambia_el_nombre_o_la_fecha_tambien_avisa_sin_contarse_a_si_mismo": [
+  [],
+  []
+ ],
+ "tests/test_api_athlete_duplicates.py::test_el_admin_tambien_recibe_los_parecidos_al_crear_y_al_editar": [
+  [],
+  []
+ ],
+ "tests/test_api_athletes.py::test_create_get_and_missing_references": [
+  [],
+  []
+ ],
+ "tests/test_api_athletes.py::test_ci_format_is_validated_on_create_and_update": [
+  [],
+  []
+ ],
+ "tests/test_api_athletes.py::test_ci_is_optional_normalized_and_blank_means_no_ci": [
+  [],
+  []
+ ],
+ "tests/test_api_athletes.py::test_ci_is_unique_ignoring_case_and_spaces_but_the_complement_makes_another_person": [
+  [],
+  []
+ ],
+ "tests/test_api_athletes.py::test_ci_taken_by_a_simultaneous_request_is_409_not_500": [
+  [],
+  [
+   "app.services.athletes._require_free_ci"
+  ]
+ ],
+ "tests/test_api_athletes.py::test_weight_is_finite_with_one_decimal_at_most": [
+  [],
+  []
+ ],
+ "tests/test_api_athletes.py::test_update_changes_only_the_sent_fields_and_ignores_null_outside_ci": [
+  [],
+  []
+ ],
+ "tests/test_api_athletes.py::test_height_is_optional_editable_and_bounded": [
+  [],
+  []
+ ],
+ "tests/test_api_athletes.py::test_grade_is_required_takes_only_the_fixed_values_and_can_be_edited": [
+  [],
+  []
+ ],
+ "tests/test_api_athletes.py::test_update_that_still_fits_keeps_the_registration": [
+  [],
+  []
+ ],
+ "tests/test_api_athletes.py::test_update_that_no_longer_fits_needs_confirmation_and_then_moves_the_registration[change0]": [
+  [],
+  []
+ ],
+ "tests/test_api_athletes.py::test_update_that_no_longer_fits_needs_confirmation_and_then_moves_the_registration[change1]": [
+  [],
+  []
+ ],
+ "tests/test_api_athletes.py::test_update_that_no_longer_fits_needs_confirmation_and_then_moves_the_registration[change2]": [
+  [],
+  []
+ ],
+ "tests/test_api_athletes.py::test_confirmed_update_withdraws_the_athlete_when_it_fits_no_category_of_the_tournament": [
+  [],
+  []
+ ],
+ "tests/test_api_athletes.py::test_in_progress_only_changes_that_still_fit_are_allowed": [
+  [],
+  []
+ ],
+ "tests/test_api_athletes.py::test_only_tournaments_with_open_registration_withdraw_the_athlete": [
+  [],
+  []
+ ],
+ "tests/test_api_athletes.py::test_search_by_name_or_ci_ignores_case_accents_and_spaces": [
+  [],
+  []
+ ],
+ "tests/test_api_athletes.py::test_eligible_categories_are_the_ones_of_the_requested_tournament_where_the_athlete_fits": [
+  [],
+  []
+ ],
+ "tests/test_api_athletes.py::test_eligible_categories_errors": [
+  [],
+  []
+ ],
+ "tests/test_api_auth.py::test_every_api_endpoint_requires_login_unless_explicitly_public_or_optional": [
+  [],
+  []
+ ],
+ "tests/test_api_auth.py::test_invalid_or_expired_token_on_an_optional_token_endpoint_is_401": [
+  [
+   "app/config.py:secret_key"
+  ],
+  []
+ ],
+ "tests/test_api_auth.py::test_login_returns_a_bearer_token_that_opens_protected_endpoints": [
+  [
+   "app/config.py:secret_key"
+  ],
+  []
+ ],
+ "tests/test_api_auth.py::test_login_rejects_wrong_credentials": [
+  [],
+  []
+ ],
+ "tests/test_api_auth.py::test_protected_endpoints_reject_requests_without_a_token": [
+  [],
+  []
+ ],
+ "tests/test_api_auth.py::test_bad_tokens_are_rejected_and_a_small_clock_skew_is_tolerated": [
+  [
+   "app/config.py:secret_key"
+  ],
+  []
+ ],
+ "tests/test_api_awards.py::test_the_places_of_a_bracket_of_four_as_it_is_played": [
+  [],
+  []
+ ],
+ "tests/test_api_awards.py::test_delivery_and_scoresheet_of_a_bracket_of_four": [
+  [],
+  []
+ ],
+ "tests/test_api_awards.py::test_the_only_registrant_is_first_and_the_delivery_can_be_unmarked": [
+  [],
+  []
+ ],
+ "tests/test_api_awards.py::test_the_places_of_a_bracket_of_eight_with_an_absent_athlete": [
+  [],
+  []
+ ],
+ "tests/test_api_awards.py::test_in_a_bracket_of_16_who_lost_in_round_1_is_9_to_16_and_in_round_2_is_5_to_8": [
+  [],
+  []
+ ],
+ "tests/test_api_awards.py::test_with_a_withdrawal_in_a_semifinal_places_1_to_3_are_the_podium": [
+  [],
+  []
+ ],
+ "tests/test_api_awards.py::test_a_weigh_in_disqualified_has_no_place_and_no_delivery": [
+  [],
+  []
+ ],
+ "tests/test_api_awards.py::test_rows_by_category_festival_without_place_and_no_exhibitions": [
+  [],
+  []
+ ],
+ "tests/test_api_awards.py::test_before_the_tournament_starts_everything_is_409_and_the_endpoints_need_a_token": [
+  [],
+  []
+ ],
+ "tests/test_api_bracket_disqualified.py::test_a_disqualified_athlete_loses_by_walkover_the_winner_advances_and_the_bracket_flags_the_athlete": [
+  [],
+  []
+ ],
+ "tests/test_api_bracket_disqualified.py::test_disqualified_or_no_show_athletes_never_reach_round_two": [
+  [],
+  []
+ ],
+ "tests/test_api_bracket_disqualified.py::test_two_disqualified_athletes_facing_each_other_have_no_contest_and_rounds_are_rejected": [
+  [],
+  []
+ ],
+ "tests/test_api_bracket_disqualified.py::test_one_enabled_with_two_disqualified_wins_the_final_and_finish_counts_them_as_played": [
+  [],
+  []
+ ],
+ "tests/test_api_bracket_disqualified.py::test_when_everyone_is_disqualified_there_is_no_winner": [
+  [],
+  []
+ ],
+ "tests/test_api_bracket_disqualified.py::test_a_real_winner_facing_a_no_contest_advances_by_walkover": [
+  [],
+  []
+ ],
+ "tests/test_api_bracket_disqualified.py::test_one_enabled_athlete_wins_even_when_disqualified_ones_get_byes_and_byes_and_cascades_answer_409": [
+  [],
+  []
+ ],
+ "tests/test_api_brackets.py::test_the_bracket_is_not_created_by_hand_nor_drawn_with_fewer_than_two_athletes": [
+  [],
+  []
+ ],
+ "tests/test_api_brackets.py::test_a_bracket_of_five_athletes_has_three_byes_whose_winners_are_already_in_round_two": [
+  [],
+  []
+ ],
+ "tests/test_api_categories.py::test_list_categories_by_tournament_grade_group_gender_and_registrants_with_their_names": [
+  [],
+  []
+ ],
+ "tests/test_api_categories.py::test_registrants_are_public_sorted_by_name_and_has_bracket_tells_whether_it_was_drawn": [
+  [],
+  []
+ ],
+ "tests/test_api_categories.py::test_eligible_athletes_are_those_that_fit_registered_or_not_sorted_by_name": [
+  [],
+  []
+ ],
+ "tests/test_api_categories.py::test_a_poomsae_category_name_has_the_discipline_and_no_weight": [
+  [],
+  []
+ ],
+ "tests/test_api_category_structure.py::test_a_new_tournament_starts_with_the_copa_diamante_structure": [
+  [],
+  []
+ ],
+ "tests/test_api_category_structure.py::test_every_combination_of_the_structure_is_a_category_and_syncing_again_keeps_them": [
+  [
+   "app/services/category_structure.py:sync_categories"
+  ],
+  []
+ ],
+ "tests/test_api_category_structure.py::test_moving_a_grade_cut_or_a_weight_limit_keeps_every_category_id_and_updates_its_range": [
+  [],
+  []
+ ],
+ "tests/test_api_category_structure.py::test_validate_only_does_not_save_and_removing_a_group_and_adding_an_age_recalculates": [
+  [],
+  []
+ ],
+ "tests/test_api_category_structure.py::test_an_invalid_structure_or_an_out_of_range_value_is_rejected_without_changes": [
+  [],
+  []
+ ],
+ "tests/test_api_category_structure.py::test_the_structure_and_its_minimums_only_change_while_the_tournament_is_a_draft_and_with_login": [
+  [],
+  []
+ ],
+ "tests/test_api_category_structure.py::test_poomsae_medal_minimums_are_saved_per_grade_group_validated_without_saving_and_cleared_by_omission": [
+  [],
+  []
+ ],
+ "tests/test_api_category_structure.py::test_a_minimum_out_of_range_with_more_than_four_decimals_or_going_up_to_bronze_is_422": [
+  [],
+  []
+ ],
+ "tests/test_api_clubs.py::test_create_list_and_duplicate_name": [
+  [],
+  []
+ ],
+ "tests/test_api_clubs.py::test_update_club": [
+  [],
+  []
+ ],
+ "tests/test_api_clubs.py::test_name_taken_by_a_simultaneous_request_is_409_not_500": [
+  [],
+  [
+   "app.services.clubs._require_free_name"
+  ]
+ ],
+ "tests/test_api_corrections.py::test_a_correction_logs_the_previous_result_and_a_new_winner_takes_the_next_match": [
+  [],
+  []
+ ],
+ "tests/test_api_corrections.py::test_points_derive_the_winner_and_a_forfeit_kind_cannot_go_against_the_rounds": [
+  [],
+  []
+ ],
+ "tests/test_api_corrections.py::test_withdrawal_and_disqualification_need_a_winner_and_allow_fewer_rounds": [
+  [],
+  []
+ ],
+ "tests/test_api_corrections.py::test_a_forfeit_can_be_corrected_but_automatic_results_and_pending_matches_cannot": [
+  [],
+  []
+ ],
+ "tests/test_api_corrections.py::test_the_window_finished_at_and_a_finished_tournament_close_the_corrections": [
+  [],
+  []
+ ],
+ "tests/test_api_corrections.py::test_a_new_winner_resets_the_inspection_of_its_side_and_once_the_next_match_was_fought_only_the_rounds_change": [
+  [],
+  []
+ ],
+ "tests/test_api_corrections.py::test_a_next_match_resolved_by_walkover_also_blocks": [
+  [],
+  []
+ ],
+ "tests/test_api_corrections.py::test_correction_window_minutes_is_30_and_only_editable_in_draft": [
+  [],
+  []
+ ],
+ "tests/test_api_corrections.py::test_an_exhibition_bracket_is_corrected_like_a_category": [
+  [
+   "app/services/brackets.py:generate_exhibition_bracket"
+  ],
+  []
+ ],
+ "tests/test_api_docs.py::test_only_the_api_and_health_are_documented_with_title_version_and_clean_operation_ids": [
+  [],
+  []
+ ],
+ "tests/test_api_docs.py::test_every_operation_is_documented": [
+  [],
+  []
+ ],
+ "tests/test_api_docs.py::test_every_schema_field_and_enum_has_a_description": [
+  [],
+  []
+ ],
+ "tests/test_api_estimated_time.py::test_la_cola_arranca_a_la_hora_de_inicio_y_parte_del_ultimo_fin_del_area": [
+  [],
+  []
+ ],
+ "tests/test_api_estimated_time.py::test_en_combate_cuenta_una_duracion_entera_y_terminado_o_fuera_de_la_cola_no_tiene_hora": [
+  [],
+  []
+ ],
+ "tests/test_api_estimated_time.py::test_cuenta_solo_los_no_terminados_antes_y_cada_area_se_calcula_aparte": [
+  [],
+  []
+ ],
+ "tests/test_api_exhibition.py::test_candidates_and_brackets_need_the_tournament_to_have_started": [
+  [],
+  []
+ ],
+ "tests/test_api_exhibition.py::test_brackets_are_created_between_champions_without_a_fight_and_listed_in_public_and_a_foreign_area_is_422": [
+  [],
+  []
+ ],
+ "tests/test_api_exhibition.py::test_an_exhibition_match_is_played_and_a_bracket_is_deleted_only_without_rounds": [
+  [],
+  [
+   "app.services.access.lock_tournament_or_404"
+  ]
+ ],
+ "tests/test_api_exhibition.py::test_finish_waits_for_the_exhibition_brackets_and_podiums_and_ranking_ignore_them": [
+  [],
+  []
+ ],
+ "tests/test_api_forfeit.py::test_forfeit_gives_a_walkover_to_the_other_athlete_who_advances_and_undo_brings_it_back": [
+  [],
+  []
+ ],
+ "tests/test_api_forfeit.py::test_the_winner_of_a_forfeit_facing_a_no_contest_wins_the_next_match_by_automatic_walkover": [
+  [],
+  []
+ ],
+ "tests/test_api_forfeit.py::test_forfeit_of_a_bye_is_409": [
+  [],
+  []
+ ],
+ "tests/test_api_forfeit.py::test_forfeit_works_in_an_exhibition_bracket_and_needs_the_tournament_in_progress": [
+  [
+   "app/services/brackets.py:generate_exhibition_bracket"
+  ],
+  []
+ ],
+ "tests/test_api_live.py::test_la_foto_trae_el_torneo_y_cada_area_sin_combates_antes_de_iniciar": [
+  [],
+  []
+ ],
+ "tests/test_api_live.py::test_combate_en_curso_cola_por_numero_rounds_cargados_etag_y_sin_datos_personales": [
+  [],
+  [
+   "app.services.live_stream.STREAM_MAX_SECONDS"
+  ]
+ ],
+ "tests/test_api_live.py::test_un_torneo_en_preparacion_sin_token_o_inexistente_es_404_y_un_id_inexistente_se_recuerda": [
+  [],
+  [
+   "app.services.live_board.build_board"
+  ]
+ ],
+ "tests/test_api_live.py::test_el_stream_manda_el_snapshot_y_luego_solo_el_area_del_combate_que_cambio": [
+  [
+   "app/services/live_board.py:events_between",
+   "app/services/live_board.py:get_snapshot"
+  ],
+  [
+   "app.services.live_stream.CHANGE_CHECK_SECONDS",
+   "app.services.live_stream.STREAM_MAX_SECONDS"
+  ]
+ ],
+ "tests/test_api_live.py::test_snapshot_completo_al_conectar_al_cambiar_areas_o_estado_y_al_quedar_atras_de_la_cache": [
+  [
+   "app/services/live_board.py:board_events",
+   "app/services/live_board.py:events_between",
+   "app/services/live_board.py:get_snapshot"
+  ],
+  [
+   "app.services.live_board.HISTORY_SIZE",
+   "app.services.live_board.board_events"
+  ]
+ ],
+ "tests/test_api_match_phases.py::test_se_llama_un_combate_con_los_dos_atletas_y_la_inspeccion_lo_deja_listo": [
+  [],
+  []
+ ],
+ "tests/test_api_match_phases.py::test_deshacer_el_llamado_y_el_primer_round_con_su_hora_real_de_fin": [
+  [],
+  []
+ ],
+ "tests/test_api_match_phases.py::test_no_se_llama_ni_se_inspecciona_fuera_de_su_fase": [
+  [],
+  []
+ ],
+ "tests/test_api_match_phases.py::test_el_retiro_de_un_llamado_es_walkover_fija_la_hora_y_deshacerlo_devuelve_fase_y_hora": [
+  [],
+  []
+ ],
+ "tests/test_api_match_phases.py::test_un_terminado_no_tiene_fase_y_las_fases_solo_van_con_el_torneo_en_curso": [
+  [],
+  []
+ ],
+ "tests/test_api_match_phases.py::test_las_fases_piden_token_y_combate_existente_y_los_walkover_y_pases_automaticos_no_tienen_hora_de_fin": [
+  [],
+  []
+ ],
+ "tests/test_api_matches.py::test_rounds_are_numbered_by_the_server_and_a_match_can_go_to_a_third_round": [
+  [],
+  []
+ ],
+ "tests/test_api_matches.py::test_a_match_finishes_after_two_round_wins_and_the_winner_propagates": [
+  [],
+  []
+ ],
+ "tests/test_api_my_matches.py::test_el_atleta_y_el_club_ven_sus_combates_con_area_cola_hora_fase_y_resultado": [
+  [],
+  []
+ ],
+ "tests/test_api_my_matches.py::test_los_pases_directos_no_aparecen_y_los_walkover_si": [
+  [],
+  []
+ ],
+ "tests/test_api_my_matches.py::test_en_preparacion_sin_token_es_404_antes_de_iniciar_la_lista_esta_vacia_e_inexistentes_404": [
+  [],
+  []
+ ],
+ "tests/test_api_permissions.py::test_every_endpoint_has_its_permissions_decided": [
+  [],
+  []
+ ],
+ "tests/test_api_permissions.py::test_each_role_and_role_union_can_use_exactly_the_endpoints_the_table_gives_it": [
+  [],
+  []
+ ],
+ "tests/test_api_permissions.py::test_optional_token_reads_answer_a_non_admin_role_exactly_like_an_anonymous_request": [
+  [],
+  []
+ ],
+ "tests/test_api_podiums.py::test_a_played_bracket_of_two_has_gold_and_silver_no_bronze_and_its_champion_is_not_an_exhibition_candidate": [
+  [],
+  []
+ ],
+ "tests/test_api_podiums.py::test_the_podium_is_empty_until_the_final_and_the_bronze_is_who_lost_to_the_champion_in_the_semifinal": [
+  [],
+  []
+ ],
+ "tests/test_api_podiums.py::test_a_withdrawal_in_the_final_keeps_the_silver_and_the_bronze_is_who_lost_to_the_champion": [
+  [],
+  []
+ ],
+ "tests/test_api_podiums.py::test_a_withdrawal_in_the_only_fight_gives_gold_and_silver_and_the_champion_is_not_a_candidate": [
+  [],
+  []
+ ],
+ "tests/test_api_podiums.py::test_a_disqualified_rival_gives_gold_that_scores_as_gold_and_is_an_exhibition_candidate": [
+  [],
+  []
+ ],
+ "tests/test_api_podiums.py::test_a_disqualified_semifinal_rival_gives_the_silver_to_the_finalist_and_the_bronze_to_the_other_semifinal": [
+  [],
+  []
+ ],
+ "tests/test_api_podiums.py::test_a_withdrawal_in_the_semifinal_against_the_champion_gives_no_medal_and_the_bronze_to_the_other_semifinal": [
+  [],
+  []
+ ],
+ "tests/test_api_podiums.py::test_a_bracket_of_three_gives_the_bronze_to_who_lost_the_other_semifinal": [
+  [],
+  []
+ ],
+ "tests/test_api_podiums.py::test_the_only_enabled_registrant_is_champion_without_a_bracket_scores_one_point_and_festival_has_no_podium": [
+  [],
+  []
+ ],
+ "tests/test_api_podiums.py::test_the_only_registrant_disqualified_has_no_podium_and_scores_nothing": [
+  [],
+  []
+ ],
+ "tests/test_api_podiums.py::test_a_bracket_where_everyone_is_disqualified_has_no_podium_and_scores_nothing": [
+  [],
+  []
+ ],
+ "tests/test_api_podiums.py::test_podiums_are_public_from_the_start_of_the_tournament": [
+  [],
+  []
+ ],
+ "tests/test_api_poomsae_absence.py::test_marca_ausente_y_la_inscripcion_y_la_clasificacion_lo_muestran": [
+  [],
+  []
+ ],
+ "tests/test_api_poomsae_absence.py::test_con_puntaje_cargado_da_409": [
+  [],
+  []
+ ],
+ "tests/test_api_poomsae_absence.py::test_cargar_puntaje_a_un_ausente_da_409": [
+  [],
+  []
+ ],
+ "tests/test_api_poomsae_absence.py::test_quitar_la_marca_lo_devuelve_a_competir": [
+  [],
+  []
+ ],
+ "tests/test_api_poomsae_absence.py::test_quitar_sin_marca_es_un_204_para_que_el_reintento_no_falle": [
+  [],
+  []
+ ],
+ "tests/test_api_poomsae_absence.py::test_quitar_sin_marca_no_toca_el_puntaje_cargado": [
+  [],
+  []
+ ],
+ "tests/test_api_poomsae_absence.py::test_solo_con_el_torneo_en_curso[weigh_in]": [
+  [],
+  []
+ ],
+ "tests/test_api_poomsae_absence.py::test_solo_con_el_torneo_en_curso[finished]": [
+  [],
+  []
+ ],
+ "tests/test_api_poomsae_absence.py::test_combate_inexistente_y_motivo_invalido": [
+  [],
+  []
+ ],
+ "tests/test_api_poomsae_absence.py::test_finish_acepta_puntaje_o_ausente_y_nombra_solo_lo_que_falta": [
+  [],
+  []
+ ],
+ "tests/test_api_poomsae_absence.py::test_si_todos_estan_ausentes_finish_pasa": [
+  [],
+  []
+ ],
+ "tests/test_api_poomsae_absence.py::test_los_ausentes_van_al_final_sin_lugar_ni_medalla_ni_entrega": [
+  [],
+  []
+ ],
+ "tests/test_api_poomsae_absence.py::test_el_unico_inscrito_sigue_contando_a_los_ausentes": [
+  [],
+  []
+ ],
+ "tests/test_api_poomsae_absence.py::test_solo_la_mesa_de_control_y_el_admin": [
+  [],
+  []
+ ],
+ "tests/test_api_poomsae_categories.py::test_new_tournament_has_30_poomsae_categories_besides_212": [
+  [],
+  []
+ ],
+ "tests/test_api_poomsae_categories.py::test_festival_has_no_poomsae": [
+  [],
+  []
+ ],
+ "tests/test_api_poomsae_categories.py::test_poomsae_fields": [
+  [],
+  []
+ ],
+ "tests/test_api_poomsae_categories.py::test_poomsae_name": [
+  [],
+  []
+ ],
+ "tests/test_api_poomsae_categories.py::test_structure_put_recalculates_poomsae": [
+  [],
+  []
+ ],
+ "tests/test_api_poomsae_categories.py::test_preview_includes_poomsae": [
+  [],
+  []
+ ],
+ "tests/test_api_poomsae_categories.py::test_discipline_filter": [
+  [],
+  []
+ ],
+ "tests/test_api_poomsae_categories.py::test_register_in_sparring_and_poomsae": [
+  [],
+  []
+ ],
+ "tests/test_api_poomsae_categories.py::test_second_sparring_category_rejected": [
+  [],
+  []
+ ],
+ "tests/test_api_poomsae_categories.py::test_second_poomsae_category_rejected": [
+  [],
+  []
+ ],
+ "tests/test_api_poomsae_categories.py::test_same_category_twice": [
+  [],
+  []
+ ],
+ "tests/test_api_poomsae_categories.py::test_poomsae_fit_ignores_weight_but_not_gender_age_or_grade": [
+  [],
+  []
+ ],
+ "tests/test_api_poomsae_categories.py::test_poomsae_registration_needs_no_weigh_in": [
+  [],
+  []
+ ],
+ "tests/test_api_poomsae_categories.py::test_weight_on_poomsae_registration_rejected": [
+  [],
+  []
+ ],
+ "tests/test_api_poomsae_categories.py::test_start_leaves_poomsae_alone_and_builds_no_bracket": [
+  [],
+  []
+ ],
+ "tests/test_api_poomsae_categories.py::test_sparring_disqualification_keeps_poomsae": [
+  [],
+  []
+ ],
+ "tests/test_api_poomsae_categories.py::test_weight_change_keeps_poomsae_but_grade_change_withdraws": [
+  [],
+  []
+ ],
+ "tests/test_api_poomsae_categories.py::test_move_never_crosses_modality": [
+  [],
+  []
+ ],
+ "tests/test_api_poomsae_categories.py::test_change_category_only_within_the_modality": [
+  [],
+  []
+ ],
+ "tests/test_api_poomsae_categories.py::test_area_poomsae_category_gets_an_area": [
+  [],
+  []
+ ],
+ "tests/test_api_poomsae_categories.py::test_area_selector_with_discipline_filter": [
+  [],
+  []
+ ],
+ "tests/test_api_poomsae_categories.py::test_area_start_neither_queues_nor_assigns_poomsae": [
+  [],
+  []
+ ],
+ "tests/test_api_poomsae_categories.py::test_categorias_a_draft_tournament_without_poomsae_gets_them_on_the_next_put": [
+  [],
+  []
+ ],
+ "tests/test_api_poomsae_categories.py::test_area_in_progress_changing_or_deleting_the_area_keeps_queues": [
+  [],
+  []
+ ],
+ "tests/test_api_poomsae_categories.py::test_poomsae_with_one_unscored_registrant_has_an_empty_podium_no_points_no_candidate_and_no_place": [
+  [],
+  []
+ ],
+ "tests/test_api_poomsae_categories.py::test_my_matches_never_lists_poomsae": [
+  [],
+  []
+ ],
+ "tests/test_api_poomsae_medals.py::test_medallas_con_tres_o_mas_con_puntaje_hay_oro_plata_y_un_solo_bronce": [
+  [],
+  []
+ ],
+ "tests/test_api_poomsae_medals.py::test_medallas_con_dos_con_puntaje_hay_oro_y_plata_sin_bronce": [
+  [],
+  []
+ ],
+ "tests/test_api_poomsae_medals.py::test_medallas_el_unico_inscrito_lleva_la_medalla_que_su_puntaje_alcanza[minimums0-7.5-0]": [
+  [],
+  []
+ ],
+ "tests/test_api_poomsae_medals.py::test_medallas_el_unico_inscrito_lleva_la_medalla_que_su_puntaje_alcanza[minimums1-8.2-0]": [
+  [],
+  []
+ ],
+ "tests/test_api_poomsae_medals.py::test_medallas_el_unico_inscrito_lleva_la_medalla_que_su_puntaje_alcanza[minimums2-7.4999-1]": [
+  [],
+  []
+ ],
+ "tests/test_api_poomsae_medals.py::test_medallas_el_unico_inscrito_lleva_la_medalla_que_su_puntaje_alcanza[minimums3-7.0-1]": [
+  [],
+  []
+ ],
+ "tests/test_api_poomsae_medals.py::test_medallas_el_unico_inscrito_lleva_la_medalla_que_su_puntaje_alcanza[minimums4-6.9999-2]": [
+  [],
+  []
+ ],
+ "tests/test_api_poomsae_medals.py::test_medallas_el_unico_inscrito_lleva_la_medalla_que_su_puntaje_alcanza[minimums5-6.5-2]": [
+  [],
+  []
+ ],
+ "tests/test_api_poomsae_medals.py::test_medallas_el_unico_inscrito_lleva_la_medalla_que_su_puntaje_alcanza[minimums6-6.4999-None]": [
+  [],
+  []
+ ],
+ "tests/test_api_poomsae_medals.py::test_medallas_el_unico_inscrito_lleva_la_medalla_que_su_puntaje_alcanza[minimums7-0-0]": [
+  [],
+  []
+ ],
+ "tests/test_api_poomsae_medals.py::test_medallas_el_unico_inscrito_lleva_la_medalla_que_su_puntaje_alcanza[minimums8-3.0-0]": [
+  [],
+  []
+ ],
+ "tests/test_api_poomsae_medals.py::test_medallas_el_unico_inscrito_lleva_la_medalla_que_su_puntaje_alcanza[minimums9-7.0-1]": [
+  [],
+  []
+ ],
+ "tests/test_api_poomsae_medals.py::test_medallas_el_unico_inscrito_lleva_la_medalla_que_su_puntaje_alcanza[minimums10-1.0-2]": [
+  [],
+  []
+ ],
+ "tests/test_api_poomsae_medals.py::test_medallas_el_unico_inscrito_sin_puntaje_no_lleva_medalla": [
+  [],
+  []
+ ],
+ "tests/test_api_poomsae_medals.py::test_medallas_con_dos_inscritos_y_uno_con_puntaje_es_oro_por_orden_sin_minimo": [
+  [],
+  []
+ ],
+ "tests/test_api_poomsae_medals.py::test_medallas_los_podios_incluyen_las_de_poomsae_en_el_orden_de_las_categorias": [
+  [],
+  []
+ ],
+ "tests/test_api_poomsae_medals.py::test_medallas_los_candidatos_de_exhibicion_nunca_son_de_poomsae": [
+  [],
+  []
+ ],
+ "tests/test_api_poomsae_medals.py::test_ranking_las_medallas_de_poomsae_suman_los_puntos_del_torneo": [
+  [],
+  []
+ ],
+ "tests/test_api_poomsae_medals.py::test_ranking_el_unico_inscrito_con_oro_por_el_minimo_suma_oro_y_no_sin_pelea": [
+  [],
+  []
+ ],
+ "tests/test_api_poomsae_medals.py::test_ranking_el_unico_inscrito_sin_medalla_no_suma": [
+  [],
+  []
+ ],
+ "tests/test_api_poomsae_medals.py::test_ranking_un_atleta_con_medalla_en_combate_y_en_poomsae_suma_las_dos": [
+  [],
+  []
+ ],
+ "tests/test_api_poomsae_medals.py::test_premiacion_hay_una_fila_por_competidor_de_poomsae_ordenadas_por_categoria": [
+  [],
+  []
+ ],
+ "tests/test_api_poomsae_medals.py::test_premiacion_el_lugar_es_el_de_la_clasificacion_y_del_1_al_3_coincide_con_el_podio": [
+  [],
+  []
+ ],
+ "tests/test_api_poomsae_medals.py::test_premiacion_sin_puntaje_no_tiene_lugar_y_no_se_puede_marcar_la_entrega": [
+  [],
+  []
+ ],
+ "tests/test_api_poomsae_medals.py::test_premiacion_el_unico_inscrito_sin_medalla_tiene_lugar_1_y_se_puede_marcar": [
+  [],
+  []
+ ],
+ "tests/test_api_poomsae_medals.py::test_premiacion_el_unico_inscrito_con_plata_por_el_minimo_tiene_el_lugar_de_su_medalla": [
+  [],
+  []
+ ],
+ "tests/test_api_poomsae_medals.py::test_premiacion_marcar_y_desmarcar_la_entrega_es_como_en_combate": [
+  [],
+  []
+ ],
+ "tests/test_api_poomsae_medals.py::test_premiacion_el_acta_de_una_categoria_de_poomsae_da_422": [
+  [],
+  []
+ ],
+ "tests/test_api_poomsae_medals.py::test_los_puntajes_cargados_despues_recalculan_medallas_y_lugares_al_leer": [
+  [],
+  []
+ ],
+ "tests/test_api_poomsae_scores.py::test_carga_el_puntaje": [
+  [],
+  []
+ ],
+ "tests/test_api_poomsae_scores.py::test_hasta_cuatro_decimales[7.835-200]": [
+  [],
+  []
+ ],
+ "tests/test_api_poomsae_scores.py::test_hasta_cuatro_decimales[8-200]": [
+  [],
+  []
+ ],
+ "tests/test_api_poomsae_scores.py::test_hasta_cuatro_decimales[0.0001-200]": [
+  [],
+  []
+ ],
+ "tests/test_api_poomsae_scores.py::test_hasta_cuatro_decimales[0-200]": [
+  [],
+  []
+ ],
+ "tests/test_api_poomsae_scores.py::test_hasta_cuatro_decimales[10-200]": [
+  [],
+  []
+ ],
+ "tests/test_api_poomsae_scores.py::test_hasta_cuatro_decimales[7.83501-422]": [
+  [],
+  []
+ ],
+ "tests/test_api_poomsae_scores.py::test_nan_e_infinito_dan_422[NaN]": [
+  [],
+  []
+ ],
+ "tests/test_api_poomsae_scores.py::test_nan_e_infinito_dan_422[Infinity]": [
+  [],
+  []
+ ],
+ "tests/test_api_poomsae_scores.py::test_fuera_de_rango[-0.1]": [
+  [],
+  []
+ ],
+ "tests/test_api_poomsae_scores.py::test_fuera_de_rango[10.0001]": [
+  [],
+  []
+ ],
+ "tests/test_api_poomsae_scores.py::test_fuera_de_rango[11]": [
+  [],
+  []
+ ],
+ "tests/test_api_poomsae_scores.py::test_solo_con_el_torneo_en_curso[weigh_in]": [
+  [],
+  []
+ ],
+ "tests/test_api_poomsae_scores.py::test_solo_con_el_torneo_en_curso[finished]": [
+  [],
+  []
+ ],
+ "tests/test_api_poomsae_scores.py::test_inscripcion_de_combate_o_inexistente": [
+  [],
+  []
+ ],
+ "tests/test_api_poomsae_scores.py::test_no_puede_igualar_el_puntaje_de_otro_de_la_categoria": [
+  [],
+  []
+ ],
+ "tests/test_api_poomsae_scores.py::test_una_sola_carga": [
+  [],
+  []
+ ],
+ "tests/test_api_poomsae_scores.py::test_reenviar_el_mismo_puntaje_responde_200_sin_cambiar_nada": [
+  [],
+  []
+ ],
+ "tests/test_api_poomsae_scores.py::test_reenviar_el_mismo_puntaje_con_el_torneo_terminado_sigue_siendo_409": [
+  [],
+  []
+ ],
+ "tests/test_api_poomsae_scores.py::test_solo_la_mesa_de_control_y_el_admin": [
+  [],
+  []
+ ],
+ "tests/test_api_poomsae_scores.py::test_corregir_reemplaza_y_anota_la_bitacora": [
+  [],
+  []
+ ],
+ "tests/test_api_poomsae_scores.py::test_corregir_pasado_el_plazo_409_y_corre_desde_la_carga_original": [
+  [],
+  []
+ ],
+ "tests/test_api_poomsae_scores.py::test_corregir_null_borra_y_se_puede_volver_a_cargar": [
+  [],
+  []
+ ],
+ "tests/test_api_poomsae_scores.py::test_corregir_sin_puntaje_inexistente_y_de_combate": [
+  [],
+  []
+ ],
+ "tests/test_api_poomsae_scores.py::test_corregir_empate_con_otro_422_pero_con_el_propio_200": [
+  [],
+  []
+ ],
+ "tests/test_api_poomsae_scores.py::test_corregir_sin_score_422": [
+  [],
+  []
+ ],
+ "tests/test_api_poomsae_scores.py::test_corregir_formato_y_rango[7.12345]": [
+  [],
+  []
+ ],
+ "tests/test_api_poomsae_scores.py::test_corregir_formato_y_rango[-1]": [
+  [],
+  []
+ ],
+ "tests/test_api_poomsae_scores.py::test_corregir_formato_y_rango[10.5]": [
+  [],
+  []
+ ],
+ "tests/test_api_poomsae_scores.py::test_corregir_torneo_finished": [
+  [],
+  []
+ ],
+ "tests/test_api_poomsae_scores.py::test_corregir_solo_admin": [
+  [],
+  []
+ ],
+ "tests/test_api_poomsae_scores.py::test_corregir_dos_correcciones_dos_filas": [
+  [],
+  []
+ ],
+ "tests/test_api_poomsae_scores.py::test_corregir_la_bitacora_viene_ordenada_y_vacia_sin_correcciones": [
+  [],
+  []
+ ],
+ "tests/test_api_poomsae_scores.py::test_corregir_la_clasificacion_se_recalcula_al_leer": [
+  [],
+  []
+ ],
+ "tests/test_api_poomsae_scores.py::test_clasificacion_ordena_por_puntaje_y_los_sin_puntaje_al_final": [
+  [],
+  []
+ ],
+ "tests/test_api_poomsae_scores.py::test_clasificacion_campos_publicos": [
+  [],
+  []
+ ],
+ "tests/test_api_poomsae_scores.py::test_clasificacion_visibilidad_sin_token": [
+  [],
+  []
+ ],
+ "tests/test_api_poomsae_scores.py::test_clasificacion_categoria_de_combate_o_inexistente": [
+  [],
+  []
+ ],
+ "tests/test_api_poomsae_scores.py::test_clasificacion_se_reordena_al_leer": [
+  [],
+  []
+ ],
+ "tests/test_api_poomsae_scores.py::test_finish_exige_todos_los_puntajes": [
+  [],
+  []
+ ],
+ "tests/test_api_poomsae_scores.py::test_finish_una_categoria_de_poomsae_sin_inscritos_no_lo_impide": [
+  [],
+  []
+ ],
+ "tests/test_api_queue.py::test_la_categoria_con_area_pelea_entera_en_ella_desde_el_sorteo_y_la_otra_area_queda_vacia": [
+  [],
+  []
+ ],
+ "tests/test_api_queue.py::test_pases_directos_y_combates_que_nacen_terminados_no_entran_ni_se_mueven": [
+  [],
+  []
+ ],
+ "tests/test_api_queue.py::test_las_categorias_sin_area_se_reparten_equilibrando_la_carga_y_las_sin_llave_no_suman": [
+  [],
+  []
+ ],
+ "tests/test_api_queue.py::test_la_cola_va_por_fase_de_la_llave_numerada_de_1_a_n_y_sin_fase_avanzada": [
+  [],
+  []
+ ],
+ "tests/test_api_queue.py::test_exhibicion_con_area_va_al_final_de_ella_sin_pases_directos": [
+  [],
+  []
+ ],
+ "tests/test_api_queue.py::test_exhibicion_area_inexistente_menor_carga_se_mueve_y_al_borrarla_la_cola_queda_contigua": [
+  [],
+  []
+ ],
+ "tests/test_api_queue.py::test_exhibicion_con_empate_de_carga_va_al_area_de_menor_id": [
+  [],
+  []
+ ],
+ "tests/test_api_queue.py::test_un_pendiente_movido_va_al_final_del_destino_en_orden_de_llegada": [
+  [],
+  []
+ ],
+ "tests/test_api_queue.py::test_no_se_mueve_un_combate_en_combate_ni_terminado_ni_a_otro_torneo_y_se_conserva_la_fase": [
+  [],
+  []
+ ],
+ "tests/test_api_queue.py::test_la_cola_es_publica_salvo_en_draft_y_reordenar_sin_iniciar_es_409": [
+  [],
+  []
+ ],
+ "tests/test_api_queue.py::test_reordenar_deja_fijos_a_los_no_pendientes": [
+  [],
+  []
+ ],
+ "tests/test_api_queue.py::test_match_ids_distinto_de_los_pendientes_es_422_y_con_el_torneo_terminado_409": [
+  [],
+  []
+ ],
+ "tests/test_api_ranking.py::test_the_ranking_adds_the_default_points_of_each_medal_of_a_champion_without_a_fight_and_of_each_festival_child": [
+  [],
+  []
+ ],
+ "tests/test_api_ranking.py::test_points_edited_in_draft_change_the_ranking": [
+  [],
+  []
+ ],
+ "tests/test_api_ranking.py::test_clubs_are_ordered_by_points_then_medals_then_name_with_gold_and_silver_tying_festival_children": [
+  [],
+  []
+ ],
+ "tests/test_api_ranking.py::test_points_are_validated_and_only_editable_in_draft_and_the_ranking_is_public_from_the_start": [
+  [],
+  []
+ ],
+ "tests/test_api_registrations.py::test_register_list_and_delete_frees_the_athlete_who_cannot_enter_two_categories_of_a_tournament": [
+  [],
+  []
+ ],
+ "tests/test_api_registrations.py::test_the_athlete_must_fit_the_category_gender_weight_age_by_birth_year_and_grade_and_festival_checks_gender_and_age": [
+  [],
+  []
+ ],
+ "tests/test_api_registrations.py::test_registrations_are_closed_in_draft_in_progress_and_finished": [
+  [],
+  []
+ ],
+ "tests/test_api_team_users.py::test_el_login_y_me_dan_el_usuario_y_sus_roles_ordenados": [
+  [
+   "app/config.py:secret_key"
+  ],
+  []
+ ],
+ "tests/test_api_team_users.py::test_crear_nunca_devuelve_la_contrasena_y_el_usuario_no_se_borra_ni_es_de_un_torneo": [
+  [],
+  []
+ ],
+ "tests/test_api_team_users.py::test_un_nombre_repetido_sin_importar_mayusculas_es_409_y_un_usuario_invalido_422": [
+  [],
+  []
+ ],
+ "tests/test_api_team_users.py::test_el_patch_cambia_solo_lo_enviado_y_vale_para_un_token_vivo": [
+  [],
+  []
+ ],
+ "tests/test_api_team_users.py::test_cada_token_puede_lo_de_su_rol": [
+  [],
+  []
+ ],
+ "tests/test_api_team_users.py::test_a_team_user_named_like_the_env_admin_never_becomes_admin": [
+  [],
+  []
+ ],
+ "tests/test_api_team_users.py::test_token_checks_close_their_database_session": [
+  [],
+  []
+ ],
+ "tests/test_api_tournament_schedule.py::test_un_torneo_nuevo_y_sus_campos_en_draft": [
+  [],
+  []
+ ],
+ "tests/test_api_tournament_schedule.py::test_lo_que_se_cambia_en_cada_estado": [
+  [],
+  []
+ ],
+ "tests/test_api_tournament_start.py::test_start_resolves_every_undecided_registration_and_lists_who_did_not_show_up_by_category_and_name_in_this_tournament": [
+  [],
+  []
+ ],
+ "tests/test_api_tournament_start.py::test_start_with_everyone_weighed_in_lists_nobody_and_leaves_festival_alone": [
+  [],
+  []
+ ],
+ "tests/test_api_tournaments.py::test_a_draft_tournament_is_patched_field_by_field_but_never_its_status": [
+  [],
+  []
+ ],
+ "tests/test_api_tournaments.py::test_missing_tournament_is_404_for_reads_and_actions": [
+  [],
+  []
+ ],
+ "tests/test_api_tournaments.py::test_the_deadline_in_draft_is_future_with_zone_before_the_day_in_utc_and_can_be_cleared": [
+  [],
+  []
+ ],
+ "tests/test_api_tournaments.py::test_from_draft_only_open_registration_works_and_needs_a_future_deadline": [
+  [],
+  []
+ ],
+ "tests/test_api_tournaments.py::test_tournament_goes_through_the_whole_cycle_and_each_action_only_works_from_its_own_status": [
+  [],
+  []
+ ],
+ "tests/test_api_tournaments.py::test_start_draws_categories_with_two_or_more_and_finish_waits_for_their_matches_but_not_byes_or_festival": [
+  [],
+  []
+ ],
+ "tests/test_api_tournaments.py::test_start_draws_with_the_no_shows_already_marked_so_their_match_is_no_contest": [
+  [],
+  []
+ ],
+ "tests/test_api_tournaments.py::test_current_status_turns_into_weigh_in_only_once_the_deadline_passes": [
+  [],
+  []
+ ],
+ "tests/test_api_tournaments.py::test_while_registration_is_open_the_date_and_deadline_are_checked_together": [
+  [],
+  []
+ ],
+ "tests/test_api_tournaments.py::test_with_registrations_the_date_cannot_move_to_another_year_because_age_divisions_count_the_tournament_year[registration_open]": [
+  [],
+  []
+ ],
+ "tests/test_api_tournaments.py::test_with_registrations_the_date_cannot_move_to_another_year_because_age_divisions_count_the_tournament_year[finished]": [
+  [],
+  []
+ ],
+ "tests/test_api_tournaments.py::test_after_registration_closed_only_the_deadline_is_locked[weigh_in]": [
+  [],
+  []
+ ],
+ "tests/test_api_tournaments.py::test_after_registration_closed_only_the_deadline_is_locked[finished]": [
+  [],
+  []
+ ],
+ "tests/test_api_tournaments.py::test_the_tournament_enters_weigh_in_when_the_deadline_passes_without_writing_it": [
+  [],
+  []
+ ],
+ "tests/test_api_visibility.py::test_a_draft_tournament_is_404_without_token_and_readable_with_token": [
+  [],
+  []
+ ],
+ "tests/test_api_visibility.py::test_draft_tournament_is_hidden_from_lists_without_token": [
+  [],
+  []
+ ],
+ "tests/test_api_visibility.py::test_registrants_and_has_registrants_are_published_from_weigh_in": [
+  [],
+  []
+ ],
+ "tests/test_api_weigh_in.py::test_weigh_in_needs_a_token_the_tournament_in_weigh_in_and_an_existing_registration": [
+  [],
+  []
+ ],
+ "tests/test_api_weigh_in.py::test_the_first_weight_clears_within_inclusive_limits_and_otherwise_waits_for_the_admin": [
+  [],
+  []
+ ],
+ "tests/test_api_weigh_in.py::test_second_weigh_in_clears_or_disqualifies_the_admin_can_disqualify_and_deleting_resets": [
+  [],
+  []
+ ],
+ "tests/test_api_weigh_in.py::test_festival_needs_no_weigh_in": [
+  [],
+  []
+ ],
+ "tests/test_api_weigh_in.py::test_category_mismatch_keeps_its_weight_messages": [
+  [
+   "app/services/eligibility.py:category_mismatch",
+   "app/services/eligibility.py:weight_mismatch"
+  ],
+  []
+ ],
+ "tests/test_brackets.py::test_next_power_of_two_and_seeding_order": [
+  [
+   "app/services/brackets.py:next_power_of_two",
+   "app/services/brackets.py:seeding_order"
+  ],
+  []
+ ],
+ "tests/test_brackets.py::test_draw_rejects_fewer_than_two_athletes": [
+  [
+   "app/services/brackets.py:draw_first_round_slots"
+  ],
+  []
+ ],
+ "tests/test_brackets.py::test_draw_places_everyone_once_and_never_puts_two_byes_together": [
+  [
+   "app/services/brackets.py:draw_first_round_slots",
+   "app/services/brackets.py:next_power_of_two"
+  ],
+  []
+ ],
+ "tests/test_brackets.py::test_draw_is_the_same_with_the_same_seed_and_varies_with_others": [
+  [
+   "app/services/brackets.py:draw_first_round_slots"
+  ],
+  []
+ ],
+ "tests/test_brackets.py::test_draw_has_the_fewest_same_club_fights_possible": [
+  [
+   "app/services/brackets.py:draw_first_round_slots"
+  ],
+  []
+ ],
+ "tests/test_brackets.py::test_byes_go_to_enabled_athletes_and_to_a_disqualified_one_only_when_they_run_out": [
+  [
+   "app/services/brackets.py:draw_first_round_slots"
+  ],
+  []
+ ],
+ "tests/test_brackets.py::test_disqualified_athletes_face_enabled_ones_first_and_each_other_only_with_leftovers": [
+  [
+   "app/services/brackets.py:draw_first_round_slots"
+  ],
+  []
+ ],
+ "tests/test_brackets.py::test_fights_against_a_disqualified_athlete_are_not_counted_as_clashes": [
+  [
+   "app/services/brackets.py:draw_first_round_slots"
+  ],
+  []
+ ],
+ "tests/test_brackets.py::test_same_club_pairing_varies_between_seeds_without_adding_clashes": [
+  [
+   "app/services/brackets.py:draw_first_round_slots"
+  ],
+  []
+ ],
+ "tests/test_closing_emails.py::test_al_vencer_la_fecha_se_arman_los_correos_una_sola_vez_aunque_el_servicio_haya_dormido": [
+  [
+   "app/services/closing_emails.py:run_once"
+  ],
+  []
+ ],
+ "tests/test_closing_emails.py::test_close_registration_del_admin_tambien_dispara_los_correos": [
+  [
+   "app/services/closing_emails.py:run_once"
+  ],
+  []
+ ],
+ "tests/test_closing_emails.py::test_un_torneo_sin_inscripciones_de_cuentas_se_marca_igual_y_uno_en_draft_no_genera_nada": [
+  [
+   "app/services/closing_emails.py:run_once"
+  ],
+  []
+ ],
+ "tests/test_closing_emails.py::test_cada_cuenta_duena_recibe_solo_su_lista_sin_datos_sensibles_y_sin_organizer_email_no_hay_copia": [
+  [
+   "app/services/closing_emails.py:run_once"
+  ],
+  []
+ ],
+ "tests/test_closing_emails.py::test_la_copia_del_organizador_lleva_cada_cuenta_y_la_desactivada_no_recibe_el_suyo": [
+  [
+   "app/services/closing_emails.py:run_once"
+  ],
+  []
+ ],
+ "tests/test_closing_emails.py::test_una_sola_vez_ni_en_la_vuelta_siguiente_ni_con_dos_sesiones_ni_con_los_cambios_del_admin": [
+  [
+   "app/services/closing_emails.py:queue_closing_emails",
+   "app/services/closing_emails.py:run_once"
+  ],
+  []
+ ],
+ "tests/test_closing_emails.py::test_con_clave_salen_con_sent_at_y_un_fallo_se_reintenta_hasta_cinco_veces_sin_frenar_a_los_demas": [
+  [
+   "app/services/closing_emails.py:run_once"
+  ],
+  []
+ ],
+ "tests/test_closing_emails.py::test_sin_clave_quedan_held_y_retry_los_vuelve_pending_con_clave": [
+  [
+   "app/services/closing_emails.py:run_once"
+  ],
+  []
+ ],
+ "tests/test_closing_emails.py::test_get_outbox_lista_los_correos_del_torneo_por_id_sin_mezclar_otros_y_solo_para_el_admin": [
+  [
+   "app/services/closing_emails.py:run_once"
+  ],
+  []
+ ],
+ "tests/test_closing_emails.py::test_el_vigilante_revisa_al_arrancar_y_cada_intervalo_y_el_error_de_una_vuelta_va_al_log_sin_detenerlo": [
+  [],
+  [
+   "app.services.closing_emails.run_once"
+  ]
+ ],
+ "tests/test_closing_emails.py::test_la_app_arranca_el_vigilante_en_el_lifespan_y_lo_para_al_cerrar_salvo_en_los_tests": [
+  [],
+  [
+   "app.main.watch"
+  ]
+ ],
+ "tests/test_closing_emails.py::test_la_migracion_marca_los_torneos_ya_vencidos_incluido_uno_en_pesaje_guardado_como_registration_open": [
+  [],
+  [
+   "app.database.DATABASE_URL.sqlite:////tmp/pytest-of-root/pytest-4/test_la_migracion_marca_los_to0/migracion.db"
+  ]
+ ],
+ "tests/test_closing_emails.py::test_ningun_flujo_de_cuenta_pasa_por_la_bandeja": [
+  [],
+  [
+   "app.services.closing_emails.enqueue"
+  ]
+ ],
+ "tests/test_config.py::test_defaults_and_short_keys_are_allowed_outside_deployed_environments_and_safe_values_everywhere": [
+  [
+   "app/config.py:check_production_settings"
+  ],
+  []
+ ],
+ "tests/test_config.py::test_deployed_environments_reject_missing_default_or_short_secrets[production]": [
+  [
+   "app/config.py:check_production_settings"
+  ],
+  []
+ ],
+ "tests/test_config.py::test_deployed_environments_reject_missing_default_or_short_secrets[staging]": [
+  [
+   "app/config.py:check_production_settings"
+  ],
+  []
+ ],
+ "tests/test_cors.py::test_parse_origins": [
+  [
+   "app/cors.py:parse_origins"
+  ],
+  []
+ ],
+ "tests/test_cors.py::test_only_a_configured_origin_gets_cors_headers": [
+  [
+   "app/cors.py:add_cors"
+  ],
+  []
+ ],
+ "tests/test_cors.py::test_preflight_allows_the_api_methods_and_headers_only_from_the_configured_origin": [
+  [
+   "app/cors.py:add_cors"
+  ],
+  []
+ ],
+ "tests/test_cors.py::test_only_production_refuses_a_wildcard_origin": [
+  [
+   "app/config.py:check_production_settings"
+  ],
+  []
+ ],
+ "tests/test_database_url.py::test_normalize_database_url": [
+  [],
+  []
+ ],
+ "tests/test_firebase_auth.py::test_una_clave_conocida_se_baja_una_sola_vez_y_la_cache_vence_para_no_confiar_siempre_en_una_clave_retirada": [
+  [
+   "app/services/firebase_auth.py:google_signing_key"
+  ],
+  [
+   "app.services.firebase_auth._download_jwks",
+   "app.services.firebase_auth._fetched_at",
+   "app.services.firebase_auth._keys",
+   "app.services.firebase_auth._last_attempt",
+   "app.services.firebase_auth._last_attempt_failed",
+   "app.services.firebase_auth._now"
+  ]
+ ],
+ "tests/test_firebase_auth.py::test_un_kid_inventado_no_fuerza_una_bajada_por_request": [
+  [
+   "app/services/firebase_auth.py:google_signing_key"
+  ],
+  [
+   "app.services.firebase_auth._download_jwks",
+   "app.services.firebase_auth._fetched_at",
+   "app.services.firebase_auth._keys",
+   "app.services.firebase_auth._last_attempt",
+   "app.services.firebase_auth._last_attempt_failed",
+   "app.services.firebase_auth._now"
+  ]
+ ],
+ "tests/test_firebase_auth.py::test_si_la_bajada_falla_sin_cache_es_503_sin_reintentar_en_cada_request_y_con_cache_se_usa_la_cache": [
+  [
+   "app/services/firebase_auth.py:google_signing_key"
+  ],
+  [
+   "app.services.firebase_auth._download_jwks",
+   "app.services.firebase_auth._fetched_at",
+   "app.services.firebase_auth._keys",
+   "app.services.firebase_auth._last_attempt",
+   "app.services.firebase_auth._last_attempt_failed",
+   "app.services.firebase_auth._now"
+  ]
+ ],
+ "tests/test_firebase_auth.py::test_el_jwks_de_google_se_lee_con_timeout_corto": [
+  [
+   "app/services/firebase_auth.py:_download_jwks"
+  ],
+  [
+   "app.services.firebase_auth._fetched_at",
+   "app.services.firebase_auth._keys",
+   "app.services.firebase_auth._last_attempt",
+   "app.services.firebase_auth._last_attempt_failed"
+  ]
+ ],
+ "tests/test_firebase_auth.py::test_un_jwks_que_no_se_puede_bajar_o_no_sirve_es_claves_no_disponibles": [
+  [
+   "app/services/firebase_auth.py:_download_jwks"
+  ],
+  [
+   "app.services.firebase_auth._fetched_at",
+   "app.services.firebase_auth._keys",
+   "app.services.firebase_auth._last_attempt",
+   "app.services.firebase_auth._last_attempt_failed"
+  ]
+ ],
+ "tests/test_firebase_auth.py::test_is_firebase_token_solo_mira_el_encabezado": [
+  [
+   "app/services/firebase_auth.py:is_firebase_token"
+  ],
+  [
+   "app.services.firebase_auth._fetched_at",
+   "app.services.firebase_auth._keys",
+   "app.services.firebase_auth._last_attempt",
+   "app.services.firebase_auth._last_attempt_failed"
+  ]
+ ],
+ "tests/test_firebase_auth.py::test_verify_id_token_devuelve_la_identidad_y_sin_correo_vuelve_como_no_verificado": [
+  [
+   "app/services/firebase_auth.py:verify_id_token"
+  ],
+  [
+   "app.services.firebase_auth._fetched_at",
+   "app.services.firebase_auth._keys",
+   "app.services.firebase_auth._last_attempt",
+   "app.services.firebase_auth._last_attempt_failed"
+  ]
+ ],
+ "tests/test_firebase_auth.py::test_verify_id_token_sin_project_id_o_sin_kid_es_401": [
+  [
+   "app/services/firebase_auth.py:verify_id_token"
+  ],
+  [
+   "app.services.firebase_auth._fetched_at",
+   "app.services.firebase_auth._keys",
+   "app.services.firebase_auth._last_attempt",
+   "app.services.firebase_auth._last_attempt_failed"
+  ]
+ ],
+ "tests/test_firebase_double.py::test_the_double_signs_tokens_with_firebase_claims_and_without_it_the_key_is_googles": [
+  [
+   "app/services/firebase_auth.py:get_signing_key"
+  ],
+  []
+ ],
+ "tests/test_input_limits.py::test_values_that_do_not_fit_the_postgres_column_are_422_and_not_500": [
+  [],
+  []
+ ],
+ "tests/test_input_limits.py::test_round_points_must_fit_the_column": [
+  [],
+  []
+ ],
+ "tests/test_input_limits.py::test_ids_outside_int4_are_rejected": [
+  [],
+  []
+ ],
+ "tests/test_input_limits.py::test_ids_inside_int4_that_do_not_exist_are_404": [
+  [],
+  []
+ ],
+ "tests/test_input_limits.py::test_format_422_says_in_spanish_what_is_wrong_and_keeps_loc_and_type[/api/v1/clubs-body0-loc0-missing-Falta este campo]": [
+  [],
+  []
+ ],
+ "tests/test_input_limits.py::test_format_422_says_in_spanish_what_is_wrong_and_keeps_loc_and_type[/api/v1/clubs-body1-loc1-string_too_long-Puede tener hasta 120 caracteres]": [
+  [],
+  []
+ ],
+ "tests/test_input_limits.py::test_format_422_says_in_spanish_what_is_wrong_and_keeps_loc_and_type[/api/v1/clubs-body2-loc2-string_type-Tiene que ser un texto]": [
+  [],
+  []
+ ],
+ "tests/test_input_limits.py::test_format_422_says_in_spanish_what_is_wrong_and_keeps_loc_and_type[/api/v1/clubs-None-loc3-missing-Falta el cuerpo de la petici\\xf3n]": [
+  [],
+  []
+ ],
+ "tests/test_input_limits.py::test_format_422_says_in_spanish_what_is_wrong_and_keeps_loc_and_type[/api/v1/athletes-body4-loc4-enum-Tiene que ser uno de: 'male' o 'female']": [
+  [],
+  []
+ ],
+ "tests/test_input_limits.py::test_format_422_says_in_spanish_what_is_wrong_and_keeps_loc_and_type[/api/v1/athletes-body5-loc5-value_error-El CI debe tener de 5 a 9 d\\xedgitos y, si corresponde, un complemento (ej. 1234567-1A)]": [
+  [],
+  []
+ ],
+ "tests/test_input_limits.py::test_format_422_says_in_spanish_what_is_wrong_and_keeps_loc_and_type[/api/v1/athletes-body6-loc6-enum-Tiene que ser uno de: 'kup_10', 'kup_9']": [
+  [],
+  []
+ ],
+ "tests/test_input_limits.py::test_format_422_says_in_spanish_what_is_wrong_and_keeps_loc_and_type[/api/v1/athletes-body7-loc7-date_from_datetime_parsing-Tiene que ser una fecha AAAA-MM-DD]": [
+  [],
+  []
+ ],
+ "tests/test_input_limits.py::test_format_422_says_in_spanish_what_is_wrong_and_keeps_loc_and_type[/api/v1/athletes-body8-loc8-float_parsing-Tiene que ser un n\\xfamero]": [
+  [],
+  []
+ ],
+ "tests/test_input_limits.py::test_format_422_says_in_spanish_what_is_wrong_and_keeps_loc_and_type[/api/v1/athletes-body9-loc9-int_from_float-Tiene que ser un n\\xfamero entero]": [
+  [],
+  []
+ ],
+ "tests/test_input_limits.py::test_format_422_shows_limits_as_written_without_a_trailing_zero": [
+  [],
+  []
+ ],
+ "tests/test_input_limits.py::test_a_validation_error_without_spanish_text_keeps_the_original_message": [
+  [
+   "app/errors.py:spanish_message"
+  ],
+  []
+ ],
+ "tests/test_input_limits.py::test_names_left_blank_or_only_spaces_are_422_and_not_saved": [
+  [],
+  []
+ ],
+ "tests/test_input_limits.py::test_spaces_around_a_name_are_trimmed_so_they_do_not_make_a_second_club": [
+  [],
+  []
+ ],
+ "tests/test_input_limits.py::test_a_route_that_does_not_exist_says_so_in_spanish": [
+  [],
+  []
+ ],
+ "tests/test_input_limits.py::test_a_method_the_route_does_not_take_names_the_ones_it_does": [
+  [],
+  []
+ ],
+ "tests/test_input_limits.py::test_a_missing_row_keeps_its_own_404_text": [
+  [],
+  []
+ ],
+ "tests/test_mailer.py::test_brevo_recibe_el_correo_con_la_clave_el_remitente_y_el_contenido": [
+  [
+   "app/services/mailer.py:__init__",
+   "app/services/mailer.py:send"
+  ],
+  []
+ ],
+ "tests/test_mailer.py::test_un_error_http_o_de_red_levanta_mailer_error_y_401_o_403_son_de_autenticacion": [
+  [
+   "app/services/mailer.py:__init__",
+   "app/services/mailer.py:send"
+  ],
+  []
+ ],
+ "tests/test_mailer.py::test_la_clave_no_aparece_en_el_mensaje_de_error": [
+  [
+   "app/services/mailer.py:__init__",
+   "app/services/mailer.py:send"
+  ],
+  []
+ ],
+ "tests/test_mailer.py::test_la_clave_que_brevo_repite_no_llega_a_last_error_ni_al_log": [
+  [
+   "app/services/mailer.py:__init__",
+   "app/services/outbox.py:enqueue",
+   "app/services/outbox.py:send_pending"
+  ],
+  []
+ ],
+ "tests/test_mailer.py::test_mailer_from_env_sin_clave_es_none_y_con_clave_sin_remitente_falla_rapido": [
+  [
+   "app/services/mailer.py:mailer_from_env"
+  ],
+  []
+ ],
+ "tests/test_mailer.py::test_enqueue_deja_pending_con_brevo_y_held_sin_el": [
+  [
+   "app/services/outbox.py:enqueue"
+  ],
+  []
+ ],
+ "tests/test_mailer.py::test_el_limite_diario_deja_el_resto_pending_para_otro_dia": [
+  [
+   "app/services/outbox.py:enqueue",
+   "app/services/outbox.py:send_pending"
+  ],
+  [
+   "app.services.outbox.DAILY_LIMIT"
+  ]
+ ],
+ "tests/test_mailer.py::test_la_clave_rechazada_por_brevo_deja_held_sin_gastar_intentos_y_corta_la_vuelta": [
+  [
+   "app/services/outbox.py:enqueue",
+   "app/services/outbox.py:send_pending"
+  ],
+  []
+ ],
+ "tests/test_mailer.py::test_cualquier_excepcion_al_enviar_cuenta_como_intento_y_se_registra_sin_la_clave": [
+  [
+   "app/services/outbox.py:enqueue",
+   "app/services/outbox.py:send_pending"
+  ],
+  []
+ ],
+ "tests/test_mailer.py::test_con_brevo_caido_solo_el_primer_correo_gasta_un_intento_y_la_vuelta_se_corta": [
+  [
+   "app/services/outbox.py:enqueue",
+   "app/services/outbox.py:send_pending"
+  ],
+  []
+ ],
+ "tests/test_mailer.py::test_un_correo_ya_tomado_por_otra_vuelta_se_salta": [
+  [
+   "app/services/outbox.py:enqueue",
+   "app/services/outbox.py:send_pending"
+  ],
+  []
+ ],
+ "tests/test_podium_rules.py::test_medals_and_without_fight_of_every_scenario_at_once_each_in_its_own_category": [
+  [
+   "app/services/results.py:category_medals"
+  ],
+  []
+ ],
+ "tests/test_privacy.py::test_public_endpoints_never_return_sensitive_fields_of_athletes_who_may_be_minors": [
+  [],
+  [
+   "app.services.live_stream.STREAM_MAX_SECONDS"
+  ]
+ ],
+ "tests/test_privacy.py::test_public_registrants_show_the_weigh_in_result_but_never_the_weights_nor_a_failed_first_weigh_in": [
+  [],
+  []
+ ],
+ "tests/test_repo_rules.py::test_the_code_has_no_comments_or_docstrings": [
+  [],
+  []
+ ],
+ "tests/test_repo_rules.py::test_the_simulator_does_not_import_the_code_it_judges": [
+  [],
+  []
+ ],
+ "tests/test_repo_rules.py::test_routers_only_translate_http": [
+  [],
+  []
+ ],
+ "tests/test_repo_rules.py::test_services_know_nothing_of_the_routers_and_leave_the_commit_to_them": [
+  [],
+  []
+ ],
+ "tests/test_repo_rules.py::test_migrations_only_add": [
+  [],
+  []
+ ],
+ "tests/test_repo_rules.py::test_the_suite_refuses_to_wipe_the_development_database": [
+  [],
+  []
+ ],
+ "tests/test_version.py::test_version_is_valid_semver_and_matches_the_latest_changelog_release": [
+  [],
+  []
+ ],
+ "tests/test_version.py::test_health_reports_version_and_root_redirects_to_the_api_docs": [
+  [],
+  []
+ ]
+}
