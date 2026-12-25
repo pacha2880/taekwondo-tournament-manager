@@ -1,0 +1,1 @@
+{"compilerOptions":{"strict":true,"noEmit":true,"target":"esnext","module":"esnext","moduleResolution":"bundler","lib":["esnext"],"types":["@cloudflare/workers-types","pg"],"skipLibCheck":true},"include":["src"]}

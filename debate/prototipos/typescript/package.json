@@ -1,0 +1,1 @@
+{"name":"torneos-ts","private":true,"type":"module","dependencies":{"@cloudflare/workers-types":"^5.20261223.1","@hono/zod-openapi":"^1.7.0","@types/pg":"^8.23.1","hono":"^5.0.5","jose":"^6.3.1","openapi-typescript":"^7.13.0","pg":"^8.23.1","postgres":"^4.3.0","typescript":"^7.1.2","zod":"^4.6.7"}}

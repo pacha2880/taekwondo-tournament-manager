@@ -1,0 +1,17 @@
+name = "federacion"
+main = "build/index.js"
+compatibility_date = "2026-12-16"
+[[durable_objects.bindings]]
+name = "FEDERACION"
+class_name = "Federacion"
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Federacion"]
+[[d1_databases]]
+binding = "D1"
+database_name = "tkd"
+database_id = "00000000-0000-0000-0000-000000000000"
+[vars]
+CLAVE = "medida-local-solo-para-la-prueba-0123456789"
+[build]
+command = "true"

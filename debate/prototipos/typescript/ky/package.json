@@ -1,0 +1,1 @@
+{"private":true,"dependencies":{"@types/pg":"^8.23.1","kysely":"^0.29.10","kysely-codegen":"^0.20.0","pg":"^8.23.1","typescript":"^5.9.3"}}

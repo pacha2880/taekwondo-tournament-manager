@@ -16,3 +16,7 @@ Sirven para medir, no para publicar. Escritos durante el debate, algunos con pri
 - `copia/corregida/` (réplica de A): la copia que no guarda podios viejos y el resumen por categoría (`avance.py`), con la carga del admin y la recarga de la mesa. Espera estar en `/tmp/a-3r`.
 - `panel/` (réplica de B): el panel del admin y el acta con el podio viejo. `guardar_rapido/` (réplica de C): el guardado con menos viajes y la copia de un solo torneo. Esperan `/tmp/b-3r` y `/tmp/c-3r`, con los
   auxiliares de `../medidas/` y `../copia/`.
+- `typescript/` (cuarto debate, T): `POST /matches/{id}/rounds` y categorías en TypeScript con `pg`; `pileta.mjs` imita a Hyperdrive. Espera estar en `/tmp/t-4`.
+- `rust_objeto/` (cuarto debate, R): todos los datos en un Durable Object con SQLite, en Rust, y la ida y vuelta a Postgres (`py/pasa.py`). Usa las reglas de `reglas_rust/`. Espera estar en `/tmp/r-4`; la clave
+  RSA de prueba no se guardó: se genera otra.
+- `python_worker/` (cuarto debate, P): lo que cambiaría en `app/` para Python Workers (`port.diff`), sin haber corrido allí, y las pruebas por pgbouncer. Espera estar en `/tmp/p-4`.

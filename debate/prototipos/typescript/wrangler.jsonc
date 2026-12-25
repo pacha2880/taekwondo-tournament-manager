@@ -1,0 +1,3 @@
+{"name":"torneos-ts","main":"src/index.ts","compatibility_date":"2026-12-16","compatibility_flags":["nodejs_compat"],
+"vars":{"SECRET_KEY":"medida-local-solo-para-la-prueba-0123456789"},"rules":[{"type":"Text","globs":["**/*.sql"]}],
+"hyperdrive":[{"binding":"DB","id":"00000000000000000000000000000000","localConnectionString":"postgresql://taekwondo:taekwondo@127.0.0.1:5433/tkd_t2?sslmode=disable"}]}

@@ -1,0 +1,20 @@
+[package]
+name = "federacion"
+version = "0.0.0"
+edition = "2024"
+publish = false
+[lib]
+crate-type = ["cdylib"]
+[dependencies]
+reglas = { path = "../reglas" }
+worker = { version = "0.10", features = ["d1"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order", "arbitrary_precision"] }
+jsonwebtoken = { version = "10", default-features = false, features = ["rust_crypto", "use_pem"] }
+argon2 = "0.5"
+getrandom02 = { package = "getrandom", version = "0.2", features = ["js"] }
+[profile.release]
+lto = true
+opt-level = 3
+codegen-units = 1
+[workspace]

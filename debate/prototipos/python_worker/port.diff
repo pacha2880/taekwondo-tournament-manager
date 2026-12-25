@@ -1,0 +1,402 @@
+Binary files repo/app/__pycache__/__init__.cpython-314.pyc and repo-w2/app/__pycache__/__init__.cpython-314.pyc differ
+Binary files repo/app/__pycache__/api_docs.cpython-314.pyc and repo-w2/app/__pycache__/api_docs.cpython-314.pyc differ
+Binary files repo/app/__pycache__/auth.cpython-314.pyc and repo-w2/app/__pycache__/auth.cpython-314.pyc differ
+Binary files repo/app/__pycache__/clock.cpython-314.pyc and repo-w2/app/__pycache__/clock.cpython-314.pyc differ
+Binary files repo/app/__pycache__/config.cpython-314.pyc and repo-w2/app/__pycache__/config.cpython-314.pyc differ
+Binary files repo/app/__pycache__/cors.cpython-314.pyc and repo-w2/app/__pycache__/cors.cpython-314.pyc differ
+Binary files repo/app/__pycache__/database.cpython-314.pyc and repo-w2/app/__pycache__/database.cpython-314.pyc differ
+Binary files repo/app/__pycache__/errors.cpython-314.pyc and repo-w2/app/__pycache__/errors.cpython-314.pyc differ
+Binary files repo/app/__pycache__/main.cpython-314.pyc and repo-w2/app/__pycache__/main.cpython-314.pyc differ
+Binary files repo/app/__pycache__/models.cpython-314.pyc and repo-w2/app/__pycache__/models.cpython-314.pyc differ
+Binary files repo/app/__pycache__/version.cpython-314.pyc and repo-w2/app/__pycache__/version.cpython-314.pyc differ
+Binary files repo/app/api/__pycache__/__init__.cpython-314.pyc and repo-w2/app/api/__pycache__/__init__.cpython-314.pyc differ
+Binary files repo/app/api/__pycache__/account.cpython-314.pyc and repo-w2/app/api/__pycache__/account.cpython-314.pyc differ
+Binary files repo/app/api/__pycache__/accounts.cpython-314.pyc and repo-w2/app/api/__pycache__/accounts.cpython-314.pyc differ
+Binary files repo/app/api/__pycache__/areas.cpython-314.pyc and repo-w2/app/api/__pycache__/areas.cpython-314.pyc differ
+Binary files repo/app/api/__pycache__/athletes.cpython-314.pyc and repo-w2/app/api/__pycache__/athletes.cpython-314.pyc differ
+Binary files repo/app/api/__pycache__/auth.cpython-314.pyc and repo-w2/app/api/__pycache__/auth.cpython-314.pyc differ
+Binary files repo/app/api/__pycache__/awards.cpython-314.pyc and repo-w2/app/api/__pycache__/awards.cpython-314.pyc differ
+Binary files repo/app/api/__pycache__/brackets.cpython-314.pyc and repo-w2/app/api/__pycache__/brackets.cpython-314.pyc differ
+Binary files repo/app/api/__pycache__/categories.cpython-314.pyc and repo-w2/app/api/__pycache__/categories.cpython-314.pyc differ
+Binary files repo/app/api/__pycache__/category_structure.cpython-314.pyc and repo-w2/app/api/__pycache__/category_structure.cpython-314.pyc differ
+Binary files repo/app/api/__pycache__/clubs.cpython-314.pyc and repo-w2/app/api/__pycache__/clubs.cpython-314.pyc differ
+Binary files repo/app/api/__pycache__/exhibition.cpython-314.pyc and repo-w2/app/api/__pycache__/exhibition.cpython-314.pyc differ
+Binary files repo/app/api/__pycache__/live.cpython-314.pyc and repo-w2/app/api/__pycache__/live.cpython-314.pyc differ
+Binary files repo/app/api/__pycache__/matches.cpython-314.pyc and repo-w2/app/api/__pycache__/matches.cpython-314.pyc differ
+Binary files repo/app/api/__pycache__/outbox.cpython-314.pyc and repo-w2/app/api/__pycache__/outbox.cpython-314.pyc differ
+Binary files repo/app/api/__pycache__/poomsae.cpython-314.pyc and repo-w2/app/api/__pycache__/poomsae.cpython-314.pyc differ
+Binary files repo/app/api/__pycache__/registrations.cpython-314.pyc and repo-w2/app/api/__pycache__/registrations.cpython-314.pyc differ
+Binary files repo/app/api/__pycache__/team_users.cpython-314.pyc and repo-w2/app/api/__pycache__/team_users.cpython-314.pyc differ
+Binary files repo/app/api/__pycache__/tournaments.cpython-314.pyc and repo-w2/app/api/__pycache__/tournaments.cpython-314.pyc differ
+diff -ru repo/app/database.py repo-w2/app/database.py
+--- repo/app/database.py	2026-12-25 20:19:40.840257709 +0000
++++ repo-w2/app/database.py	2026-12-25 20:26:31.842916397 +0000
+@@ -1,9 +1,11 @@
+ import os
++import sys
+ from collections.abc import Callable
+ 
+ from sqlalchemy import create_engine
+ from sqlalchemy.exc import IntegrityError
+ from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
++from sqlalchemy.pool import NullPool
+ 
+ def normalize_database_url(url: str) -> str:
+     for prefix in ("postgres://", "postgresql://"):
+@@ -14,9 +16,19 @@
+ 
+ DATABASE_URL = normalize_database_url(os.environ.get("DATABASE_URL", "sqlite:///./dev.db"))
+ 
+-connect_args = {"check_same_thread": False} if DATABASE_URL.startswith("sqlite") else {}
+-engine = create_engine(DATABASE_URL, connect_args=connect_args, pool_pre_ping=True)
+-SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
++SQLITE = {"connect_args": {"check_same_thread": False}}
++POOLED_OUTSIDE_THIS_PROCESS = {"connect_args": {"prepare_threshold": None}, "poolclass": NullPool}
++RUNS_IN_A_WORKER = sys.platform == "emscripten"
++SessionLocal = sessionmaker(autocommit=False, autoflush=False)
++
++
++def connect_to(database_url: str) -> None:
++    url = normalize_database_url(database_url)
++    SessionLocal.configure(bind=create_engine(url, **(SQLITE if url.startswith("sqlite") else POOLED_OUTSIDE_THIS_PROCESS)))
++
++
++if not RUNS_IN_A_WORKER:
++    connect_to(DATABASE_URL)
+ 
+ 
+ class Base(DeclarativeBase):
+Binary files repo/app/schemas/__pycache__/__init__.cpython-314.pyc and repo-w2/app/schemas/__pycache__/__init__.cpython-314.pyc differ
+Binary files repo/app/schemas/__pycache__/accounts.cpython-314.pyc and repo-w2/app/schemas/__pycache__/accounts.cpython-314.pyc differ
+Binary files repo/app/schemas/__pycache__/areas.cpython-314.pyc and repo-w2/app/schemas/__pycache__/areas.cpython-314.pyc differ
+Binary files repo/app/schemas/__pycache__/athletes.cpython-314.pyc and repo-w2/app/schemas/__pycache__/athletes.cpython-314.pyc differ
+Binary files repo/app/schemas/__pycache__/base.cpython-314.pyc and repo-w2/app/schemas/__pycache__/base.cpython-314.pyc differ
+Binary files repo/app/schemas/__pycache__/categories.cpython-314.pyc and repo-w2/app/schemas/__pycache__/categories.cpython-314.pyc differ
+Binary files repo/app/schemas/__pycache__/clubs.cpython-314.pyc and repo-w2/app/schemas/__pycache__/clubs.cpython-314.pyc differ
+Binary files repo/app/schemas/__pycache__/matches.cpython-314.pyc and repo-w2/app/schemas/__pycache__/matches.cpython-314.pyc differ
+Binary files repo/app/schemas/__pycache__/outbox.cpython-314.pyc and repo-w2/app/schemas/__pycache__/outbox.cpython-314.pyc differ
+Binary files repo/app/schemas/__pycache__/poomsae.cpython-314.pyc and repo-w2/app/schemas/__pycache__/poomsae.cpython-314.pyc differ
+Binary files repo/app/schemas/__pycache__/registrations.cpython-314.pyc and repo-w2/app/schemas/__pycache__/registrations.cpython-314.pyc differ
+Binary files repo/app/schemas/__pycache__/results.cpython-314.pyc and repo-w2/app/schemas/__pycache__/results.cpython-314.pyc differ
+Binary files repo/app/schemas/__pycache__/team.cpython-314.pyc and repo-w2/app/schemas/__pycache__/team.cpython-314.pyc differ
+Binary files repo/app/schemas/__pycache__/tournaments.cpython-314.pyc and repo-w2/app/schemas/__pycache__/tournaments.cpython-314.pyc differ
+Binary files repo/app/services/__pycache__/__init__.cpython-314.pyc and repo-w2/app/services/__pycache__/__init__.cpython-314.pyc differ
+Binary files repo/app/services/__pycache__/access.cpython-314.pyc and repo-w2/app/services/__pycache__/access.cpython-314.pyc differ
+Binary files repo/app/services/__pycache__/accounts.cpython-314.pyc and repo-w2/app/services/__pycache__/accounts.cpython-314.pyc differ
+Binary files repo/app/services/__pycache__/areas.cpython-314.pyc and repo-w2/app/services/__pycache__/areas.cpython-314.pyc differ
+Binary files repo/app/services/__pycache__/athletes.cpython-314.pyc and repo-w2/app/services/__pycache__/athletes.cpython-314.pyc differ
+Binary files repo/app/services/__pycache__/awards.cpython-314.pyc and repo-w2/app/services/__pycache__/awards.cpython-314.pyc differ
+Binary files repo/app/services/__pycache__/brackets.cpython-314.pyc and repo-w2/app/services/__pycache__/brackets.cpython-314.pyc differ
+Binary files repo/app/services/__pycache__/categories.cpython-314.pyc and repo-w2/app/services/__pycache__/categories.cpython-314.pyc differ
+Binary files repo/app/services/__pycache__/category_structure.cpython-314.pyc and repo-w2/app/services/__pycache__/category_structure.cpython-314.pyc differ
+Binary files repo/app/services/__pycache__/closing_emails.cpython-314.pyc and repo-w2/app/services/__pycache__/closing_emails.cpython-314.pyc differ
+Binary files repo/app/services/__pycache__/clubs.cpython-314.pyc and repo-w2/app/services/__pycache__/clubs.cpython-314.pyc differ
+Binary files repo/app/services/__pycache__/corrections.cpython-314.pyc and repo-w2/app/services/__pycache__/corrections.cpython-314.pyc differ
+Binary files repo/app/services/__pycache__/eligibility.cpython-314.pyc and repo-w2/app/services/__pycache__/eligibility.cpython-314.pyc differ
+Binary files repo/app/services/__pycache__/exhibition.cpython-314.pyc and repo-w2/app/services/__pycache__/exhibition.cpython-314.pyc differ
+Binary files repo/app/services/__pycache__/firebase_auth.cpython-314.pyc and repo-w2/app/services/__pycache__/firebase_auth.cpython-314.pyc differ
+Binary files repo/app/services/__pycache__/live_board.cpython-314.pyc and repo-w2/app/services/__pycache__/live_board.cpython-314.pyc differ
+Binary files repo/app/services/__pycache__/live_stream.cpython-314.pyc and repo-w2/app/services/__pycache__/live_stream.cpython-314.pyc differ
+Binary files repo/app/services/__pycache__/mailer.cpython-314.pyc and repo-w2/app/services/__pycache__/mailer.cpython-314.pyc differ
+Binary files repo/app/services/__pycache__/outbox.cpython-314.pyc and repo-w2/app/services/__pycache__/outbox.cpython-314.pyc differ
+Binary files repo/app/services/__pycache__/poomsae.cpython-314.pyc and repo-w2/app/services/__pycache__/poomsae.cpython-314.pyc differ
+Binary files repo/app/services/__pycache__/queue.cpython-314.pyc and repo-w2/app/services/__pycache__/queue.cpython-314.pyc differ
+Binary files repo/app/services/__pycache__/registrations.cpython-314.pyc and repo-w2/app/services/__pycache__/registrations.cpython-314.pyc differ
+Binary files repo/app/services/__pycache__/results.cpython-314.pyc and repo-w2/app/services/__pycache__/results.cpython-314.pyc differ
+Binary files repo/app/services/__pycache__/schedule.cpython-314.pyc and repo-w2/app/services/__pycache__/schedule.cpython-314.pyc differ
+Binary files repo/app/services/__pycache__/scoring.cpython-314.pyc and repo-w2/app/services/__pycache__/scoring.cpython-314.pyc differ
+Binary files repo/app/services/__pycache__/team.cpython-314.pyc and repo-w2/app/services/__pycache__/team.cpython-314.pyc differ
+Binary files repo/app/services/__pycache__/text_search.cpython-314.pyc and repo-w2/app/services/__pycache__/text_search.cpython-314.pyc differ
+Binary files repo/app/services/__pycache__/tournaments.cpython-314.pyc and repo-w2/app/services/__pycache__/tournaments.cpython-314.pyc differ
+Binary files repo/app/services/__pycache__/weigh_in.cpython-314.pyc and repo-w2/app/services/__pycache__/weigh_in.cpython-314.pyc differ
+diff -ru repo/app/services/firebase_auth.py repo-w2/app/services/firebase_auth.py
+--- repo/app/services/firebase_auth.py	2026-12-25 20:19:40.840732045 +0000
++++ repo-w2/app/services/firebase_auth.py	2026-12-25 20:26:31.843399475 +0000
+@@ -1,4 +1,3 @@
+-import threading
+ import time
+ from collections.abc import Callable
+ from typing import Any, NamedTuple
+@@ -34,7 +33,6 @@
+     name: str | None
+ 
+ 
+-_lock = threading.Lock()
+ _keys: dict[str, Any] = {}
+ _fetched_at: float | None = None
+ _last_attempt: float | None = None
+@@ -62,20 +60,18 @@
+     now = _now()
+     if _fetched_at is not None and now - _fetched_at < JWKS_MAX_AGE_SECONDS and kid in _keys:
+         return _keys[kid]
+-    with _lock:
+-        now = _now()
+-        if _last_attempt is None or now - _last_attempt >= JWKS_MIN_REFETCH_SECONDS:
+-            _last_attempt = now
+-            try:
+-                _keys, _fetched_at, _last_attempt_failed = _download_jwks(), now, False
+-            except SigningKeysUnavailable:
+-                _last_attempt_failed = True
+-        fresh = _fetched_at is not None and now - _fetched_at < JWKS_MAX_AGE_SECONDS
+-        if kid in _keys and fresh:
+-            return _keys[kid]
+-        if _last_attempt_failed:
+-            raise SigningKeysUnavailable("claves de Google no disponibles")
+-        raise KeyError(kid)
++    if _last_attempt is None or now - _last_attempt >= JWKS_MIN_REFETCH_SECONDS:
++        _last_attempt = now
++        try:
++            _keys, _fetched_at, _last_attempt_failed = _download_jwks(), now, False
++        except SigningKeysUnavailable:
++            _last_attempt_failed = True
++    fresh = _fetched_at is not None and now - _fetched_at < JWKS_MAX_AGE_SECONDS
++    if kid in _keys and fresh:
++        return _keys[kid]
++    if _last_attempt_failed:
++        raise SigningKeysUnavailable("claves de Google no disponibles")
++    raise KeyError(kid)
+ 
+ 
+ def get_signing_key() -> SigningKey:
+diff -ru repo/app/services/live_board.py repo-w2/app/services/live_board.py
+--- repo/app/services/live_board.py	2026-12-25 20:19:40.840739870 +0000
++++ repo-w2/app/services/live_board.py	2026-12-25 20:26:31.901129700 +0000
+@@ -6,7 +6,7 @@
+ from functools import cached_property
+ from typing import Literal
+ 
+-from sqlalchemy import event, or_, select
++from sqlalchemy import event, or_, select, text
+ from sqlalchemy.orm import Session, selectinload
+ 
+ from app.models import Athlete, Bracket, Category, Club, Match, MatchStatus, Tournament
+@@ -18,19 +18,20 @@
+ 
+ HISTORY_SIZE = 8
+ 
+-_version = 0
+-_version_lock = threading.Lock()
++_commits_in_this_process = 0
+ 
+ 
+ @event.listens_for(Session, "after_commit")
+-def _bump_version(_session: Session) -> None:
+-    global _version
+-    with _version_lock:
+-        _version += 1
++def _count_commit(_session: Session) -> None:
++    global _commits_in_this_process
++    _commits_in_this_process += 1
+ 
+ 
+-def current_version() -> int:
+-    return _version
++def current_version(session_factory: Callable[[], Session]) -> int | str:
++    with session_factory() as db:
++        if db.get_bind().dialect.name == "sqlite":
++            return _commits_in_this_process
++        return db.scalar(text("select pg_current_snapshot()::text"))
+ 
+ 
+ def _flush_queue_changes_of_this_session_before_reading_it(db: Session) -> None:
+@@ -143,7 +144,7 @@
+ 
+ @dataclass(frozen=True)
+ class Snapshot:
+-    version: int
++    version: int | str
+     board: LiveBoardRead | None
+     body: bytes
+     etag: str
+@@ -163,51 +164,46 @@
+         return f"event: {self.name}\ndata: {self.data}\n\n".encode()
+ 
+ 
+-_history: dict[int, OrderedDict[int, Snapshot]] = {}
+-_events: dict[tuple[int, int, int], tuple[BoardEvent, ...]] = {}
++_history: dict[int, OrderedDict[str, Snapshot]] = {}
++_checked_at_version: dict[int, int | str] = {}
++_events: dict[tuple[int, str, str], tuple[BoardEvent, ...]] = {}
+ _history_and_events_lock = threading.Lock()
+-_build_lock = threading.Lock()
+ MISSING_SIZE = 256
+ _missing_tournament_seen_at_version: dict[int, int] = {}
+ 
+ 
+ def get_snapshot(tournament_id: int, session_factory: Callable[[], Session]) -> Snapshot:
+-    version = current_version()
++    version = current_version(session_factory)
+     if cached := _cached(tournament_id, version):
+         return cached
+     if _missing_tournament_seen_at_version.get(tournament_id) == version:
+         return Snapshot(version, None, b"", "")
+-    with _build_lock:
+-        if cached := _cached(tournament_id, version):
+-            return cached
+-        with session_factory() as db:
+-            board = build_board(db, tournament_id)
+-        if board is None:
+-            if len(_missing_tournament_seen_at_version) >= MISSING_SIZE:
+-                _missing_tournament_seen_at_version.clear()
+-            _missing_tournament_seen_at_version[tournament_id] = version
+-            return Snapshot(version, None, b"", "")
+-        body = board.model_dump_json().encode()
+-        snapshot = Snapshot(version, board, body, f'"{hashlib.sha1(body).hexdigest()}"')
+-        _remember(tournament_id, snapshot)
+-        return snapshot
+-
+-
+-def is_fresh(tournament_id: int) -> bool:
+-    return _cached(tournament_id, current_version()) is not None
++    with session_factory() as db:
++        board = build_board(db, tournament_id)
++    if board is None:
++        if len(_missing_tournament_seen_at_version) >= MISSING_SIZE:
++            _missing_tournament_seen_at_version.clear()
++        _missing_tournament_seen_at_version[tournament_id] = version
++        return Snapshot(version, None, b"", "")
++    body = board.model_dump_json().encode()
++    snapshot = Snapshot(version, board, body, f'"{hashlib.sha1(body).hexdigest()}"')
++    _remember(tournament_id, snapshot)
++    return snapshot
+ 
+ 
+ def _cached(tournament_id: int, version: int) -> Snapshot | None:
+     with _history_and_events_lock:
+         history = _history.get(tournament_id)
+         latest = next(reversed(history.values())) if history else None
+-    return latest if latest and latest.version == version else None
++    return latest if latest and _checked_at_version.get(tournament_id) == version else None
+ 
+ 
+ def _remember(tournament_id: int, snapshot: Snapshot) -> None:
+     with _history_and_events_lock:
+         history = _history.setdefault(tournament_id, OrderedDict())
+-        history[snapshot.version] = snapshot
++        history[snapshot.etag] = snapshot
++        history.move_to_end(snapshot.etag)
++        _checked_at_version[tournament_id] = snapshot.version
+         while len(history) > HISTORY_SIZE:
+             forgotten, _ = history.popitem(last=False)
+             for key in [k for k in _events if k[0] == tournament_id and forgotten in k[1:]]:
+@@ -215,17 +211,17 @@
+ 
+ 
+ def events_between(tournament_id: int, previous: Snapshot | None, current: Snapshot) -> tuple[BoardEvent, ...]:
+-    if previous is not None and previous.version == current.version:
++    if previous is not None and previous.etag == current.etag:
+         return ()
+     with _history_and_events_lock:
+-        known = previous is not None and previous.version in _history.get(tournament_id, {})
+-        cached = _events.get((tournament_id, previous.version, current.version)) if known else None
++        known = previous is not None and previous.etag in _history.get(tournament_id, {})
++        cached = _events.get((tournament_id, previous.etag, current.etag)) if known else None
+     if not known:
+         return (BoardEvent("snapshot", current.text),)
+     if cached is None:
+         cached = tuple(board_events(previous.board, current.board))
+         with _history_and_events_lock:
+-            _events[(tournament_id, previous.version, current.version)] = cached
++            _events[(tournament_id, previous.etag, current.etag)] = cached
+     return cached
+ 
+ 
+diff -ru repo/app/services/live_stream.py repo-w2/app/services/live_stream.py
+--- repo/app/services/live_stream.py	2026-12-25 20:19:40.840750678 +0000
++++ repo-w2/app/services/live_stream.py	2026-12-25 20:26:31.843417901 +0000
+@@ -10,7 +10,7 @@
+ from app.services.access import not_found
+ from app.services.live_board import Snapshot
+ 
+-CHANGE_CHECK_SECONDS = 0.2
++CHANGE_CHECK_SECONDS = 1
+ _RENDER_CUTS_ANY_RESPONSE_AT_SECONDS = 100 * 60
+ STREAM_MAX_SECONDS = 30 * 60
+ assert STREAM_MAX_SECONDS < _RENDER_CUTS_ANY_RESPONSE_AT_SECONDS
+@@ -19,56 +19,29 @@
+ 
+ SessionFactory = Callable[[], Session]
+ 
+-_snapshot_builds_in_flight: dict[int, asyncio.Future] = {}
++async def _snapshot(tournament_id: int, session_factory: SessionFactory) -> Snapshot:
++    return await anyio.to_thread.run_sync(live_board.get_snapshot, tournament_id, session_factory)
+ 
+ 
+-async def _snapshot_shared_by_concurrent_streams(tournament_id: int, session_factory: SessionFactory) -> Snapshot:
+-    if live_board.is_fresh(tournament_id):
+-        return live_board.get_snapshot(tournament_id, session_factory)
+-    build = _snapshot_builds_in_flight.get(tournament_id)
+-    if build is None:
+-        build = asyncio.ensure_future(anyio.to_thread.run_sync(live_board.get_snapshot, tournament_id, session_factory))
+-        _snapshot_builds_in_flight[tournament_id] = build
+-        build.add_done_callback(lambda _: _snapshot_builds_in_flight.pop(tournament_id, None))
+-    return await asyncio.shield(build)
++async def _version(session_factory: SessionFactory) -> int | str:
++    return await anyio.to_thread.run_sync(live_board.current_version, session_factory)
+ 
+ 
+ async def visible_snapshot_or_404(tournament_id: int, is_admin: bool, session_factory: SessionFactory) -> Snapshot:
+-    snapshot = await _snapshot_shared_by_concurrent_streams(tournament_id, session_factory)
++    snapshot = await _snapshot(tournament_id, session_factory)
+     board = snapshot.board
+     if board is None or (board.status == TournamentStatus.DRAFT and not is_admin):
+         raise not_found(Tournament)
+     return snapshot
+ 
+ 
+-_waiters_and_seen_version: dict[asyncio.Future, int] = {}
+-_shared_version_poller: asyncio.Task | None = None
+-
+-
+-async def _poll_version_and_wake_waiters_behind() -> None:
+-    while True:
++async def _wait_for_change(seen_version: int | str, timeout: float, session_factory: SessionFactory) -> bool:
++    give_up_at = time.monotonic() + timeout
++    while time.monotonic() < give_up_at:
+         await asyncio.sleep(CHANGE_CHECK_SECONDS)
+-        version = live_board.current_version()
+-        for waiter, seen in list(_waiters_and_seen_version.items()):
+-            if seen != version and not waiter.done():
+-                waiter.set_result(None)
+-
+-
+-async def _wait_for_change(seen_version: int, timeout: float) -> None:
+-    global _shared_version_poller
+-    loop = asyncio.get_running_loop()
+-    waiter = loop.create_future()
+-    _waiters_and_seen_version[waiter] = seen_version
+-    if _shared_version_poller is None or _shared_version_poller.done() or _shared_version_poller.get_loop() is not loop:
+-        _shared_version_poller = loop.create_task(_poll_version_and_wake_waiters_behind())
+-    try:
+-        await asyncio.wait_for(waiter, timeout)
+-    except asyncio.TimeoutError:
+-        pass
+-    finally:
+-        _waiters_and_seen_version.pop(waiter, None)
+-        if not _waiters_and_seen_version:
+-            _shared_version_poller.cancel()
++        if await _version(session_factory) != seen_version:
++            return True
++    return False
+ 
+ 
+ async def sse_frames(tournament_id: int, first: Snapshot, session_factory: SessionFactory) -> AsyncIterator[bytes]:
+@@ -79,13 +52,14 @@
+         for board_event in live_board.events_between(tournament_id, previous, current):
+             yield board_event.frame
+         previous = current
+-        while live_board.current_version() == current.version:
++        changed = False
++        while not changed:
+             remaining = deadline - time.monotonic()
+             if remaining <= 0:
+                 return
+-            await _wait_for_change(current.version, min(PING_SECONDS, remaining))
+-            if live_board.current_version() == current.version and time.monotonic() < deadline:
++            changed = await _wait_for_change(current.version, min(PING_SECONDS, remaining), session_factory)
++            if not changed and time.monotonic() < deadline:
+                 yield b": ping\n\n"
+-        current = await _snapshot_shared_by_concurrent_streams(tournament_id, session_factory)
++        current = await _snapshot(tournament_id, session_factory)
+         if current.board is None:
+             return
