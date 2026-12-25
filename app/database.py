@@ -1,6 +1,8 @@
 import os
 from collections.abc import Callable
 
+import anyio
+from fastapi import Depends
 from sqlalchemy import create_engine
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
@@ -19,6 +21,10 @@ engine = create_engine(DATABASE_URL, connect_args=connect_args, pool_pre_ping=Tr
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 
 
+REQUESTS_WITH_A_SESSION_AT_ONCE = 12
+_session_turns = anyio.Semaphore(REQUESTS_WITH_A_SESSION_AT_ONCE)
+
+
 class Base(DeclarativeBase):
     pass
 
@@ -27,7 +33,12 @@ def get_session_factory():
     return SessionLocal
 
 
-def get_db():
+async def wait_for_a_session_turn():
+    async with _session_turns:
+        yield
+
+
+def get_db(_turn: None = Depends(wait_for_a_session_turn)):
     db = SessionLocal()
     try:
         yield db

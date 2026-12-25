@@ -16,6 +16,10 @@ cambia, se reescribe su línea; la anterior queda en git (la versión con fechas
   el frontend pruebe desde cualquier origen.
 - **Un solo proceso de uvicorn.** El contador de versión de `/live`, su caché y el vigilante de correos viven en
   memoria. Con varios, la versión tendría que salir de la base (`LISTEN/NOTIFY`).
+- **A lo sumo 12 pedidos con sesión a la vez** (`get_db`); el resto espera su turno sin ocupar un hilo ni una conexión. Un
+  pedido retiene su conexión mientras espera otro hilo para armar la respuesta: sin ese tope, los 58 pedidos juntos de la
+  página de un torneo en curso tomaban las 15 conexiones y los 40 hilos, y nadie avanzaba hasta el `500` de los 30 s. Tiene
+  que ser menor que el pool: las que sobran son para la verificación del token, `/live` y el vigilante de correos.
 - **El día del evento hacen falta 0,5 CPU o más** (plan pago) y que el servicio no se duerma: con 300 pantallas en
   vivo el p95 es 0,4 s sin límite de CPU, 0,7 s con 0,3 y 3 s con 0,1.
 - **La versión vive en `app/version.py`**, no en `git describe`: la imagen no tiene historial. `/health` la muestra para

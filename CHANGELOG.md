@@ -53,6 +53,8 @@ Lo que un frontend de la 0.10.0 tiene que revisar:
 
 - El mismo request repetido a la vez (doble clic, reintento, dos mesas) ya no da `500` ni se aplica dos veces.
 - Un pesaje cargado mientras corría `start` podía perderse.
+- Muchos pedidos juntos, como los de la página de un torneo en curso con 58 llaves, ya no dejan al servidor sin responder 30 s
+  ni terminan en `500`.
 
 ### Migraciones
 
