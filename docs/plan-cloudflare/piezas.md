@@ -114,7 +114,9 @@ A la vez, salvo `M6`, que espera a `L3` (quién ganó sin pelear) y a la cola de
 **Los datos de `C2`.** Si nada de `dev` es real, no hay nada que pasar. Si algo lo es, un guion lo lleva de una base a la otra con ids nuevos: clubes,
 cuentas, atletas, torneos y lo que cuelga de ellos. Lo que ya exista se reconoce por nombre del club, CI y `firebase_uid`. Los usuarios del equipo se crean a
 mano. Se ensaya en una copia de producción, se cuentan filas y Pacha mira tres torneos antes de hacerlo de verdad. Ese día se pone `SOLO_LECTURA` en las
-dos puertas de `dev` **antes** de la copia final y no se quita hasta que el sitio lea producción: lo que alguien inscriba en el medio se perdería sin aviso. Tamaño L.
+dos puertas de `dev` **antes** de la copia final y no se quita hasta que el sitio lea producción: lo que alguien inscriba en el medio se perdería sin aviso. Antes también se suspende
+el Render de `dev`, que `SOLO_LECTURA` no frena, y se apaga su vigilante, el de Python y el cron, mientras esos torneos sigan ahí. El guion copia `closing_emails_queued_at`
+y la bandeja con su estado: si no, cada familia recibe el correo de cierre dos veces. Tamaño L.
 
 ## Etapa 8 · cierre
 
