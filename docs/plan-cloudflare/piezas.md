@@ -7,12 +7,20 @@ Cada una es un PR a `dev` que un agente puede tomar sin saber nada más que este
 1. Lee `CLAUDE.md`, `diseno.md` entero y, de `igualdad.md`, «El juez». Tu tarea dice de qué archivos de Python sale.
 2. Porta en este orden: la regla a `rules/` con su cinta, las consultas a `store/`, la entrada y salida a `contract/`, la ruta a `routes/`.
 3. **Copia lo que hace el código, no lo que dice un documento.** Si parece un error, anótalo en `docs/BACKLOG.md` y pórtalo igual.
-4. No cambies `app/` ni otra tarea en curso. `routes/index.ts` es el único archivo que todas tocan: una línea cada una.
+4. No cambies `app/` ni otra tarea en curso, salvo un arreglo que tenga que ir en los dos. `routes/index.ts` es el único archivo que todas tocan: una línea cada una.
 5. Junta consultas: ninguna ruta hace una por fila. Es la mejora que se busca y no se ve desde afuera.
 6. Deja las rutas **apagadas** en la puerta. Se prenden juntas, con el grupo entero, en un PR aparte.
 
 **Lista cuando:** el juez pasa con tus rutas en TypeScript, en Node y, si escriben, también en `workerd`; el contrato no difiere; ves fallar al
 juez si le quitas un bloqueo o das vuelta una comparación tuya; y un revisor sin contexto no encuentra nada que valga reparar.
+
+### Los prototipos
+
+`debate/…` no está en esta rama. Se trae al lado, en un commit fijo:
+
+```bash
+git fetch origin debate/futuro-backend && git worktree add ../debate-backend 2e4872c
+```
 
 **Tamaño:** S, un archivo de reglas o menos; M, dos o tres; L, más. Son comparaciones entre ellas, no plazos: el piloto da la medida.
 
@@ -26,8 +34,11 @@ juez si le quitas un bloqueo o das vuelta una comparación tuya; y un revisor si
 | `Z4` | Copia diaria cifrada en R2 y un guion que la restaura | `.github/workflows/` | necesita a Pacha: conexión, depósito y clave. Cierra `R12` | M |
 | `Z5` | `openapi.json` guardado y una prueba que avisa si cambia | `tests/test_api_docs.py` | actualizarlo tiene que ser un comando | S |
 | `Z6` | 422 en lugar de 500 con un cuerpo que no es UTF-8 y sin `Content-Type` | `app/errors.py` | **[M]** reproducido: `POST /matches/1/rounds` con `0xFF 0xFE`. Primero la prueba | S |
+| `Z7` | La foto de `/live` vence al segundo aunque nadie haya escrito por Python | `live_board.py`, `live_stream.py` | **[M]** reproducido: con un cambio hecho por otra conexión, `/live` da `304` con lo viejo. Una foto igual conserva su `ETag` y no manda eventos | S |
+| `Z8` | El resumen por torneo, `get_tournament_progress` | `debate/prototipos/copia/corregida/avance.py` | acordar antes nombre y campos con Kike. Sus números tienen que ser los de `bracketStats` de su web: lo prueba un torneo sembrado | S |
+| `C1` | Publicar la 0.14.0 y todo lo de arriba (`/release`) | skill `release` | une Pacha. Migra la base de producción: antes, una copia | S |
 
-Todas a la vez, salvo que `Z2` va antes de creerle a `Z1` en llaves.
+`Z1` a `Z8` van a la vez, salvo que `Z2` va antes de creerle a `Z1` en llaves. `C1`, al final.
 
 ## Etapa 1 · piloto
 
@@ -35,15 +46,15 @@ Todas a la vez, salvo que `Z2` va antes de creerle a `Z1` en llaves.
 |---|---|---|---|---|---|
 | `P0` | El esqueleto `ts/`: entradas de Worker y Node, `platform.ts`, errores, transacción, tipos de la base, `lint` y CI | `diseno.md`, prototipo del debate | aquí se fijan las reglas para todos: que sea poco código. Lleva la prueba de que nada fuera de `entry/worker.ts` conoce a Cloudflare | `Z1` | L |
 | `P1` | `list_categories` y `create_round_score`, del prototipo a la estructura nueva | `debate/prototipos/typescript/`, `scoring.py`, `brackets.py`, `categories.py` | trae las reglas de avance de llave que usan `M1` y `A5` | `P0` | M |
-| `P2` | El resumen por torneo, `get_tournament_progress` | `debate/prototipos/copia/corregida/avance.py` | acordar nombre y campos con Kike. Sus números tienen que ser los de `bracketStats` de su web: lo prueba un torneo sembrado | `P0` | S |
-| `P3` | Publicar el piloto y correr `R1` a `R9`. Deja un informe | `riesgos.md` | solo con el sí de Pacha y su acceso. Datos inventados | `P1`, `P2`, `Z3` | M |
+| `P2` | El resumen por torneo, portado de `Z8` | `Z8` | sin token, antes del Pesaje da 403 | `P0`, `Z8` | S |
+| `P3` | `ts/sql/role.sql`, publicar el piloto y correr `R1` a `R9`. Deja un informe | `riesgos.md`, `diseno.md` | solo con el sí de Pacha y su acceso. Datos inventados. La ruta de prueba de contraseñas no pasa a `dev` | `P1`, `P2`, `Z3` | M |
 
 ## Etapa 2 · la puerta
 
 | | Qué | De dónde sale | Cuidado | Tamaño |
 |---|---|---|---|---|
-| `D1` | La puerta: lista de portadas, `RUTAS_A_PYTHON`, reenvío, `X-Atendio` y el `openapi.json` unido | `pruebas/puerta/` | el flujo de `/live/stream` no se junta; el 307 de la barra final no se sigue; Render dormido tarda hasta un minuto y la puerta espera | M |
-| `D2` | `torneos-api-dev`: CI que publica, prueba y deshace | `diseno.md` | permiso mínimo: publicar Workers de esa cuenta | M |
+| `D1` | La puerta: lista de portadas, `RUTAS_A_PYTHON`, reenvío y `X-Atendio` | `pruebas/puerta/` | el flujo de `/live/stream` no se junta; el 307 de la barra final no se sigue; Render dormido tarda hasta un minuto y la puerta espera | M |
+| `D2` | `dev` en su proyecto de Neon, con su rol; y `torneos-api-dev`: CI que publica, prueba y deshace | `diseno.md` | mover la base corta a `dev` unos minutos: avisar a Kike. Permiso mínimo: publicar Workers de esa cuenta | M |
 | `D3` | Los gemelos y el repaso | `igualdad.md`, `debate/prototipos/typescript/dos.py`, `tests/simulation/` | el repaso no guarda valores | L |
 
 ## Etapa 3 · lecturas públicas
@@ -61,7 +72,7 @@ Todas a la vez, salvo que `Z2` va antes de creerle a `Z1` en llaves.
 
 ## Etapa 4 · la mesa
 
-A la vez, salvo `M6`. Se prenden juntas `M1` y `M2`, que escriben los mismos combates; las demás, solas.
+A la vez, salvo `M6`, que espera a `L3` (quién ganó sin pelear) y a la cola de `M2`. Se prenden juntas `M1` y `M2`, que escriben los mismos combates; las demás, solas.
 
 | | Operaciones | De dónde sale | Cuidado | Tamaño |
 |---|---|---|---|---|
@@ -73,6 +84,8 @@ A la vez, salvo `M6`. Se prenden juntas `M1` y `M2`, que escriben los mismos com
 | `M6` | 3: candidatos, crear y borrar exhibición. Trae el sorteo | `exhibition.py`, `brackets.py`, `pruebas/sorteo/` | con cinta; el azar de verdad, de `crypto` | M |
 
 ## Etapa 5 · administración
+
+`A1`, `A3` y `A4` a la vez; `A2` después de `A3`, porque mueve inscripciones; `A5` al final, después de `M6`.
 
 | | Operaciones | De dónde sale | Cuidado | Tamaño |
 |---|---|---|---|---|
@@ -88,35 +101,35 @@ A la vez, salvo `M6`. Se prenden juntas `M1` y `M2`, que escriben los mismos com
 |---|---|---|---|---|
 | `I1` | 5: login, quién soy y usuarios del equipo | `auth.py`, `team.py` | el login es un formulario; el tiempo no delata si el usuario existe. Cierra `R8` en `dev` | M |
 | `I2` | 13: cuentas, sus atletas e inscripciones, y vincular | `accounts.py`, `athletes.py`, `registrations.py` | lo ajeno es 404; tope de 200 atletas con la cuenta bloqueada; correo sin verificar, 403. Reusa `A2` y `A3` | L |
-| `I3` | 2 y el vigilante: bandeja, correos de cierre y cron | `outbox.py`, `closing_emails.py`, `mailer.py` | la clave de Brevo se tapa en los errores; con Brevo caído se corta en el primero; 300 por día. Cierra `R11` | L |
+| `I3` | 2 y el vigilante: bandeja, correos de cierre y cron | `outbox.py`, `closing_emails.py`, `mailer.py` | la clave de Brevo se tapa en los errores; con Brevo caído se corta en el primero; 300 por día; espera de 5 s. Pone la nota en abrir, cerrar, cambiar el plazo y reintentar, y la siembra con lo ya abierto. Cierra `R11` | L |
 | `I4` | `/docs`, contrato propio, 404 y 405 en español | `errors.py`, `api_docs.py` | `/openapi.json` ya sin Python: los tipos de Kike no cambian | S |
 
 ## Etapa 7 · producción
 
 | | Qué | Quién |
 |---|---|---|
-| `C1` | Publicar la 0.14.0 con Python (`/release`) | Pacha une a `main` |
-| `C2` | Crear lo de producción, repaso y cambio, con la lista de `etapas.md` | Pacha y Kike, con un agente |
+| `C2` | Publicar con Python lo último de `dev`, pasar los datos reales y apuntar el sitio al Render de producción | Pacha une a `main` y dice qué datos; Kike cambia `API_URL` |
+| `C3` | Crear lo de producción, repaso, nota de cierres y cambio, con la lista de `etapas.md` | Pacha y Kike, con un agente |
 
 ## Etapa 8 · cierre
 
 | | Qué | Cuidado | Tamaño |
 |---|---|---|---|
-| `F1` | Esquema en SQL: una base inicial y archivos que solo agregan | comparar con la de Alembic: mismo volcado del esquema. Las bases que ya existen se marcan como puestas al día | M |
-| `F2` | Borrar `app/`, Alembic y el `Dockerfile` de Python. La suite queda como juez por HTTP, sin importar `app` | antes, las pruebas que leen modelos pasan a leer tablas | L |
+| `F1` | Esquema en SQL: una base inicial y archivos que solo agregan | comparar con la de Alembic: mismo volcado del esquema. Las bases que ya existen se marcan como puestas al día. Los aplica el CI antes de publicar, con la conexión del dueño y la aprobación de Pacha | M |
+| `F2` | Borrar `app/`, Alembic y el `Dockerfile` de Python. La suite queda como juez por HTTP, sin importar `app` | antes, lo que lee modelos o constantes de `app` pasa a leer tablas o a tenerlas escritas: también `simulation/generator.py`, `chaos/invariants.py` y `chaos/rules.py` | L |
 | `F3` | Imagen de `entry/node.ts` que pasa la suite. Reemplaza a la que construye `scripts/e2e-api.sh` de Kike | esa usa SQLite; la nueva pide Postgres. Avisarle antes | M |
-| `F4` | `README`, `CLAUDE.md`, `DECISIONS` y `BACKLOG` al día; cambiar `SECRET_KEY`; apagar Render | apagar es de Pacha | S |
+| `F4` | `README`, `CLAUDE.md`, `DECISIONS`, `BACKLOG`, `API` y la skill `release` al día; `reset_data.py` en SQL; cambiar `SECRET_KEY`; apagar Render | apagar es de Pacha | S |
 
 ## Lo que se le pide a cada persona
 
 | Cuándo | Pacha | Kike |
 |---|---|---|
-| Ahora | contestar las siete decisiones de `LEEME.md` | nada |
-| Etapa 0 | la clave de las copias y un depósito en R2 | nada |
-| Etapa 1 | activar Workers Paid, crear el proyecto de Neon y dar el permiso de publicar | opinar sobre los campos del resumen |
-| Etapa 2 | los secretos de `dev` | cambiar `API_URL` en `dev` y usar el resumen en sus tres páginas |
+| Ahora | contestar las nueve decisiones de `LEEME.md` | nada |
+| Etapa 0 | la clave y la conexión de las copias, un depósito en R2, y unir a `main` | opinar sobre los campos del resumen y usarlo en sus tres páginas |
+| Etapa 1 | activar Workers Paid, crear el proyecto de Neon y dar el permiso de publicar | nada |
+| Etapa 2 | los secretos de `dev` y el proyecto nuevo de Neon | cambiar `API_URL` en *Preview* y, una semana después, en *Production* |
 | Etapas 3 a 6 | jugar un torneo de prueba al cerrar la 4 y la 5 | avisar si ve algo raro; mirar `X-Atendio` |
-| Etapa 7 | unir a `main`, los secretos de producción y elegir el día | cambiar `API_URL` en producción |
-| Etapa 8 | apagar Render | cambiar su guion de pruebas `e2e` |
+| Etapa 7 | decir qué datos de `dev` son reales, unir a `main`, los secretos de producción y elegir el día | cambiar `API_URL` dos veces: al Render de producción y al Worker |
+| Etapa 8 | apagar Render | cambiar su guion de pruebas `e2e` y las dos direcciones fijas de Render |
 
 Los secretos los pone Pacha en los paneles de Cloudflare, Neon y GitHub. Nunca en un chat, un PR ni una tarea.

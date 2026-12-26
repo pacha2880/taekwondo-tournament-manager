@@ -13,7 +13,7 @@ Todas se hacen contra lo desplegado, con datos inventados. `R1` a `R9`, en el pi
 | `R5` | ¿Neon se duerme con Hyperdrive conectado? Una conexión quieta no debería despertarla **[S]** | nada durante 30 minutos y mirar su panel; dos veces | dormida las dos | Neon Launch, hasta unos 19 USD al mes por base, si Pacha lo acepta |
 | `R6` | ¿Cuánta CPU y memoria usa? | métricas del Worker tras `R1` a `R4` | CPU p99 de 50 ms o menos; ningún reinicio por memoria | perfilar antes de seguir |
 | `R7` | ¿Cuánto tarda el primer pedido tras una hora quieto? | uno, cinco veces | 2 s o menos, con Neon despertando | aceptarlo o pagar Launch |
-| `R8` | ¿Entran las contraseñas? | diez logins seguidos y cuatro a la vez, con hashes de 19 y de 64 MiB | todos responden, CPU de 400 ms o menos | `scrypt` nativo, o rehacer las claves del equipo |
+| `R8` | ¿Entran las contraseñas? | una ruta de prueba que existe solo en el piloto: diez verificaciones seguidas y cuatro a la vez, con hashes de 19 y de 64 MiB | todos responden, CPU de 400 ms o menos | `scrypt` nativo, o rehacer las claves del equipo |
 | `R9` | ¿Se vuelve atrás rápido? | publicar una versión rota y deshacer | menos de un minuto | dejar la puerta en `RUTAS_A_PYTHON` como único freno |
 | `R10` | ¿Aguanta `/live` a 300 pantallas en varios isolates? | 300 flujos abiertos diez minutos con un round por segundo (etapa 3) | todas reciben el cambio, p95 de 2 s o menos | el flujo se queda para el final o pasa a un Durable Object |
 | `R11` | ¿Sale el correo en un minuto sin despertar a Neon? | un torneo de prueba que cierra a una hora fija (etapa 6) | un correo, uno solo, en 60 s o poco más; Neon duerme el resto del día | sumar el atraso de KV a lo prometido, o una alarma de Durable Object |
@@ -26,18 +26,19 @@ Todas se hacen contra lo desplegado, con datos inventados. `R1` a `R9`, en el pi
 | **El costo real no se conoce.** Se portaron 2 de 91 operaciones, y las difíciles no | en la etapa 1 se anota lo que costó cada una; ahí se decide |
 | **El proyecto cambia rápido:** 82 commits solo el 16 de diciembre. Portar algo que se mueve es portarlo dos veces | se congela por grupo; las rondas automáticas siguen en pausa |
 | **Una regla cambia al portarla y nadie lo nota.** Es el peor: cambia quién gana | cinco comparaciones distintas, y diez errores a propósito para probar que ven |
-| **El mismo modelo escribe el código y lo revisa** | el juez es la suite que ya existía; el simulador y el caos no importan `app` |
+| **El mismo modelo escribe el código y lo revisa** | el juez es la suite que ya existía. Ojo: no es del todo ajena, porque `simulation/generator.py`, `chaos/invariants.py` y `chaos/rules.py` toman constantes y modelos de `app`; y un revisor sin contexto en cada PR |
 | **Pacha viene de C++ y las reglas pasan a un lenguaje que usa menos** | `rules/` son funciones puras y chicas. Kike sí lo usa a diario |
 | **Se queda a la mitad:** dos sistemas para siempre es peor que cualquiera de los dos | toda etapa deja `dev` funcionando. Si se abandona entre la 3 y la 6, se vuelve a Python con `RUTAS_A_PYTHON` y se borra `ts/`. Lo que no se hace es pasar a producción a medias |
 | **Cloudflare se cae el día del torneo** | hasta la etapa 8, Render está de respaldo; después, el contenedor de TypeScript |
 | **Se filtra un dato de un menor** en un registro, una copia o un aviso | registros automáticos apagados, copias cifradas, el repaso sin valores, la prueba de privacidad contra lo desplegado |
 | **`SECRET_KEY` en dos lugares** | son los mismos permisos que hoy. Al apagar Render se cambia y todos vuelven a entrar |
-| **Neon guarda el proyecto con 100 horas de cómputo gratis** y `dev` podría compartirlas con producción **[S]** | mirarlo en su panel en la etapa 1 |
+| **`dev` agota las 100 horas de Neon y suspende también a producción:** son por proyecto y las comparten las ramas **[L]** | separar proyectos antes de la etapa 2 |
+| **El público usa `dev`:** un error de la mudanza se ve en el sitio publicado | vistas previas primero; `RUTAS_A_PYTHON`; nada a menos de dos semanas de un torneo |
 | **Las bibliotecas:** Hono 5 y `@hono/zod-openapi` son recientes | versiones fijas. Hono solo toca `routes/`; las reglas no lo conocen |
 
 ## Qué haría abandonar
 
 - Que `R1` o `R2` fallen.
 - Que portar las primeras diez operaciones cueste más de lo que Pacha quiere gastar.
-- Que aparezca un torneo real cerca y Python, con el resumen, alcance. El debate midió que alcanza.
+- Que aparezca un torneo real cerca y Python, con el resumen, alcance. En local alcanzó.
 - Que Kike no vaya a tocar el backend: la mitad de la ventaja de TypeScript es esa.

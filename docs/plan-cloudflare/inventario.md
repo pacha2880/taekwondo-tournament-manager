@@ -1,7 +1,7 @@
 # Inventario
 
 Sacado de `app.openapi()` de `dev` en `62e3bbe`: **91 operaciones en 65 rutas, 86 esquemas y 19 tablas**. La web de Kike usa **40**
-(`main` en `1b345d9`, del 2 de diciembre).
+(`develop` en `1b345d9`, del 2 de diciembre).
 
 - **Grupo:** la tarea de [`piezas.md`](piezas.md) que la porta.
 - **Token:** «opcional» es que sin token se ve menos, nunca otra forma.
@@ -102,7 +102,7 @@ Sacado de `app.openapi()` de `dev` en `62e3bbe`: **91 operaciones en 65 rutas, 8
 | I3 | `list_outbox` | GET `/tournaments/{tournament_id}/outbox` | token |  | 3 | `api_permissions`, `closing_emails` |
 | I3 | `retry_outbox` | POST `/tournaments/{tournament_id}/outbox/retry` | token |  | 3 | `api_permissions`, `closing_emails` |
 
-**Ruta nueva**, en `P2`: `GET /tournaments/{tournament_id}/progress` (`get_tournament_progress`), token opcional. Por categoría con
+**Ruta nueva**, en Python en `Z8` y portada en `P2`: `GET /tournaments/{tournament_id}/progress` (`get_tournament_progress`), token opcional. Por categoría con
 inscritos: `category_id`, `registrants`, `matches`, `pending_matches` y `athletes`. El nombre y los campos son una propuesta para acordar con
 Kike. Sin token, antes del Pesaje responde 403 como la lista de inscritos.
 

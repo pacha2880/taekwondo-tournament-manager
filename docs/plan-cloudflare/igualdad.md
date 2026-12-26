@@ -11,7 +11,7 @@ Hay cinco comparaciones. Cada una ve lo que las otras no.
 | **Contrato** | los dos `openapi.json` y los tipos de Kike | un campo, enum o texto distinto | lo que hace | cada PR |
 | **Cintas** | una regla pura, con las mismas entradas y el mismo azar | sorteo, medallas, avance, estructura | permisos y base | cada PR |
 | **Gemelos** | la misma partida al azar en dos bases, una por lenguaje | combinaciones raras y qué queda escrito | dos personas a la vez | al cerrar un grupo que escribe |
-| **Repaso** | todas las lecturas de `dev`, con todos los ids que existen | datos viejos y reales | escrituras | antes de cambiar un grupo de lectura |
+| **Repaso** | todas las lecturas de `dev`, con todos los ids que existen | datos viejos y reales | escrituras y `/account` | antes de cambiar un grupo de lectura |
 
 Dos personas a la vez las prueban las 23 pruebas de `tests/chaos/test_concurrent_requests.py`, que son parte del juez.
 
@@ -42,7 +42,7 @@ hablan con un servidor, y una de privacidad espera un flujo que dura 30 minutos 
 
 **Cómo queda:** `JUEZ_URL` le dice a la suite a quién preguntar. La hora viaja en `X-Test-Now`. La base se limpia con `TRUNCATE` y solo si su
 nombre termina en `_test`. Una segunda variable, `JUEZ_PORTADAS_URL`, manda solo las rutas portadas al Worker del piloto y el resto a un Python
-local con la misma base.
+local con la misma base. Los tokens de Firebase los firma la suite con una clave inventada; el Worker recibe la pública en `FIREBASE_TEST_JWK`.
 
 **Que el juez no se engañe:** antes de creerle se le meten a mano diez errores a la versión de TypeScript (un bloqueo menos, un `>` por `>=`, un
 enum cambiado) y tiene que ver los diez. El que se le escape se vuelve prueba.
@@ -66,8 +66,8 @@ El debate ya tiene uno para rounds y retiros (`debate/prototipos/typescript/dos.
 
 ## El repaso
 
-Un guion lee de la base todos los ids, arma todas las lecturas posibles (sin token, con token de admin y con cada rol) y se las pide a Render y
-al Worker. Guarda solo la ruta y el campo que difiere, **nunca el valor**. Si algo difiere, repite esa ruta una vez: alguien pudo escribir en
+Un guion lee de la base todos los ids, arma todas las lecturas posibles (sin token, con token de admin y, en `dev`, con un usuario de prueba por
+rol) y se las pide a Render y al Worker. **Deja afuera `/account`:** leer ahí crea o actualiza la cuenta. En producción va sin token y como admin. Guarda solo la ruta y el campo que difiere, **nunca el valor**. Si algo difiere, repite esa ruta una vez: alguien pudo escribir en
 medio.
 
 Reemplaza al «modo sombra», que en `dev` vería muy pocos pedidos.
