@@ -54,8 +54,8 @@ git fetch origin debate/futuro-backend && git worktree add ../debate-backend 2e4
 
 | | Qué | De dónde sale | Cuidado | Tamaño |
 |---|---|---|---|---|
-| `D1` | La puerta: lista de portadas, `RUTAS_A_PYTHON`, reenvío, `X-Atendio` y registro. Una lista por ambiente | `pruebas/puerta/` | el flujo de `/live/stream` no se junta; el 307 de la barra final no se sigue; Render dormido tarda hasta un minuto y la puerta espera | M |
-| `D2` | `dev` en su proyecto de Neon, con su rol; `torneos-api-previa` y `torneos-api-dev`: CI que publica, prueba y deshace; la dirección propia, si hay dominio; y los avisos de `5xx` y de gasto | `diseno.md` | mover la base corta a `dev` unos minutos: avisar a Kike. La rama vieja queda intacta dos semanas, y volver es devolver `DATABASE_URL`. Permiso mínimo: publicar Workers de esa cuenta | M |
+| `D1` | La puerta: lista de portadas, `RUTAS_A_PYTHON`, `SOLO_LECTURA`, reenvío, `X-Atendio` y registro. Una lista por ambiente | `pruebas/puerta/` | el flujo de `/live/stream` no se junta; el 307 de la barra final no se sigue; Render dormido tarda hasta un minuto y la puerta espera | M |
+| `D2` | `dev` en su proyecto de Neon, con su rol; `torneos-api-previa` y `torneos-api-dev`: CI que publica, prueba y deshace; la dirección propia, si hay dominio; y los avisos de `5xx` y de gasto | `diseno.md` | mover la base corta a `dev` unos minutos: se suspende su Render mientras dura la copia, para que nada se escriba en la vieja, y se avisa a Kike. Si `Z4` copiaba `dev`, se le cambia la conexión y se mira una copia nueva. La base vieja queda intacta dos semanas, pero devolver `DATABASE_URL` solo sirve **antes** de abrir otra vez; después perdería lo nuevo, y se arregla adelante. Permiso mínimo: publicar Workers de esa cuenta | M |
 | `D3` | Los gemelos y el repaso | `igualdad.md`, `debate/prototipos/typescript/dos.py`, `tests/simulation/` | el repaso no guarda valores | L |
 
 ## Etapa 3 · lecturas públicas
@@ -113,7 +113,8 @@ A la vez, salvo `M6`, que espera a `L3` (quién ganó sin pelear) y a la cola de
 
 **Los datos de `C2`.** Si nada de `dev` es real, no hay nada que pasar. Si algo lo es, un guion lo lleva de una base a la otra con ids nuevos: clubes,
 cuentas, atletas, torneos y lo que cuelga de ellos. Lo que ya exista se reconoce por nombre del club, CI y `firebase_uid`. Los usuarios del equipo se crean a
-mano. Se ensaya en una copia de producción, se cuentan filas y Pacha mira tres torneos antes de hacerlo de verdad. Tamaño L.
+mano. Se ensaya en una copia de producción, se cuentan filas y Pacha mira tres torneos antes de hacerlo de verdad. Ese día se pone `SOLO_LECTURA` en las
+dos puertas de `dev` **antes** de la copia final y no se quita hasta que el sitio lea producción: lo que alguien inscriba en el medio se perdería sin aviso. Tamaño L.
 
 ## Etapa 8 · cierre
 

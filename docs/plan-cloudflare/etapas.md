@@ -61,7 +61,7 @@ inventados. Kike no se entera.
 **Qué entra:** `D1` a `D3`. Las dos puertas reciben todo. Contesta las tres rutas del piloto y pasa el resto al Render de `dev`. El
 `openapi.json` que sirve es el mismo de hoy, así Kike genera sus tipos igual.
 
-**Antes:** `dev` en su propio proyecto de Neon (decisión 8).
+**Antes:** `dev` en su propio proyecto de Neon (decisión 8), con las escrituras cerradas mientras se copia.
 
 **Kike:** pone la puerta previa en `API_URL` del ambiente *Preview* de Vercel; una semana después, la de `dev` en *Production*.
 
@@ -116,7 +116,7 @@ migración, porque las corre ese contenedor.
 
 Son dos cambios, y se hacen separados para saber cuál falló.
 
-**Primero, los datos** (`C2`). Se publica con Python lo último de `dev`, se pasa a producción lo que Pacha diga que es real, y Kike apunta el
+**Primero, los datos** (`C2`). Se publica con Python lo último de `dev`, se cierran las escrituras de `dev` (`SOLO_LECTURA`), se pasa a producción lo que Pacha diga que es real, y Kike apunta el
 sitio a `https://taekwondo-tournament-manager.onrender.com`. Se deja unos días.
 **Volver atrás:** la dirección de `dev`, **solo hasta la primera inscripción real**. Después, lo escrito en producción no está en `dev`: se arregla
 adelante.

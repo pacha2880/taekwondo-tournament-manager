@@ -54,6 +54,7 @@ ts/src/
 ## La puerta
 
 - Una lista en el código dice qué operaciones están portadas. La variable `RUTAS_A_PYTHON` devuelve las que nombre.
+- Con `SOLO_LECTURA=on`, todo lo que no sea `GET` ni el login responde 503 con un aviso en español. Se usa al pasar los datos de `dev` a producción.
 - Reenvía método, ruta, consulta, cabeceras y cuerpo tal cual, sin seguir redirecciones, y pasa el flujo de `/live/stream` sin
   juntarlo.
 - Suma `X-Atendio: ts` o `python` a cada respuesta y lo anota en el registro. En el sitio no se ve, porque la API la llama Vercel.
@@ -221,7 +222,7 @@ Volver a una versión anterior es `wrangler rollback`, hasta cien versiones atr�
 | `FIREBASE_PROJECT_ID`, `MAIL_FROM`, `ORGANIZER_EMAIL`, `CORS_ORIGINS`, `APP_ENV` | configuración del Worker | el repo |
 | Conexión a Neon | dentro de Hyperdrive; el Worker no la ve | Pacha |
 | Permiso para publicar, solo de Workers | GitHub Actions | Pacha |
-| Copias: conexión **de solo lectura** a producción y permiso de escribir en ese único depósito de R2 | GitHub Actions | Pacha |
+| Copias: conexión **de solo lectura** a producción, otra a `dev` si guarda algo real, y permiso de escribir en ese único depósito de R2 | GitHub Actions | Pacha |
 | Para el repaso: conexión de solo lectura y un token de admin | se corre en la PC de Pacha, con su `.env`; no van a GitHub | Pacha |
 | Clave pública de las copias | el repo | Pacha genera el par y guarda la privada |
 | Migraciones desde la etapa 8: conexión del dueño de las tablas | GitHub Actions, en un ambiente que pide la aprobación de Pacha | Pacha |
