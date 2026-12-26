@@ -111,7 +111,7 @@ Cada una daría una diferencia silenciosa. Las comprobé en el código o en la b
 | Ninguna clave foránea borra en cascada: lo hace SQLAlchemy | borrar los hijos primero, en la misma transacción |
 | `tournament.status` se calcula con la hora | una función en `rules/`; jamás leer `status` directo |
 | El orden al rechazar: JSON roto (422), después token (401), después rol (403), después formato (422) | el prototipo ya lo hace |
-| La entrada acepta de más: `"5"` como entero, `yes` como booleano, espacios alrededor | usar los lectores de `entrada.ts` del [prototipo](piezas.md#los-prototipos), no `z.number()` |
+| La entrada acepta de más: `"5"` como entero, `yes` como booleano, espacios alrededor | seguir `entrada.ts` del [prototipo](piezas.md#los-prototipos), que lee enteros, y escribir igual el de booleanos; no `z.number()` |
 | El login es un formulario, no JSON | `parseBody` |
 | Los `401` llevan `WWW-Authenticate: Bearer` | en `Fault` |
 | La búsqueda ignora tildes y mayúsculas en el código, no en SQL | `normalize("NFD")`; el juez tiene los casos |
@@ -252,9 +252,9 @@ La clave privada no está en GitHub ni en Cloudflare: si se pierde, las copias n
 | | Hoy | Durante | Después |
 |---|---|---|---|
 | Servidor | Render gratis, que se duerme; 7 USD con torneo | 5 de Workers, más lo de Render | 5 |
-| Base | 0 | 0 | 0 si duerme; unos 19 si no |
+| Base | 0 | 0 | 0 si duerme; si no, unos 19 por base |
 | Correos, copias, registros | 0 | 0 | 0 |
-| **Total** | **0 a 7** | **5 a 12** | **5 a 24** |
+| **Total** | **0 a 7** | **5 a 12** | **5**; 24 si no duerme la de producción, 43 si tampoco la de `dev` |
 
 **Un día de torneo,** diez páginas por segundo durante diez horas: con las 61 llamadas de hoy por página son 22 millones de pedidos y unos 5
 USD extra; con el resumen, cerca de 1,5 millones, dentro de lo incluido. Cuenta con 5 ms de CPU por pedido **[S]** y los

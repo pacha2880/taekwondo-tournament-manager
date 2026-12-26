@@ -10,8 +10,8 @@ Sacado de `app.openapi()` de `dev` en `62e3bbe`: **91 operaciones en 65 rutas, 8
 
 | Grupo | Operación | Ruta | Token | Kike | Juez | Dónde |
 |---|---|---|---|---|---|---|
-| P1 | `list_categories` | GET `/categories` | opcional | sí | 52 | `api_poomsae_categories`, `api_areas` |
-| P1 | `create_round_score` | POST `/matches/{match_id}/rounds` | token | sí | 50 | `api_corrections`, `api_awards` |
+| P2 | `list_categories` | GET `/categories` | opcional | sí | 52 | `api_poomsae_categories`, `api_areas` |
+| P2 | `create_round_score` | POST `/matches/{match_id}/rounds` | token | sí | 50 | `api_corrections`, `api_awards` |
 | L1 | `list_clubs` | GET `/clubs` | — | sí | 24 | `api_queue`, `api_areas` |
 | L1 | `get_club` | GET `/clubs/{club_id}` | — |  | 8 | `api_clubs`, `input_limits` |
 | L1 | `list_tournaments` | GET `/tournaments` | opcional | sí | 7 | `api_accounts`, `api_permissions` |
@@ -102,7 +102,7 @@ Sacado de `app.openapi()` de `dev` en `62e3bbe`: **91 operaciones en 65 rutas, 8
 | I3 | `list_outbox` | GET `/tournaments/{tournament_id}/outbox` | token |  | 3 | `api_permissions`, `closing_emails` |
 | I3 | `retry_outbox` | POST `/tournaments/{tournament_id}/outbox/retry` | token |  | 3 | `api_permissions`, `closing_emails` |
 
-**Ruta nueva**, en Python en `Z8` y portada en `P2`: `GET /tournaments/{tournament_id}/progress` (`get_tournament_progress`), token opcional. Por categoría con
+**Ruta nueva**, en Python en `Z8` y portada en `P3`: `GET /tournaments/{tournament_id}/progress` (`get_tournament_progress`), token opcional. Por categoría con
 inscritos: `category_id`, `registrants`, `matches`, `pending_matches` y `athletes`. El nombre y los campos son una propuesta para acordar con
 Kike. Sin token, antes del Pesaje responde 403 como la lista de inscritos.
 

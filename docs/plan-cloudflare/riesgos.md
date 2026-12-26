@@ -23,7 +23,7 @@ Todas se hacen contra lo desplegado, con datos inventados. `R1` a `R9`, en el pi
 
 | Riesgo | Qué se hace |
 |---|---|
-| **El costo real no se conoce.** Se portaron 2 de 91 operaciones, y las difíciles no | en la etapa 1 se anota lo que costó cada una; ahí se decide |
+| **El costo real no se conoce.** De 91 operaciones hay una portada, cargar un round, y la consulta de otra | en la etapa 1 se anota lo que costó cada una; ahí se decide |
 | **El proyecto cambia rápido:** 82 commits solo el 16 de diciembre. Portar algo que se mueve es portarlo dos veces | se congela por grupo; las rondas automáticas siguen en pausa |
 | **Una regla cambia al portarla y nadie lo nota.** Es el peor: cambia quién gana | cinco comparaciones distintas, y diez errores a propósito para probar que ven |
 | **El mismo modelo escribe el código y lo revisa** | el juez es la suite que ya existía. Ojo: no es del todo ajena, porque `simulation/generator.py`, `chaos/invariants.py` y `chaos/rules.py` toman constantes y modelos de `app`; y un revisor sin contexto en cada PR |

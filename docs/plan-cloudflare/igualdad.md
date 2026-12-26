@@ -27,7 +27,7 @@ Dos personas a la vez las prueban las 23 pruebas de `tests/chaos/test_concurrent
 | Carreras de pedidos, 23 pruebas | 23 pasan |
 | Otras carreras, 16 pruebas | 15 pasan, 1 no |
 
-El organizador caótico no se corrió así: tiene su propio cliente y hay que adaptarlo. De las que faltan, 6 son de reglas del repo y no
+El organizador caótico no se corrió así: tiene su propio cliente y lo adapta `Z1`. De las que faltan, 6 son de reglas del repo y no
 hablan con un servidor, y una de privacidad espera un flujo que dura 30 minutos si no se le acorta el tiempo por dentro. **Las 7 que fallan y las otras 2 cambian una pieza de Python por dentro.** `Z1` las adapta o les escribe su par en TypeScript:
 
 | Prueba | Qué toca |

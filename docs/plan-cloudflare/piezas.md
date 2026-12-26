@@ -28,7 +28,7 @@ git fetch origin debate/futuro-backend && git worktree add ../debate-backend 2e4
 
 | | Qué | De dónde sale | Cuidado | Tamaño |
 |---|---|---|---|---|
-| `Z1` | La suite acepta `JUEZ_URL`, con reloj en `X-Test-Now`, semilla de sorteo en `X-Test-Seed` y limpieza por `TRUNCATE`. Un trabajo de CI la corre contra uvicorn, en seis partes | `tests/conftest.py`, `pruebas/juez/` | la hora falsa vive en un arranque de pruebas, no en `app/`. Las pruebas que tocan piezas internas se marcan `por_dentro` | M |
+| `Z1` | La suite acepta `JUEZ_URL`, con reloj en `X-Test-Now`, semilla de sorteo en `X-Test-Seed` y limpieza por `TRUNCATE`; `JUEZ_PORTADAS_URL` manda lo portado al piloto. El organizador caótico acepta una dirección de afuera. Un trabajo de CI la corre contra uvicorn, en seis partes | `tests/conftest.py`, `tests/chaos/`, `pruebas/juez/` | la hora falsa vive en un arranque de pruebas, no en `app/`. Las pruebas que tocan piezas internas se marcan `por_dentro` | M |
 | `Z2` | Orden fijo en `bracket.matches` (ronda, lugar) y `match.round_scores` (número) | `app/models.py` | es contrato: solo fija lo que ya se esperaba | S |
 | `Z3` | argon2 a 19 MiB, 2 vueltas, 1 hilo; al entrar, si el hash es viejo se rehace | `app/services/team.py`, `app/api/auth.py` | el hash falso para usuarios que no existen también cambia, o el tiempo los delata; mientras queden hashes viejos hay una diferencia chica, y son pocos usuarios. El login pasa a escribir: necesita `commit` | S |
 | `Z4` | Copia diaria cifrada en R2 y un guion que la restaura | `.github/workflows/` | necesita a Pacha: conexión, depósito y clave. Lo programado solo corre desde `main`: la primera copia y su restauración se hacen a mano, y un PR con solo ese archivo va directo a `main`. Si hay datos reales en `dev`, también se copia. Cierra `R12` | M |
@@ -45,9 +45,10 @@ git fetch origin debate/futuro-backend && git worktree add ../debate-backend 2e4
 | | Qué | De dónde sale | Cuidado | Depende de | Tamaño |
 |---|---|---|---|---|---|
 | `P0` | El esqueleto `ts/`: entradas de Worker y Node, `platform.ts`, errores, transacción, tipos de la base, `lint` y CI | `diseno.md`, prototipo del debate | aquí se fijan las reglas para todos: que sea poco código. Lleva la prueba de que nada fuera de `entry/worker.ts` conoce a Cloudflare | `Z1` | L |
-| `P1` | `list_categories` y `create_round_score`, del prototipo a la estructura nueva | `debate/prototipos/typescript/`, `scoring.py`, `brackets.py`, `categories.py` | trae las reglas de avance de llave que usan `M1` y `A5` | `P0` | M |
-| `P2` | El resumen por torneo, portado de `Z8` | `Z8` | sin token, antes del Pesaje da 403 | `P0`, `Z8` | S |
-| `P3` | `ts/sql/role.sql`, publicar el piloto y correr `R1` a `R9`. Deja un informe | `riesgos.md`, `diseno.md` | solo con el sí de Pacha y su acceso. Datos inventados. La ruta de prueba de contraseñas no pasa a `dev` | `P1`, `P2`, `Z3` | M |
+| `P1` | Quién pregunta: token del equipo, token opcional, Firebase, qué se ve de un `draft` y quién ve inscritos | `auth.py`, `firebase_auth.py`, `access.py`, `team.py` | un token inválido da 401 también en lo público; uno de Firebase ahí se verifica y vale como nadie, y para cargar un round da 403; `status` calculado. CORS y barra final | `P0` | M |
+| `P2` | `create_round_score`, del prototipo a la estructura nueva, y `list_categories` | `debate/prototipos/typescript/`, `scoring.py`, `brackets.py`, `categories.py` | trae las reglas de avance de llave que usan `M1` y `A5`. De categorías el prototipo solo da la consulta: faltan el token, los torneos en `draft`, el 403 de `has_registrants` y los filtros `grade_group_id`, `gender` y `discipline` | `P1` | M |
+| `P3` | El resumen por torneo, portado de `Z8` | `Z8` | sin token, antes del Pesaje da 403 | `P1`, `Z8` | S |
+| `P4` | `ts/sql/role.sql`, publicar el piloto y correr `R1` a `R9`. Deja un informe | `riesgos.md`, `diseno.md` | solo con el sí de Pacha y su acceso. Datos inventados. La ruta de prueba de contraseñas no pasa a `dev` | `P2`, `P3`, `Z3` | M |
 
 ## Etapa 2 · la puerta
 
@@ -59,11 +60,10 @@ git fetch origin debate/futuro-backend && git worktree add ../debate-backend 2e4
 
 ## Etapa 3 · lecturas públicas
 
-`L0` primero; después, `L1` a `L4` a la vez; `L5`, al final.
+`L1` a `L4` a la vez; `L5`, al final.
 
 | | Operaciones | De dónde sale | Cuidado | Tamaño |
 |---|---|---|---|---|
-| `L0` | Quién pregunta: token del equipo, token opcional, Firebase, qué se ve de un `draft` y quién ve inscritos | `auth.py`, `firebase_auth.py`, `access.py`, `team.py` | un token inválido da 401 también en lo público; uno de Firebase ahí se verifica y vale como nadie; `status` calculado. CORS y barra final | M |
 | `L1` | 9: salud, clubes, torneos, categoría, inscritos, estructura, áreas | `tournaments.py`, `categories.py`, `clubs.py`, `areas.py`, `registrations.py`, `category_structure.py` | en público, un primer pesaje fallido se ve `pending`; los kilos, nunca | M |
 | `L2` | 4: llaves, exhibiciones y un combate | `brackets.py`, `exhibition.py` | una exhibición no tiene categoría; `generated_at` sin `Z` | M |
 | `L3` | 3: podios, ranking y lista de poomsae | `results.py`, `poomsae.py`, `weigh_in.py` | una sola función de medallas; con cinta. El orden del ranking termina en el nombre del club | M |

@@ -35,8 +35,8 @@ puntajes (`README`, «Volver atrás»), así que se vuelve restaurando la copia 
 
 ## 1 · Piloto
 
-**Qué entra:** `P0` a `P3`. El esqueleto de TypeScript, las dos rutas ya portadas en el debate (`list_categories`, `create_round_score`) y el
-resumen por torneo. Se publica en un Worker aparte, `torneos-api-piloto`, con un **proyecto propio de Neon** y datos
+**Qué entra:** `P0` a `P4`. El esqueleto de TypeScript, quién pregunta y qué puede ver, y tres rutas: cargar un round, que ya se portó en el debate;
+la lista de categorías, de la que solo está la consulta; y el resumen por torneo. Se publica en un Worker aparte, `torneos-api-piloto`, con un **proyecto propio de Neon** y datos
 inventados. Kike no se entera.
 
 **Comprobar:** `R1` a `R9` contra lo desplegado. Las que deciden:
@@ -71,8 +71,7 @@ inventados. Kike no se entera.
 
 ## 3 · Lecturas públicas
 
-**Qué entra:** `L0` a `L5`: 21 operaciones, 23 contando la lista de categorías y el resumen. Primero `L0`, quién pregunta y qué puede ver, porque una lectura con
-token de Firebase o vencido también tiene su respuesta. `/live` va al final: es la pieza que más cambia por dentro.
+**Qué entra:** `L1` a `L5`: 21 operaciones, 23 contando la lista de categorías y el resumen. `/live` va al final: es la pieza que más cambia por dentro.
 
 **Comprobar:** el juez y, además, el **repaso**: todas las lecturas de `dev` pedidas a Python y a TypeScript, con todos los ids que
 existen, sin ninguna diferencia (`igualdad.md`). La prueba de privacidad corre contra el piloto.

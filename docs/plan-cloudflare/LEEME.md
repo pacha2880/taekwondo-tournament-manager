@@ -19,7 +19,7 @@ cada paso se prende antes en una puerta aparte, la de las vistas previas, y la e
 
 | # | Etapa | Qué queda al terminar | Se vuelve atrás con |
 |---|---|---|---|
-| 0 | Preparar | en Python: el resumen por torneo, que ya quita la lentitud; copia diaria de la base; la suite lista para juzgar; 0.14.0 publicada | revertir el PR |
+| 0 | Preparar | en Python: el resumen por torneo, que ya quita la lentitud; copia diaria de la base; la suite lista para juzgar; 0.14.0 publicada | revertir el PR; lo publicado, con la copia del día |
 | 1 | Piloto | 3 rutas portadas en Cloudflare, con datos inventados. **Aquí se decide si se sigue** | borrar el Worker |
 | 2 | La puerta en `dev` | todo `dev` pasa por Cloudflare; Python contesta casi todo | `API_URL` a Render |
 | 3 | Lecturas públicas | lo que ve el público sale de TypeScript, `/live` incluido | una variable, por ruta |
@@ -64,7 +64,7 @@ cambian en TypeScript.
 - que `SELECT … FOR UPDATE` funcione por el Hyperdrive real: su documentación no lo nombra;
 - que un pedido cortado a la mitad suelte el bloqueo;
 - que Hyperdrive deje dormir a Neon; si no, el plan gratis no alcanza;
-- cuánto cuesta portar las otras 89 operaciones: solo se portaron dos;
+- cuánto cuesta portar las 91 operaciones: hay una portada, cargar un round, y la consulta de otra;
 - que las contraseñas entren en la memoria de un Worker de verdad.
 
 ## Qué leer
