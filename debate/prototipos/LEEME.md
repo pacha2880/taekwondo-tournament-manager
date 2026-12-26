@@ -23,4 +23,5 @@ Sirven para medir, no para publicar. Escritos durante el debate, algunos con pri
 - `python_worker/` (cuarto debate, P): lo que cambiaría en `app/` para Python Workers (`port.diff`), sin haber corrido allí, y las pruebas por pgbouncer. Espera estar en `/tmp/p-4`.
 - `typescript/objeto/` (réplica de R): la rebanada de Rust llevada a TypeScript dentro del mismo Durable Object. Espera `/tmp/r-4r/ts`.
 - `wasm_python/` (réplica de P): el FastAPI de este repo dentro de Pyodide, en Node, con SQLite y con Postgres por `pg8000`. Espera `/tmp/p-4r`, `npm install` y las ruedas de Pyodide.
-- `copia/corregida/cierre.py` y `cierre_paginas.py`: la comparación de cierre, con cada cambio por separado (`r_cierre.jsonl`). Piden una base molde `tkd_fin_molde` copiada de `tkd`.
+- `copia/corregida/cierre.py`, `cierre_paginas.py` y `cierre_mezcla.py`: la comparación de cierre, con cada cambio por separado (`r_cierre.jsonl`). `final.py` y `final_suave.py` son la primera pasada (`r_final.jsonl`). El
+  bucle de `copia_podio.py` con la base caída se arregló después de medir. Piden una base molde `tkd_fin_molde` copiada de `tkd`.

@@ -77,8 +77,8 @@ def public_reads_from_a_copy(app):
                 if key not in renewals:
                     renewals[key] = asyncio.ensure_future(renew(key, scope, receive))
                     renewals[key].add_done_callback(lambda _: renewals.pop(key))
-                copy = await asyncio.shield(renewals[key])
-                if copy.messages[0]["status"] != 200:
+                previous, copy = copy, await asyncio.shield(renewals[key])
+                if copy is previous or copy.messages[0]["status"] != 200:
                     break
             for message in copy.messages:
                 await send(message)

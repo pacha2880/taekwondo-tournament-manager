@@ -249,7 +249,7 @@ categoría, llave, inscripciones, torneo y podios (`admin/(panel)/categorias/[id
 |---|---|---|---|
 | Hoy | nadie | 65 ms | 249 ms (p95, ya con inscripciones juntas) |
 | Hoy | el panel del admin cada 10 s | **831 y 836 ms** | 1.692 ms (p95) |
-| A lo sumo 3 lecturas a la vez | lo mismo | 92 y 110 ms | 865 ms (p95) |
+| A lo sumo 3 lecturas a la vez (92 ms); además, inscripciones juntas (110 y 865) | lo mismo | 92 y 110 ms | 865 ms (p95) |
 | Resumen e inscripciones juntas | lo mismo | 64 ms | 232 ms (p95) |
 | Copia sobre las 61 llamadas de hoy | 20 páginas públicas por segundo, sin panel | 65 a 77 ms | – |
 | Lo mismo, con inscripciones juntas | 20 páginas por segundo y el panel, que ya usa el resumen, cada 10 s | – | 1.036 ms (**mediana**), 1.285 (p95) |
@@ -258,6 +258,7 @@ categoría, llave, inscripciones, torneo y podios (`admin/(panel)/categorias/[id
 
 - Otros dos agentes lo repitieron con sus guiones, **con la copia puesta**: panel de hoy cada 5 s, 742 y 936 ms al guardar; panel de hoy cada 10 s con 20 páginas públicas por segundo, 878 y 910, y con el resumen 155 y 163.
 - Las filas con inscripciones juntas llevan además la llave cargada con sus rounds en una consulta (`cargas_juntas` en `avance.py`). La comparación de cierre muestra que eso no cambia el resultado.
+- **[M]** El panel con sus 58 llaves servidas por Rust tardó 499 y 544 ms de mediana; con el resumen en Python, 394 y 412 (40 páginas por segundo, dos corridas; sin salida cruda en la rama).
 - **[M]** La copia corta son 68 líneas, 81 con la regla de podios. Sin esa regla mostraba el podio viejo tras la final en todas las pruebas.
 - **[M]** Guardar un round: 50 ms de p50 hoy, **22 con unas 40 líneas que hacen menos viajes**, 16 en Rust. Mismo resultado en 1.500 acciones y 40 pares simultáneos.
 - **[M]** Inscripciones con la carga junta, una línea: de 973 a 44 ms.
@@ -272,7 +273,7 @@ categoría, llave, inscripciones, torneo y podios (`admin/(panel)/categorias/[id
 **[M]** La corrió quien coordina, al final y tras una revisión sin contexto que pidió separar los cambios (`prototipos/copia/corregida/cierre.py`, `cierre_paginas.py` y `r_cierre.jsonl`; la primera pasada, `final.py` y `r_final.jsonl`).
 0,5 CPU, base a 2,4 ms, cuatro mesas. El tiempo es **guardar un round y volver a ver la página**, medido en el servidor. «Resumen» es el resumen usado por la página pública y el panel, más las inscripciones en una sola consulta.
 
-**Una página pública cada 2 s**, que es lo que llegaría si la caché de Vercel absorbe al público:
+**Una página pública cada 2 s, siempre la del torneo.** Es lo que llegaría si todos miran esa página y la caché de Vercel los absorbe. Con gente repartida en llaves distintas llega más, aun con caché perfecta (tabla de abajo):
 
 | Carga | Servidor | Mediana | p95 | CPU del límite | Abrir el panel |
 |---|---|---|---|---|---|
@@ -284,15 +285,26 @@ categoría, llave, inscripciones, torneo y podios (`admin/(panel)/categorias/[id
 | | Resumen, sin copia (2) | 0,18 y 0,18 s | 0,31 y 0,35 s | 62 y 68 % | 0,19 y 0,20 s |
 | | Resumen y copia (3) | 0,17 a 0,19 s | 0,28 a 0,36 s | 59 a 70 % | 0,20 a 0,31 s |
 
-**Más páginas por segundo, con el resumen y sin copia**, carga dura, una corrida cada una:
+**Más páginas por segundo, con el resumen y las inscripciones juntas**, una corrida cada una (19 rounds o menos en la suave). «Mezcla» es 70 % mirando una llave al azar y 30 % la página del torneo; la página de una llave
+no usa el resumen.
 
-| Páginas por segundo que llegan a Python | Mediana | p95 | CPU |
-|---|---|---|---|
-| 2 | 0,18 s | 0,37 s | 74 % |
-| 5 | **1,0 s** | 1,3 s | 99 % |
-| 10 | 2,2 s | 3,3 s | 100 % |
+| Carga de la mesa | Páginas por segundo | Copia | Mediana | CPU |
+|---|---|---|---|---|
+| Suave | 5, solo torneo | no | 0,18 s | 35 % |
+| Suave | 10, solo torneo | no | 0,21 s | 59 % |
+| Suave | 2, mezcla | no | 0,19 s | 30 % |
+| Suave | 5, mezcla | no | 0,21 s | 59 % |
+| Suave | 10, mezcla | no | **8,5 s** | 100 % |
+| Suave | 10, mezcla | **sí** | 0,18 s | 36 % |
+| Dura | 2, solo torneo | no | 0,18 s | 74 % |
+| Dura | 5, solo torneo | no | **1,0 s** | 99 % |
+| Dura | 10, solo torneo | no | 2,2 s | 100 % |
 
-- **Con pocas páginas por segundo la copia no agrega nada.** Hace falta si a Python le llegan más de unas 2 por segundo; con copia aguantó 40 (155 a 158 ms de mediana).
+- **Sin copia, con la carga suave, el límite está entre 5 y 10 páginas por segundo.** Las páginas se refrescan cada 5 s: son entre 25 y 50 personas mirando llaves distintas. Si la caché de Vercel no absorbe nada, son 25 a 50
+  personas mirando cualquier cosa.
+- Los p95 de la carga suave salen de pocas muestras: en estas corridas, el p95 es el peor de 19 rounds y va de 0,43 a 0,79 s cuando no se satura.
+- Las filas «Hoy» duras tienen 16 y 24 rounds y una sola carga del panel terminada por corrida.
+- «Resumen y copia» lleva además la llave cargada con sus rounds en tres de sus cuatro corridas; sin copia y con la llave junta dio p95 de 0,36 y 0,35 s, igual que sin ella.
 - La carga suave también es más pesada que una mesa real, que carga un round cada uno o dos minutos [S].
 - Las p50 de «guardar» en Python van de 50 a 75 ms según la sección: cambian el round (abrir o cerrar un combate), la cantidad de mesas y si el resto de la máquina estaba ocupado.
 
