@@ -1,0 +1,49 @@
+--- a/tests/conftest.py
++++ b/tests/conftest.py
+@@ -3,7 +3,7 @@
+ 
+ import pytest
+ from argon2 import PasswordHasher
+-from fastapi.testclient import TestClient
++import httpx
+ from sqlalchemy import create_engine, select
+ from sqlalchemy.engine import make_url
+ from sqlalchemy.orm import sessionmaker
+@@ -56,9 +56,9 @@
+ 
+     TestingSessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
+     database_survives_between_tests = not is_sqlite
+-    if database_survives_between_tests:
+-        Base.metadata.drop_all(bind=engine)
+     Base.metadata.create_all(bind=engine)
++    with engine.begin() as c:
++        c.exec_driver_sql("truncate " + ", ".join(t.name for t in Base.metadata.sorted_tables) + " restart identity cascade")
+ 
+     def override_get_db():
+         db = TestingSessionLocal()
+@@ -77,6 +77,12 @@
+     engine.dispose()
+ 
+ 
++def TestClient(_app):
++    def stamp(request):
++        request.headers["x-test-now"] = app_clock.utc_now().isoformat()
++    return httpx.Client(base_url=os.environ["JUEZ_URL"], event_hooks={"request": [stamp]}, follow_redirects=True, timeout=30)
++
++
+ @pytest.fixture()
+ def _test_db():
+     engine, TestingSessionLocal = open_test_database()
+--- a/tests/firebase_double.py
++++ b/tests/firebase_double.py
+@@ -12,7 +12,9 @@
+     def __init__(self, project_id: str = PROJECT_ID, kid: str = "clave-de-prueba"):
+         self.project_id = project_id
+         self.kid = kid
+-        self._private_key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
++        import os
++        from cryptography.hazmat.primitives.serialization import load_pem_private_key
++        self._private_key = load_pem_private_key(open(os.environ["DOUBLE_KEY"] + ".priv", "rb").read(), None)
+ 
+     def signing_key(self, kid: str):
+         if kid != self.kid:
