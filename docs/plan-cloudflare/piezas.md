@@ -28,15 +28,15 @@ git fetch origin debate/futuro-backend && git worktree add ../debate-backend 2e4
 
 | | Qué | De dónde sale | Cuidado | Tamaño |
 |---|---|---|---|---|
-| `Z1` | La suite acepta `JUEZ_URL`, con reloj en `X-Test-Now` y limpieza por `TRUNCATE`. Un trabajo de CI la corre contra uvicorn, en seis partes | `tests/conftest.py`, `pruebas/juez/` | la hora falsa vive en un arranque de pruebas, no en `app/`. Las pruebas que tocan piezas internas se marcan `por_dentro` | M |
+| `Z1` | La suite acepta `JUEZ_URL`, con reloj en `X-Test-Now`, semilla de sorteo en `X-Test-Seed` y limpieza por `TRUNCATE`. Un trabajo de CI la corre contra uvicorn, en seis partes | `tests/conftest.py`, `pruebas/juez/` | la hora falsa vive en un arranque de pruebas, no en `app/`. Las pruebas que tocan piezas internas se marcan `por_dentro` | M |
 | `Z2` | Orden fijo en `bracket.matches` (ronda, lugar) y `match.round_scores` (número) | `app/models.py` | es contrato: solo fija lo que ya se esperaba | S |
-| `Z3` | argon2 a 19 MiB, 2 vueltas, 1 hilo; al entrar, si el hash es viejo se rehace | `app/services/team.py`, `app/api/auth.py` | el hash falso para usuarios que no existen también cambia, o el tiempo los delata. El login pasa a escribir: necesita `commit` | S |
-| `Z4` | Copia diaria cifrada en R2 y un guion que la restaura | `.github/workflows/` | necesita a Pacha: conexión, depósito y clave. Cierra `R12` | M |
+| `Z3` | argon2 a 19 MiB, 2 vueltas, 1 hilo; al entrar, si el hash es viejo se rehace | `app/services/team.py`, `app/api/auth.py` | el hash falso para usuarios que no existen también cambia, o el tiempo los delata; mientras queden hashes viejos hay una diferencia chica, y son pocos usuarios. El login pasa a escribir: necesita `commit` | S |
+| `Z4` | Copia diaria cifrada en R2 y un guion que la restaura | `.github/workflows/` | necesita a Pacha: conexión, depósito y clave. Lo programado solo corre desde `main`: la primera copia y su restauración se hacen a mano, y un PR con solo ese archivo va directo a `main`. Si hay datos reales en `dev`, también se copia. Cierra `R12` | M |
 | `Z5` | `openapi.json` guardado y una prueba que avisa si cambia | `tests/test_api_docs.py` | actualizarlo tiene que ser un comando | S |
 | `Z6` | 422 en lugar de 500 con un cuerpo que no es UTF-8 y sin `Content-Type` | `app/errors.py` | **[M]** reproducido: `POST /matches/1/rounds` con `0xFF 0xFE`. Primero la prueba | S |
 | `Z7` | La foto de `/live` vence al segundo aunque nadie haya escrito por Python | `live_board.py`, `live_stream.py` | **[M]** reproducido: con un cambio hecho por otra conexión, `/live` da `304` con lo viejo. Una foto igual conserva su `ETag` y no manda eventos | S |
 | `Z8` | El resumen por torneo, `get_tournament_progress` | `debate/prototipos/copia/corregida/avance.py` | acordar antes nombre y campos con Kike. Sus números tienen que ser los de `bracketStats` de su web: lo prueba un torneo sembrado | S |
-| `C1` | Publicar la 0.14.0 y todo lo de arriba (`/release`) | skill `release` | une Pacha. Migra la base de producción: antes, una copia | S |
+| `C1` | Publicar la 0.14.0 y todo lo de arriba (`/release`) | skill `release` | el merge es de Pacha. Migra la base de producción: antes, una copia | S |
 
 `Z1` a `Z8` van a la vez, salvo que `Z2` va antes de creerle a `Z1` en llaves. `C1`, al final.
 
@@ -53,8 +53,8 @@ git fetch origin debate/futuro-backend && git worktree add ../debate-backend 2e4
 
 | | Qué | De dónde sale | Cuidado | Tamaño |
 |---|---|---|---|---|
-| `D1` | La puerta: lista de portadas, `RUTAS_A_PYTHON`, reenvío y `X-Atendio` | `pruebas/puerta/` | el flujo de `/live/stream` no se junta; el 307 de la barra final no se sigue; Render dormido tarda hasta un minuto y la puerta espera | M |
-| `D2` | `dev` en su proyecto de Neon, con su rol; y `torneos-api-dev`: CI que publica, prueba y deshace | `diseno.md` | mover la base corta a `dev` unos minutos: avisar a Kike. Permiso mínimo: publicar Workers de esa cuenta | M |
+| `D1` | La puerta: lista de portadas, `RUTAS_A_PYTHON`, reenvío, `X-Atendio` y registro. Una lista por ambiente | `pruebas/puerta/` | el flujo de `/live/stream` no se junta; el 307 de la barra final no se sigue; Render dormido tarda hasta un minuto y la puerta espera | M |
+| `D2` | `dev` en su proyecto de Neon, con su rol; `torneos-api-previa` y `torneos-api-dev`: CI que publica, prueba y deshace; la dirección propia, si hay dominio; y los avisos de `5xx` y de gasto | `diseno.md` | mover la base corta a `dev` unos minutos: avisar a Kike. La rama vieja queda intacta dos semanas, y volver es devolver `DATABASE_URL`. Permiso mínimo: publicar Workers de esa cuenta | M |
 | `D3` | Los gemelos y el repaso | `igualdad.md`, `debate/prototipos/typescript/dos.py`, `tests/simulation/` | el repaso no guarda valores | L |
 
 ## Etapa 3 · lecturas públicas
@@ -108,10 +108,16 @@ A la vez, salvo `M6`, que espera a `L3` (quién ganó sin pelear) y a la cola de
 
 | | Qué | Quién |
 |---|---|---|
-| `C2` | Publicar con Python lo último de `dev`, pasar los datos reales y apuntar el sitio al Render de producción | Pacha une a `main` y dice qué datos; Kike cambia `API_URL` |
+| `C2` | Publicar con Python lo último de `dev`, pasar los datos reales y apuntar el sitio al Render de producción | Pacha hace el merge a `main` y dice qué datos; Kike cambia `API_URL` |
 | `C3` | Crear lo de producción, repaso, nota de cierres y cambio, con la lista de `etapas.md` | Pacha y Kike, con un agente |
 
+**Los datos de `C2`.** Si nada de `dev` es real, no hay nada que pasar. Si algo lo es, un guion lo lleva de una base a la otra con ids nuevos: clubes,
+cuentas, atletas, torneos y lo que cuelga de ellos. Lo que ya exista se reconoce por nombre del club, CI y `firebase_uid`. Los usuarios del equipo se crean a
+mano. Se ensaya en una copia de producción, se cuentan filas y Pacha mira tres torneos antes de hacerlo de verdad. Tamaño L.
+
 ## Etapa 8 · cierre
+
+En este orden: `F1`, `F3`, el cambio de Kike, `F2` y `F4`.
 
 | | Qué | Cuidado | Tamaño |
 |---|---|---|---|
@@ -124,12 +130,12 @@ A la vez, salvo `M6`, que espera a `L3` (quién ganó sin pelear) y a la cola de
 
 | Cuándo | Pacha | Kike |
 |---|---|---|
-| Ahora | contestar las nueve decisiones de `LEEME.md` | nada |
-| Etapa 0 | la clave y la conexión de las copias, un depósito en R2, y unir a `main` | opinar sobre los campos del resumen y usarlo en sus tres páginas |
+| Ahora | contestar las nueve decisiones de `LEEME.md`, sobre todo si hay un torneo cerca y si algo de `dev` es real | nada |
+| Etapa 0 | la clave y la conexión de las copias, un depósito en R2, y el merge a `main` | opinar sobre los campos del resumen y usarlo en sus tres páginas |
 | Etapa 1 | activar Workers Paid, crear el proyecto de Neon y dar el permiso de publicar | nada |
-| Etapa 2 | los secretos de `dev` y el proyecto nuevo de Neon | cambiar `API_URL` en *Preview* y, una semana después, en *Production* |
-| Etapas 3 a 6 | jugar un torneo de prueba al cerrar la 4 y la 5 | avisar si ve algo raro; mirar `X-Atendio` |
-| Etapa 7 | decir qué datos de `dev` son reales, unir a `main`, los secretos de producción y elegir el día | cambiar `API_URL` dos veces: al Render de producción y al Worker |
-| Etapa 8 | apagar Render | cambiar su guion de pruebas `e2e` y las dos direcciones fijas de Render |
+| Etapa 2 | los secretos de `dev` y el proyecto nuevo de Neon | cambiar `API_URL`: la puerta previa en *Preview* y, una semana después, la de `dev` en *Production* |
+| Etapas 3 a 6 | jugar un torneo de prueba al cerrar la 4; correr el repaso en su PC; crear una cuenta de prueba en Firebase para la 6 | un torneo entero en la previa al cerrar la 5; avisar si ve algo raro. En la 6, sus dos direcciones fijas de Render |
+| Etapa 7 | hacer el merge a `main`, los secretos de producción y elegir el día | cambiar `API_URL` dos veces, al Render de producción y al Worker, y quedarse a mano ese día |
+| Etapa 8 | apagar Render | cambiar su guion de pruebas `e2e` por la imagen de `F3` |
 
 Los secretos los pone Pacha en los paneles de Cloudflare, Neon y GitHub. Nunca en un chat, un PR ni una tarea.

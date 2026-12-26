@@ -9,7 +9,9 @@ las de [`riesgos.md`](riesgos.md). Los umbrales son propuestas: conviene fijarlo
 - Se cambia por **grupo de rutas**. La única ruta suelta es cargar un round, que abre el camino en la etapa 2 y toma los mismos bloqueos.
 - **Hasta la etapa 8, un arreglo va en los dos lenguajes** y el juez corre contra los dos. Si no, volver atrás lo perdería. Las funciones
   nuevas de un grupo portado esperan.
-- Lo nuevo se prende primero en las vistas previas de Kike y recién después en su sitio publicado: los dos leen de `dev`.
+- **Hay dos puertas sobre la base de `dev`:** `torneos-api-previa`, para las vistas previas de Kike, y `torneos-api-dev`, para su sitio publicado. Un
+  grupo se prende primero en la previa.
+- El piloto queda vivo hasta el final de la etapa 6: ahí corren las pruebas que necesitan datos inventados o el reloj falso.
 - Lo que falla vuelve a Python primero y se investiga después.
 
 ## 0 · Preparar
@@ -27,7 +29,8 @@ las de [`riesgos.md`](riesgos.md). Los umbrales son propuestas: conviene fijarlo
 - La 0.14.0 y todo esto, publicados en producción (`C1`).
 
 **Comprobar:** la suite pasa igual por dentro y contra un uvicorn aparte.
-**Volver atrás:** revertir el PR que falle. Bajar el costo de las contraseñas no rompe las viejas: cada una lleva escrito el suyo.
+**Volver atrás:** revertir el PR que falle. `C1` es distinto: volver a la 0.10.0 pide `alembic downgrade` y borra las categorías de poomsae con sus
+puntajes (`README`, «Volver atrás»), así que se vuelve restaurando la copia de ese día. Bajar el costo de las contraseñas no rompe las viejas: cada una lleva escrito el suyo.
 **Pasa si:** CI en verde y la copia restaurada tiene las mismas filas que el original.
 
 ## 1 · Piloto
@@ -41,7 +44,7 @@ inventados. Kike no se entera.
 | Prueba | Pasa con |
 |---|---|
 | `R1` Dos celulares, el mismo round, 200 veces, y las 23 pruebas de carreras | siempre un `201` y un `409`, ningún dato perdido |
-| `R2` Cortar un pedido que espera o tiene el bloqueo | el siguiente guarda en menos de 5 s y no queda nada a medias |
+| `R2` Cortar un pedido que espera o tiene el bloqueo | el siguiente guarda, o recibe 503 y guarda al reintentar, antes de 15 s; nada queda a medias |
 | `R3` Guardar un round, medido en el Worker | p95 de 150 ms o menos |
 | `R5` Treinta minutos sin visitas | Neon se duerme |
 
@@ -55,12 +58,12 @@ inventados. Kike no se entera.
 
 ## 2 · La puerta en `dev`
 
-**Qué entra:** `D1` a `D3`. El Worker `torneos-api-dev` recibe todo. Contesta las tres rutas del piloto y pasa el resto al Render de `dev`. El
+**Qué entra:** `D1` a `D3`. Las dos puertas reciben todo. Contesta las tres rutas del piloto y pasa el resto al Render de `dev`. El
 `openapi.json` que sirve es el mismo de hoy, así Kike genera sus tipos igual.
 
 **Antes:** `dev` en su propio proyecto de Neon (decisión 8).
 
-**Kike:** cambia `API_URL` en el ambiente *Preview* de Vercel; una semana después, en *Production*.
+**Kike:** pone la puerta previa en `API_URL` del ambiente *Preview* de Vercel; una semana después, la de `dev` en *Production*.
 
 **Comprobar:** la suite entera pasa a través de la puerta; el `e2e` de Kike pasa contra una puerta local; `/live/stream` llega entero.
 **Volver atrás:** Kike devuelve `API_URL` a `https://taekwondo-tournament-manager-dev.onrender.com`. Las tres rutas siguen en Python.
@@ -72,7 +75,7 @@ inventados. Kike no se entera.
 token de Firebase o vencido también tiene su respuesta. `/live` va al final: es la pieza que más cambia por dentro.
 
 **Comprobar:** el juez y, además, el **repaso**: todas las lecturas de `dev` pedidas a Python y a TypeScript, con todos los ids que
-existen, sin ninguna diferencia (`igualdad.md`). La prueba de privacidad corre contra lo desplegado.
+existen, sin ninguna diferencia (`igualdad.md`). La prueba de privacidad corre contra el piloto.
 **Volver atrás:** `RUTAS_A_PYTHON=get_bracket,…` en la configuración, y publicar. No hay datos que deshacer.
 **Pasa si:** repaso con cero diferencias y `R10` (300 pantallas en vivo) con p95 de 2 s o menos.
 
@@ -85,7 +88,8 @@ error cambia quién gana.
 contra Python y contra TypeScript, en dos bases, con las mismas respuestas y las mismas tablas al final.
 **Volver atrás:** `RUTAS_A_PYTHON`. Las dos versiones escriben las mismas filas con los mismos bloqueos, así que se puede volver en
 medio de un torneo de prueba, y se ensaya una vez.
-**Pasa si:** gemelos sin diferencias en 1.000 partidas, y Pacha juega un torneo chico de prueba en `dev` desde dos celulares.
+**Pasa si:** gemelos sin diferencias en 1.000 partidas, y Pacha juega un torneo chico de prueba desde dos celulares.
+La web no usa todavía la cola, la inspección, poomsae ni la premiación: esas 14 operaciones se juegan con un guion o desde `/docs`.
 
 ## 5 · Administración
 
@@ -93,7 +97,7 @@ medio de un torneo de prueba, y se ensaya una vez.
 
 **Comprobar:** lo mismo que en la 4, más los sorteos con cinta (`igualdad.md`) e iniciar un torneo de 300 inscritos en 3 s o menos.
 **Volver atrás:** `RUTAS_A_PYTHON`. Un torneo iniciado por TypeScript lo sigue Python sin saberlo: son las mismas tablas.
-**Pasa si:** Kike hace un torneo entero en `dev`, de crear a finalizar, sin tocar Python (lo dice la cabecera `X-Atendio`).
+**Pasa si:** Kike hace un torneo entero en la previa, de crear a finalizar, y el registro de la puerta muestra que Python solo contestó el login.
 
 ## 6 · Identidad, cuentas y correos
 
@@ -101,18 +105,22 @@ medio de un torneo de prueba, y se ensaya una vez.
 Al final Python ya no recibe nada.
 
 **Comprobar:** `R8` otra vez, ahora con el login de verdad, `R11` (el correo sale en un minuto y Neon duerme) y una cuenta real de Firebase de prueba.
-**Volver atrás:** `RUTAS_A_PYTHON`. El vigilante de Python sigue encendido hasta que el nuevo mande un correo de prueba: los dos pueden
-convivir, porque el bloqueo de fila hace que cada correo salga una vez.
+**Volver atrás:** `RUTAS_A_PYTHON`. La nota del próximo cierre la pone la puerta, conteste quien conteste, así que el correo sale igual. El vigilante de
+Python sigue encendido hasta que el nuevo mande uno de prueba: pueden convivir, porque el bloqueo de fila hace que cada correo salga una vez.
 **Aviso:** desde la etapa 5 el Render de `dev` recibe pocos pedidos y se duerme, y con él su vigilante. Los correos de `dev` pueden atrasarse hasta
 que entre `I3`.
+**Antes de apagar el Render de `dev`:** Kike cambia sus dos direcciones fijas (`DEFAULT_API_URL` y `api:types`), y esa semana no entra ninguna
+migración, porque las corre ese contenedor.
 **Pasa si:** el sitio pasa una semana con el Render de `dev` **apagado**.
 
 ## 7 · Producción
 
 Son dos cambios, y se hacen separados para saber cuál falló.
 
-**Primero, los datos.** Se publica con Python lo último de `dev` (`C2`), se pasa a producción lo que Pacha diga que es real, y Kike apunta el
-sitio a `https://taekwondo-tournament-manager.onrender.com`. Se deja unos días. Volver atrás: la dirección de `dev`.
+**Primero, los datos** (`C2`). Se publica con Python lo último de `dev`, se pasa a producción lo que Pacha diga que es real, y Kike apunta el
+sitio a `https://taekwondo-tournament-manager.onrender.com`. Se deja unos días.
+**Volver atrás:** la dirección de `dev`, **solo hasta la primera inscripción real**. Después, lo escrito en producción no está en `dev`: se arregla
+adelante.
 
 **Después, el servidor** (`C3`), sin torneo cerca y con una copia de la base hecha ese día:
 
@@ -121,8 +129,10 @@ sitio a `https://taekwondo-tournament-manager.onrender.com`. Se deja unos días.
 2. Correr el repaso contra producción, sin token y como admin. Así solo lee.
 3. Anotar el próximo cierre de los torneos que ya estén abiertos: los abrió Python y nadie lo anotó.
 4. Probar por la dirección nueva: `/health`, entrar, ver un torneo.
-5. Kike cambia `API_URL` y publica.
-6. Mirar una hora los errores.
+5. Kike cambia `API_URL` y publica. Se queda a mano ese día: volver atrás depende de él.
+6. Poner `CLOSING_EMAILS_WATCHER=off` en el Render de respaldo. Si queda despierto consultando cada minuto, agota Neon hacia el día 17. Al volver
+   atrás se enciende de nuevo.
+7. Mirar una hora los errores.
 
 **Volver atrás:** Kike devuelve `API_URL` a la dirección de Render de producción. Render queda encendido y con la misma base **hasta que termine un torneo real sin
 problemas**, y en ese tiempo todo arreglo va en los dos y no entra ninguna función nueva.

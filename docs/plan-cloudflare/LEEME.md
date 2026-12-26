@@ -13,7 +13,7 @@ mudanza en `app/`.** Sale del debate de la rama `debate/futuro-backend`, comprob
 
 **Ojo:** el sitio publicado de Kike lee hoy del backend **`dev`**, no del de producción
 ([su README](https://github.com/ArtesanoWeb/taekwondo-tournament-web#despliegue)). O sea que lo que se prenda en `dev` lo ve el público. Por eso
-cada paso pasa antes por las vistas previas, y la etapa 7 muda también los datos, no solo el servidor.
+cada paso se prende antes en una puerta aparte, la de las vistas previas, y la etapa 7 muda también los datos, no solo el servidor.
 
 ## Etapas
 
@@ -49,10 +49,10 @@ Detalle de cada una, con cómo se comprueba y qué condición deja pasar: [`etap
 | 3 | ¿Se congelan las reglas nuevas? | **Por grupo:** lo ya portado no recibe funciones nuevas hasta después de la etapa 7. Un arreglo va en los dos lenguajes, para que volver atrás no lo pierda |
 | 4 | ¿Se publica la 0.14.0 con Python antes de la etapa 2? | **Sí.** Producción está en 0.10.0 y `main` va muy atrás: así hay de dónde sacar un arreglo urgente, y el día del cambio se cambia una sola cosa |
 | 5 | ¿Dirección propia para la API (`api.` más un dominio suyo)? | **Sí, si tiene dominio.** Con ella, ir a Amazon después no le cambia nada a Kike. Si no, sirve la de `workers.dev` |
-| 6 | ¿Con qué datos se juega el torneo: los de producción o los de `dev`? | **Los de producción.** `dev` se borra y se siembra. Pero hoy el sitio publicado muestra los de `dev`: hay que ver si algo de ahí es real y pasarlo |
+| 6 | ¿Con qué datos se juega el torneo: los de producción o los de `dev`? | **Los de producción.** `dev` se borra y se siembra. Pero hoy el sitio publicado muestra los de `dev`. **Conviene saber ya si algo de ahí es real:** pasarlo es una tarea aparte (`C2`) y necesita su copia desde ahora |
 | 7 | Workers Paid, 5 USD al mes por cuenta | **Sí, desde el piloto.** El gratis da 10 ms de CPU por pedido y una contraseña necesita unos 80. Quizá ya lo pague por otro proyecto |
-| 8 | ¿Se separa `dev` en su propio proyecto de Neon? | **Sí, antes de la etapa 2.** Hoy es una rama, y las 100 horas gratis se cuentan por proyecto: `dev` puede dejar sin base a producción **[L]** ([Neon](https://neon.com/docs/introduction/plans)) |
-| 9 | ¿Quién guarda la clave de las copias? | **Pacha,** fuera del repo y de Cloudflare. Hay datos de menores |
+| 8 | ¿Se separa `dev` en su propio proyecto de Neon? | **Sí, antes de la etapa 2.** Hoy es una rama, y las 100 CU-horas gratis se cuentan por proyecto: `dev` puede dejar sin base a producción **[L]** ([Neon](https://neon.com/docs/introduction/plans)) |
+| 9 | ¿Quién guarda la clave de las copias? | **Pacha,** fuera del repo, que es público, y de Cloudflare. Hay datos de menores |
 
 Las cuatro dudas marcadas **A** en `docs/BACKLOG.md` no bloquean la mudanza, pero conviene cerrarlas antes de la etapa 4: después se
 cambian en TypeScript.

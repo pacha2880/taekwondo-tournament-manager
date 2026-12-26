@@ -60,7 +60,9 @@ de un atleta. Las cintas se guardan chicas, unas 500 por regla, y se generan de 
 ## Los gemelos
 
 Se parte de dos bases iguales y una secuencia al azar del simulador. Cada acción va a los dos, se comparan las respuestas y, al final, las
-tablas fila por fila. Los sorteos usan la misma semilla de cinta; las horas, el mismo `X-Test-Now`.
+tablas fila por fila. Las horas usan el mismo `X-Test-Now`. Para el
+sorteo, `X-Test-Seed` cambia los dados de los dos lados por el mismo generador chico, escrito en Python y en TypeScript: así las llaves salen
+iguales. En Python vive en el arranque de pruebas (`Z1`), no en `app/`.
 
 El debate ya tiene uno para rounds y retiros (`debate/prototipos/typescript/dos.py`): 301 pedidos, ninguno distinto. Hay que extenderlo al resto.
 

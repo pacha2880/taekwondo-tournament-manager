@@ -56,7 +56,8 @@ ts/src/
 - Una lista en el código dice qué operaciones están portadas. La variable `RUTAS_A_PYTHON` devuelve las que nombre.
 - Reenvía método, ruta, consulta, cabeceras y cuerpo tal cual, sin seguir redirecciones, y pasa el flujo de `/live/stream` sin
   juntarlo.
-- Suma `X-Atendio: ts` o `python` a cada respuesta.
+- Suma `X-Atendio: ts` o `python` a cada respuesta y lo anota en el registro. En el sitio no se ve, porque la API la llama Vercel.
+- Es la que anota el próximo cierre después de las rutas que lo mueven, conteste TypeScript o Python.
 - Pasa el `openapi.json` de Python hasta la etapa 6. El que genera TypeScript se compara en el CI, pero no se publica antes.
 - **[M]** Un boceto de 25 líneas pasó 61 pruebas de API con los rounds en TypeScript y el resto en Python, en Node y en `workerd`, y las 23 de
   carreras (`pruebas/puerta/`).
@@ -184,7 +185,7 @@ agotaría Neon gratis hacia el día 17.
 4. Cada seis horas revisa la base de todos modos, por si la nota se perdió.
 
 KV puede tardar hasta un minuto en mostrar lo recién escrito **[S]**: el correo de un cierre a mano podría salir a los dos minutos. `R11` lo mide.
-Las notas las pone `I3` en las rutas de `A4`; hasta entonces trabaja el vigilante de Python.
+Las notas empiezan con `I3`; hasta entonces trabaja el vigilante de Python.
 
 El cron corre en cualquier lugar, así que llama al propio Worker por un *service binding* para ejecutarse cerca de la base **[L]**. En Amazon
 son EventBridge y un parámetro guardado.
@@ -194,7 +195,8 @@ son EventBridge y un parámetro guardado.
 | Ambiente | Worker | Base | Quién lo usa |
 |---|---|---|---|
 | Local y CI | Node y `workerd` | Postgres 16 | nosotros |
-| Piloto | `torneos-api-piloto` | proyecto aparte de Neon, inventado | nosotros |
+| Piloto, hasta la etapa 6 | `torneos-api-piloto` | proyecto aparte de Neon, inventado; la base se llama `piloto_test`, para que la suite acepte limpiarla | nosotros |
+| Previa | `torneos-api-previa` | la misma que `dev` | las vistas previas de Kike |
 | Dev | `torneos-api-dev` | la de `dev`, en su propio proyecto | Kike y, hasta la etapa 7, **el sitio publicado** |
 | Producción | `torneos-api` | la de producción | el sitio publicado, desde la etapa 7 |
 
@@ -220,11 +222,12 @@ Volver a una versión anterior es `wrangler rollback`, hasta cien versiones atr�
 | Conexión a Neon | dentro de Hyperdrive; el Worker no la ve | Pacha |
 | Permiso para publicar, solo de Workers | GitHub Actions | Pacha |
 | Copias: conexión **de solo lectura** a producción y permiso de escribir en ese único depósito de R2 | GitHub Actions | Pacha |
+| Para el repaso: conexión de solo lectura y un token de admin | se corre en la PC de Pacha, con su `.env`; no van a GitHub | Pacha |
 | Clave pública de las copias | el repo | Pacha genera el par y guarda la privada |
 | Migraciones desde la etapa 8: conexión del dueño de las tablas | GitHub Actions, en un ambiente que pide la aprobación de Pacha | Pacha |
 
-**Dos llaves de prueba, solo con `APP_ENV=test` o `piloto`:** el reloj falso del juez (`X-Test-Now`) y una clave pública de Firebase inventada
-(`FIREBASE_TEST_JWK`). Con `staging` o `production` el Worker responde 500 a todo si alguna está puesta, y el CI no lo publica: la segunda dejaría
+**Tres llaves de prueba, solo con `APP_ENV=test` o `piloto`:** el reloj falso del juez (`X-Test-Now`), la semilla del sorteo (`X-Test-Seed`) y una clave
+pública de Firebase inventada (`FIREBASE_TEST_JWK`). Con `staging` o `production` el Worker responde 500 a todo si alguna está puesta, y el CI no lo publica: la última dejaría
 entrar a cualquiera como otra cuenta.
 
 ## Observabilidad
@@ -233,13 +236,15 @@ entrar a cualquiera como otra cuenta.
   nombre, CI ni correo.
 - **Apagar los registros automáticos** (`invocation_logs: false`): guardan la dirección completa con su consulta **[L]**
   ([registros](https://developers.cloudflare.com/workers/observability/logs/workers-logs/)), y `GET /athletes?q=` lleva nombres y CI de menores.
-- Un aviso por correo si hay `5xx`, y un tope de gasto en la cuenta.
+- Un aviso por correo si hay `5xx` y otro por gasto. **Sin tope de gasto:** al llegar a él, Cloudflare apaga los Workers de toda la cuenta **[L]**
+  ([gasto](https://developers.cloudflare.com/billing/manage/spend-management/)), y sería justo un día de torneo. Los crea `D2`.
 - Incluye 50 GB al mes y 7 días guardados **[L]**.
 
 ## Copias
 
 Neon gratis solo vuelve 6 horas atrás **[L]** ([precios](https://neon.com/pricing)). Un trabajo diario de GitHub Actions vuelca la base, la cifra
-con la clave pública y la guarda en R2, privada, treinta días. Una vez al mes se restaura en una base vacía y se cuentan las filas.
+con la clave pública y la guarda en R2, privada, treinta días. El repo es público: el trabajo no imprime ni adjunta nada. GitHub corre lo programado
+solo desde `main` y lo apaga tras 60 días sin actividad, así que también avisa si falta la copia del día. Una vez al mes se restaura en una base vacía y se cuentan las filas.
 La clave privada no está en GitHub ni en Cloudflare: si se pierde, las copias no sirven.
 
 ## Costos al mes
