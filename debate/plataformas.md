@@ -7,7 +7,7 @@ Leído el 25 de diciembre de 2026 en la documentación oficial. **[L]** leído �
 | | Fijo al mes | Qué da |
 |---|---|---|
 | Render Free | 0 | 0,1 CPU, 512 MB, duerme a los 15 min ([free](https://render.com/docs/free)) |
-| Render Starter | 7 USD | 0,5 CPU, 512 MB, no duerme ([planes](https://render.com/docs/compute-plans), [precios](https://render.com/pricing)) |
+| Render Starter (hoy también `0.5c-512mb`) | 7 USD | 0,5 CPU, 512 MB, no duerme ([planes](https://render.com/docs/compute-plans), [precios](https://render.com/pricing)) |
 | Render, 1 CPU y 2 GB | 25 USD | |
 | Workers Free | 0 | 100.000 pedidos al día, **10 ms de CPU por pedido** ([límites](https://developers.cloudflare.com/workers/platform/limits/)) |
 | Workers Paid | 5 USD por cuenta | 10 M de pedidos y 30 M de ms de CPU al mes; después 0,30 USD por millón y 0,02 USD por millón de ms ([precios](https://developers.cloudflare.com/workers/platform/pricing/)) |
@@ -64,7 +64,7 @@ Leído el 25 de diciembre de 2026, sumado a pedido de Pacha para el cuarto debat
 
 | | Neon Free | Neon Launch | Supabase Free | Supabase Pro | Cloudflare D1 | Durable Object con SQLite |
 |---|---|---|---|---|---|---|
-| Al mes | 0 | por uso, 0,106 USD por CU-hora, sin mínimo | 0 | **25 USD** el primer proyecto, 10 más cada otro | en el plan de 5 USD de Workers | en el mismo plan |
+| Al mes | 0 | por uso, 0,106 USD por CU-hora, sin mínimo | 0 | **25 USD** el primer proyecto, 10 más cada otro | gratis con topes diarios, o en el plan de 5 USD de Workers | igual: 100.000 pedidos al día gratis |
 | Duerme | a los 5 min, despierta en cientos de ms | igual, se puede apagar | se **pausa** tras una semana con poca actividad | no | no aplica | no aplica |
 | Tope de cómputo | 100 CU-hora al mes por proyecto; al pasarse se suspende | no | CPU compartida, 0,5 GB, sin tope de horas | CPU compartida, 1 GB | un hilo por base | un hilo por objeto |
 | Tamaño | 1 GB | por uso | 500 MB | 8 GB | 10 GB (500 MB gratis) | 10 GB |

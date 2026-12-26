@@ -28,6 +28,7 @@ Escribe quien coordina. La mudanza se da por hecha; si conviene, lo contesta `..
 
 ## Lo que quedó flojo
 
+- T agregó una advertencia que vale para cualquier camino: Neon gratis solo vuelve 6 horas atrás; con datos de menores hace falta una copia diaria aparte, o un plan pago.
 - Nadie desplegó nada. `FOR UPDATE` por el Hyperdrive real es la duda más grande de T.
 - P escribió su réplica en dos partes: la primera sesión se cortó después de medir y otra, sin contexto, retomó sus salidas. No repitió la suite en WebAssembly.
 - T y R comparten reglas (las 53 líneas de TypeScript de la vuelta 2). Un error ahí engañaría a las dos.

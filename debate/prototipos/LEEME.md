@@ -13,7 +13,8 @@ Sirven para medir, no para publicar. Escritos durante el debate, algunos con pri
 - `copia/` (vuelta 3, A): 68 líneas que guardan un momento cada respuesta pública (`copia.py`) y sus medidas (`corre.py`, `r.jsonl`; `r1.jsonl` es de versiones anteriores). Espera estar en `/tmp/a-3`.
 - `rust_todo/` (vuelta 3, B): validador del OpenAPI y poomsae, podios y ranking en Rust, con la suite corriendo contra los dos (`suite.sh`). Espera estar en `/tmp/b-3`.
 - `objeto/` (vuelta 3, C): un Durable Object por torneo, con copia a Postgres. Espera estar en `/tmp/c-3`.
-- `copia/corregida/` (réplica de A): la copia que no guarda podios viejos y el resumen por categoría (`avance.py`), con la carga del admin y la recarga de la mesa. Espera estar en `/tmp/a-3r`.
+- `copia/corregida/` (réplica de A): la copia que no guarda podios viejos (`copia_podio.py`; la de la carpeta de arriba **sí los muestra viejos**), el resumen por categoría (`avance.py`), la carga del admin y la recarga de la
+  mesa. Espera estar en `/tmp/fin`, con los auxiliares de `../medidas/` y `publico.mjs` de `copia/`.
 - `panel/` (réplica de B): el panel del admin y el acta con el podio viejo. `guardar_rapido/` (réplica de C): el guardado con menos viajes y la copia de un solo torneo. Esperan `/tmp/b-3r` y `/tmp/c-3r`, con los
   auxiliares de `../medidas/` y `../copia/`.
 - `typescript/` (cuarto debate, T): `POST /matches/{id}/rounds` y categorías en TypeScript con `pg`; `pileta.mjs` imita a Hyperdrive. Espera estar en `/tmp/t-4`.
@@ -22,4 +23,4 @@ Sirven para medir, no para publicar. Escritos durante el debate, algunos con pri
 - `python_worker/` (cuarto debate, P): lo que cambiaría en `app/` para Python Workers (`port.diff`), sin haber corrido allí, y las pruebas por pgbouncer. Espera estar en `/tmp/p-4`.
 - `typescript/objeto/` (réplica de R): la rebanada de Rust llevada a TypeScript dentro del mismo Durable Object. Espera `/tmp/r-4r/ts`.
 - `wasm_python/` (réplica de P): el FastAPI de este repo dentro de Pyodide, en Node, con SQLite y con Postgres por `pg8000`. Espera `/tmp/p-4r`, `npm install` y las ruedas de Pyodide.
-- `copia/corregida/final.py` y `final_suave.py`: la comparación de cierre entre hoy y lo recomendado (`r_final.jsonl`).
+- `copia/corregida/cierre.py` y `cierre_paginas.py`: la comparación de cierre, con cada cambio por separado (`r_cierre.jsonl`). Piden una base molde `tkd_fin_molde` copiada de `tkd`.

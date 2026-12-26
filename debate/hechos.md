@@ -151,11 +151,11 @@ Tiempo de respuesta (p50) según lo lejos que esté la base:
 
 **[C, M]** 91 operaciones en 65 rutas, 7.550 líneas en `app/` (3.411 en `services/`), 18 migraciones y 13.316 líneas de pruebas. 47 líneas de `app/` tocan bloqueos de filas o de torneo.
 
-- La suite (475 pasan, 32 se saltan en SQLite; 3 min 8 s aquí) usa `TestClient` y **parchea módulos de Python** (reloj, sorteo, claves de Firebase, sesiones). Sirve de oráculo para otro lenguaje solo la
+- *(Corregido en la sección 14: la suite sirve de juez más de lo que dice esta línea.)* La suite (475 pasan, 32 se saltan en SQLite; 3 min 8 s aquí) usa `TestClient` y **parchea módulos de Python** (reloj, sorteo, claves de Firebase, sesiones). Sirve de oráculo para otro lenguaje solo la
   parte que habla HTTP: el simulador y sus invariantes, que por regla no importan `app`, pero que hoy corren en el mismo proceso.
 - El OpenAPI es el contrato: de ahí salen los tipos de Kike. Textos, `operationId`, tags y los `422` en español habría que reproducirlos.
 - En memoria del proceso viven la versión, la caché y el sondeo de `/live`, y el vigilante de correos (`app/services/live_board.py`, `live_stream.py`, `closing_emails.py`).
-- El ritmo del proyecto es alto: 401 commits desde el 25/10 en esta rama y seis versiones menores en un mes (0.8.0 a 0.14.0 entre el 24/11 y el 16/12).
+- El ritmo del proyecto es alto: 356 commits desde el 25/10 en esta rama (401 desde el principio) y seis versiones menores en un mes (0.8.0 a 0.14.0 entre el 24/11 y el 16/12).
 - Producción está en 0.10.0 y `dev` lleva 0.11.0 a 0.14.0 sin publicar.
 
 ## 8. Guardar un round mientras el público mira
@@ -196,7 +196,7 @@ curso rehecha cada 2 s. «Fila aparte» es que las escrituras no esperan detrás
   Quien coordina lo repitió quitando el de `record_round`: lo marcó. No ve un estado revisado antes de bloquear ni lo que las pruebas no ejecutan.
 - **[C]** 41 de los 50 endpoints de escritura llegan a un bloqueo; los otros 9 son login, clubes, cuentas, usuarios del equipo y crear torneo.
 - **[M]** Memoria del proceso en nativo: 86 MB al importar, 116 tras usar 18 rutas, 150 a 159 en un inicio de sesión del equipo (argon2 pide 64 MiB), 13 MB el prototipo de Rust.
-- **[M]** Solo 5 de los 52 archivos `test_*.py` no dependen de piezas internas de la app: el resto no sirve tal cual como oráculo para otro lenguaje.
+- *(Corregido en la sección 14.)* **[M]** Solo 5 de los 52 archivos `test_*.py` no dependen de piezas internas de la app: el resto no sirve tal cual como oráculo para otro lenguaje.
 
 ## 11. Cuando muchas páginas llegan a Python
 
@@ -251,11 +251,13 @@ categoría, llave, inscripciones, torneo y podios (`admin/(panel)/categorias/[id
 | Hoy | el panel del admin cada 10 s | **831 y 836 ms** | 1.692 ms (p95) |
 | A lo sumo 3 lecturas a la vez | lo mismo | 92 y 110 ms | 865 ms (p95) |
 | Resumen e inscripciones juntas | lo mismo | 64 ms | 232 ms (p95) |
-| Copia sobre las 61 llamadas de hoy | 20 páginas públicas por segundo | 65 a 77 ms | 1.036 ms (**mediana**) |
+| Copia sobre las 61 llamadas de hoy | 20 páginas públicas por segundo, sin panel | 65 a 77 ms | – |
+| Lo mismo, con inscripciones juntas | 20 páginas por segundo y el panel, que ya usa el resumen, cada 10 s | – | 1.036 ms (**mediana**), 1.285 (p95) |
 | Resumen y copia | 20 y 40 páginas por segundo, panel cada 10 s | – | 155 y 158 ms (**mediana**); 273 y 265 (p95) |
 | Resumen sin copia | 40 páginas por segundo | 5.397 y 7.404 ms | – |
 
-- Otro agente lo repitió con sus guiones: panel cada 5 s, 742 y 936 ms al guardar; panel cada 10 s con 20 páginas públicas por segundo, 878 y 910, y con el resumen 155 y 163.
+- Otros dos agentes lo repitieron con sus guiones, **con la copia puesta**: panel de hoy cada 5 s, 742 y 936 ms al guardar; panel de hoy cada 10 s con 20 páginas públicas por segundo, 878 y 910, y con el resumen 155 y 163.
+- Las filas con inscripciones juntas llevan además la llave cargada con sus rounds en una consulta (`cargas_juntas` en `avance.py`). La comparación de cierre muestra que eso no cambia el resultado.
 - **[M]** La copia corta son 68 líneas, 81 con la regla de podios. Sin esa regla mostraba el podio viejo tras la final en todas las pruebas.
 - **[M]** Guardar un round: 50 ms de p50 hoy, **22 con unas 40 líneas que hacen menos viajes**, 16 en Rust. Mismo resultado en 1.500 acciones y 40 pares simultáneos.
 - **[M]** Inscripciones con la carga junta, una línea: de 973 a 44 ms.
@@ -267,17 +269,32 @@ categoría, llave, inscripciones, torneo y podios (`admin/(panel)/categorias/[id
 
 ### La comparación de cierre
 
-**[M]** La corrió quien coordina, al final (`prototipos/copia/corregida/final.py` y `final_suave.py`): hoy contra lo recomendado (resumen, inscripciones juntas y copia con la regla de podios). 0,5 CPU, base a 2,4 ms,
-cuatro mesas, una página pública cada 2 s. El tiempo es **guardar un round y volver a ver la página**.
+**[M]** La corrió quien coordina, al final y tras una revisión sin contexto que pidió separar los cambios (`prototipos/copia/corregida/cierre.py`, `cierre_paginas.py` y `r_cierre.jsonl`; la primera pasada, `final.py` y `r_final.jsonl`).
+0,5 CPU, base a 2,4 ms, cuatro mesas. El tiempo es **guardar un round y volver a ver la página**, medido en el servidor. «Resumen» es el resumen usado por la página pública y el panel, más las inscripciones en una sola consulta.
 
-| Carga | Servidor | Mediana | p95 | CPU del límite | Abrir el panel del admin |
+**Una página pública cada 2 s**, que es lo que llegaría si la caché de Vercel absorbe al público:
+
+| Carga | Servidor | Mediana | p95 | CPU del límite | Abrir el panel |
 |---|---|---|---|---|---|
-| Suave: cada mesa guarda cada 6 s, panel cada 20 s (1 corrida, 29 rounds) | Hoy | 0,78 s | **3,0 s** | 80 % | 5,1 s |
-| | Recomendado | 0,17 s | **0,31 s** | 14 % | 0,33 s |
-| Dura: cada mesa guarda cada segundo, panel cada 10 s (2 corridas) | Hoy | 3,7 y 4,6 s | 4,9 y 9,3 s | 100 % | 10 y 13 s |
-| | Recomendado | 0,17 y 0,19 s | 0,32 y 0,36 s | 62 y 70 % | 0,29 y 0,31 s |
+| Suave: cada mesa guarda cada 6 s, panel cada 20 s | Hoy (2 corridas) | 0,8 y 2,1 s | **3,0 y 5,1 s** | 80 y 94 % | 5,1 y 6,9 s |
+| | Resumen, sin copia (1) | 0,18 s | **0,35 s** | 14 % | 0,28 s |
+| | Resumen y copia (1) | 0,17 s | 0,31 s | 14 % | 0,33 s |
+| Dura: cada mesa guarda cada segundo, panel cada 10 s | Hoy (2) | 3,7 y 4,6 s | 4,9 y 9,3 s | 100 % | 10 y 13 s |
+| | A lo sumo 3 lecturas a la vez, inscripciones juntas (1) | 1,6 s | 3,1 s | 100 % | 5,4 s |
+| | Resumen, sin copia (2) | 0,18 y 0,18 s | 0,31 y 0,35 s | 62 y 68 % | 0,19 y 0,20 s |
+| | Resumen y copia (3) | 0,17 a 0,19 s | 0,28 a 0,36 s | 59 a 70 % | 0,20 a 0,31 s |
 
-La carga suave también es más pesada que una mesa real, que carga un round cada uno o dos minutos [S].
+**Más páginas por segundo, con el resumen y sin copia**, carga dura, una corrida cada una:
+
+| Páginas por segundo que llegan a Python | Mediana | p95 | CPU |
+|---|---|---|---|
+| 2 | 0,18 s | 0,37 s | 74 % |
+| 5 | **1,0 s** | 1,3 s | 99 % |
+| 10 | 2,2 s | 3,3 s | 100 % |
+
+- **Con pocas páginas por segundo la copia no agrega nada.** Hace falta si a Python le llegan más de unas 2 por segundo; con copia aguantó 40 (155 a 158 ms de mediana).
+- La carga suave también es más pesada que una mesa real, que carga un round cada uno o dos minutos [S].
+- Las p50 de «guardar» en Python van de 50 a 75 ms según la sección: cambian el round (abrir o cerrar un combate), la cantidad de mesas y si el resto de la máquina estaba ocupado.
 
 ## 15. Si el backend se muda: lenguaje y base
 

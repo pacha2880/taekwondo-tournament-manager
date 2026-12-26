@@ -46,9 +46,12 @@ def _progress(category_id: int, registrants: int, matches: list | None) -> Categ
     return read
 
 
-def cargas_juntas():
+def cargas_juntas(llave=True):
     original = registrations._select_registrations
     registrations._select_registrations = lambda t: original(t).options(joinedload(Registration.athlete).joinedload(Athlete.club))
+
+    if not llave:
+        return
 
     def with_rounds(db, category_id):
         found = db.scalar(select(Bracket).where(Bracket.category_id == category_id).options(selectinload(Bracket.matches).selectinload(Match.round_scores)))

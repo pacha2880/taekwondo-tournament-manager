@@ -70,6 +70,19 @@ def public_reads_from_a_copy(app):
         if not _is_public_read(scope):
             return await app(scope, receive, send)
         key = scope["path"], scope["query_string"]
+        if scope["path"].endswith(("/podiums", "/ranking")):
+            asked_at = live_board.current_version()
+            copy = copies.get(key)
+            while copy is None or copy.version < asked_at or not copy.is_fresh:
+                if key not in renewals:
+                    renewals[key] = asyncio.ensure_future(renew(key, scope, receive))
+                    renewals[key].add_done_callback(lambda _: renewals.pop(key))
+                copy = await asyncio.shield(renewals[key])
+                if copy.messages[0]["status"] != 200:
+                    break
+            for message in copy.messages:
+                await send(message)
+            return
         copy = copies.get(key)
         if copy is None or not copy.is_fresh:
             if key not in renewals:
