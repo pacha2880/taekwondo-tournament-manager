@@ -39,7 +39,8 @@ Hyperdrive viene incluido: 100.000 consultas al día en Free, sin tope en Paid. 
 - **[L]** El paquete oficial `workers-runtime-sdk` 1.9.7 reemplaza `anyio.to_thread.run_sync` por una llamada directa: los endpoints `def` funcionan, uno por vez dentro del isolate salvo mientras esperan la red.
 - **[L]** Paquetes de `requirements.txt` en [Pyodide 314](https://pyodide.org/en/stable/usage/packages-in-pyodide.html): están SQLAlchemy 2.0.48, psycopg 3.3.5, cryptography 47, argon2, pydantic-core 2.41.5, orjson; no están
   `uvloop`, `httptools`, `watchfiles` ni `greenlet`. Son otras versiones que las fijadas hoy, y Python 3.14 en vez de 3.10.
-- **No se pudo correr aquí:** la red de esta máquina bloquea la descarga de Pyodide (`pyodide-capnp-bin.edgeworker.net`, `index.pyodide.org`). **Todo lo de Python en Workers es leído, nada medido.**
+- **`workerd` con Python no se pudo correr aquí:** la red de esta máquina bloquea su descarga (`pyodide-capnp-bin.edgeworker.net`, `index.pyodide.org`). En el cuarto debate este `app/` sí corrió en Pyodide desde npm, en Node
+  (`hechos.md`, sección 15). **Nada de Python se midió en Cloudflare.**
 - **[S]** La CPU por pedido sería mayor que en Render: WebAssembly suele ser más lento que nativo. Con 10 ms de tope, el plan Free no alcanza ni para la lista de categorías de hoy (11 a 13 ms nativos).
 
 ## Rust en Workers

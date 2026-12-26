@@ -252,7 +252,7 @@ categoría, llave, inscripciones, torneo y podios (`admin/(panel)/categorias/[id
 | A lo sumo 3 lecturas a la vez | lo mismo | 92 y 110 ms | 865 ms (p95) |
 | Resumen e inscripciones juntas | lo mismo | 64 ms | 232 ms (p95) |
 | Copia sobre las 61 llamadas de hoy | 20 páginas públicas por segundo | 65 a 77 ms | 1.036 ms (**mediana**) |
-| Resumen y copia | 20 y 40 páginas por segundo | – | 155 y 158 ms |
+| Resumen y copia | 20 y 40 páginas por segundo, panel cada 10 s | – | 155 y 158 ms (**mediana**); 273 y 265 (p95) |
 | Resumen sin copia | 40 páginas por segundo | 5.397 y 7.404 ms | – |
 
 - Otro agente lo repitió con sus guiones: panel cada 5 s, 742 y 936 ms al guardar; panel cada 10 s con 20 páginas públicas por segundo, 878 y 910, y con el resumen 155 y 163.
@@ -264,3 +264,41 @@ categoría, llave, inscripciones, torneo y podios (`admin/(panel)/categorias/[id
 - **[M]** Portar poomsae, podios y ranking a Rust: 27 minutos hasta correr la suite, 506 de 507 pruebas; un validador de 510 líneas dio la misma respuesta que FastAPI en 14.856 de 14.886 pedidos.
 - **[M]** Corrige la sección 10: de las 467 pruebas fuera del caos, 384 no llaman ni parchean piezas internas. La suite sirve de juez más de lo que se dijo.
 - El arreglo del atasco (sección 4) entró a `dev` en el PR #59, después de estas medidas, con un tope de 12 pedidos con sesión a la vez. Las filas «hoy» ya se midieron con un tope de 12 equivalente.
+
+### La comparación de cierre
+
+**[M]** La corrió quien coordina, al final (`prototipos/copia/corregida/final.py` y `final_suave.py`): hoy contra lo recomendado (resumen, inscripciones juntas y copia con la regla de podios). 0,5 CPU, base a 2,4 ms,
+cuatro mesas, una página pública cada 2 s. El tiempo es **guardar un round y volver a ver la página**.
+
+| Carga | Servidor | Mediana | p95 | CPU del límite | Abrir el panel del admin |
+|---|---|---|---|---|---|
+| Suave: cada mesa guarda cada 6 s, panel cada 20 s (1 corrida, 29 rounds) | Hoy | 0,78 s | **3,0 s** | 80 % | 5,1 s |
+| | Recomendado | 0,17 s | **0,31 s** | 14 % | 0,33 s |
+| Dura: cada mesa guarda cada segundo, panel cada 10 s (2 corridas) | Hoy | 3,7 y 4,6 s | 4,9 y 9,3 s | 100 % | 10 y 13 s |
+| | Recomendado | 0,17 y 0,19 s | 0,32 y 0,36 s | 62 y 70 % | 0,29 y 0,31 s |
+
+La carga suave también es más pesada que una mesa real, que carga un round cada uno o dos minutos [S].
+
+## 15. Si el backend se muda: lenguaje y base
+
+**[M]** Cuarto debate, todo en local. `prototipos/typescript/`, `rust_objeto/`, `python_worker/` y `wasm_python/`.
+
+| Guardar un round, p50 | TypeScript | Rust | Python |
+|---|---|---|---|
+| Con Postgres a 2,4 ms | 27 y 31 ms | 23 y 26 ms (nativo) | 66 y 75 ms hoy; 22 con menos viajes; 130 a 144 en WebAssembly con `pg8000` |
+| Con SQLite en un Durable Object, `workerd` directo | 1,3 y 1,4 ms | 1,4 y 1,4 ms | – |
+
+- **Mismas respuestas.** TypeScript contra Python: 0 distintas en 263 y 301 pedidos de juego. TypeScript contra Rust en el objeto: 0 distintas en 195 lecturas y 705 pedidos.
+- **Líneas.** En el objeto, 334 de TypeScript contra 484 de Rust más 319 de reglas (el Rust incluye además D1 y más reglas).
+- **El olvido de un caso** lo marcan los dos compiladores. TypeScript dejó pasar dos `await` olvidados y una columna mal escrita; los cubren un `lint` y `kysely`.
+- **Python en Workers: corrige lo dicho antes.** Este `app/` corrió en WebAssembly (Pyodide 314 en Node, **no en `workerd` ni en Cloudflare**): mismos bytes que en nativo, 472 de 507 pruebas pasan, 32 se saltan y 3 fallan (una por falta de hilos).
+  Ocupa 75 MB sirviendo y pasa de 128 al reservar los 64 MiB que pide la contraseña del equipo. Gasta de 1,4 a 3,7 veces la CPU nativa: categorías, 20 ms contra 5.
+- **Adaptarlo** toca 4 de los 73 archivos de `app/`, más las contraseñas y quizá el controlador de Postgres. `worker.py` es un boceto: enciende el vigilante de correos en cada pedido.
+- **Un solo objeto para toda la federación** guarda con p95 de 20 a 54 ms hasta 40 páginas de hoy por segundo y cae a 0,6 a 1,2 s con 60. Python no puede leer esa base: el cambio es de una vez. La ida y la vuelta a Postgres se
+  ensayaron: 4.934 filas, ninguna distinta.
+- **Con Postgres se puede convivir:** dos celulares contra TypeScript y dos contra Python sobre el mismo round, 46 de 46 con un solo `201`.
+- **D1 sin control de versión perdió ganadores** en 5 y 4 de 7 pares simultáneos. Con control, 0 de 7, con hasta siete reintentos.
+- **argon2:** 0,45 s en JavaScript, 0,18 s de CPU en Rust, 0,08 nativo. No entra en los 10 ms del plan gratis de Workers.
+- **Supabase, imitado con pgbouncer** (no es su pooler): en modo sesión pasan las 18 migraciones y 58 de 58 pruebas sin tocar el código. En modo transacción con psycopg de fábrica fallan 62 y 65 de 480 operaciones; con
+  `prepare_threshold=None`, ninguna. Mudar la base: volcar 0,4 s y restaurar 0,7 s.
+- **[S] Lo que nadie probó:** `SELECT … FOR UPDATE` a través del Hyperdrive real, la red entre Vercel, Workers y la base, y nada desplegado.

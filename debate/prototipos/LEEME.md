@@ -20,3 +20,6 @@ Sirven para medir, no para publicar. Escritos durante el debate, algunos con pri
 - `rust_objeto/` (cuarto debate, R): todos los datos en un Durable Object con SQLite, en Rust, y la ida y vuelta a Postgres (`py/pasa.py`). Usa las reglas de `reglas_rust/`. Espera estar en `/tmp/r-4`; la clave
   RSA de prueba no se guardó: se genera otra.
 - `python_worker/` (cuarto debate, P): lo que cambiaría en `app/` para Python Workers (`port.diff`), sin haber corrido allí, y las pruebas por pgbouncer. Espera estar en `/tmp/p-4`.
+- `typescript/objeto/` (réplica de R): la rebanada de Rust llevada a TypeScript dentro del mismo Durable Object. Espera `/tmp/r-4r/ts`.
+- `wasm_python/` (réplica de P): el FastAPI de este repo dentro de Pyodide, en Node, con SQLite y con Postgres por `pg8000`. Espera `/tmp/p-4r`, `npm install` y las ruedas de Pyodide.
+- `copia/corregida/final.py` y `final_suave.py`: la comparación de cierre entre hoy y lo recomendado (`r_final.jsonl`).

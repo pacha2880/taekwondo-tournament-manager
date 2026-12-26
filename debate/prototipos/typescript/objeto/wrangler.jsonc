@@ -1,0 +1,2 @@
+{"name":"fed-ts","main":"src/index.ts","compatibility_date":"2026-12-16","vars":{"CLAVE":"medida-local-solo-para-la-prueba-0123456789"},
+"durable_objects":{"bindings":[{"name":"FEDERACION","class_name":"Federacion"}]},"migrations":[{"tag":"v1","new_sqlite_classes":["Federacion"]}]}

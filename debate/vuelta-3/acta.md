@@ -14,7 +14,7 @@ Escribe quien coordina, después de leer posturas y réplicas.
 |---|---|---|
 | Las tres a A | **El panel del admin pide 58 llaves con token y no pasa por la copia.** Abrirlo cada 5 a 10 s lleva el p95 al guardar de 65 a entre 742 y 936 ms | Aceptado. El resumen deja de ser opcional, y Kike tiene que usarlo también en el admin |
 | B, C y A misma a A | La mesa y el acta piden el podio **sin token**: con la copia, tras la final se veía el podio sin campeón (12 de 12, 9 de 9, 6 de 6) | Corregido: podios y ranking valen solo si nadie escribió |
-| A a sí misma | Midió guardar **y volver a ver la página**, no solo el guardado. La copia sobre las 61 llamadas de hoy da una mediana de 1 s; con resumen y copia, 155 a 158 ms | «Sin Kike y sin tocar el contrato» se cayó |
+| A a sí misma | Midió guardar **y volver a ver la página**, no solo el guardado. La copia sobre las 61 llamadas de hoy da una mediana de 1 s; con resumen y copia, 155 a 158 ms de mediana | «Sin Kike y sin tocar el contrato» se cayó |
 | B a sí misma | Sirvió las 58 llaves del panel desde Rust: 499 a 544 ms. Con el resumen en Python: 394 a 412 | Retiró la reescritura: «cambiar la pregunta rindió más que cambiar el lenguaje» |
 | C a B | Unas 40 líneas de Python con menos viajes bajan el guardado de 50 a 22 ms; Rust da 16 | La ventaja que quedaba de Rust casi desaparece |
 | A y C a B | De seis errores metidos, dos pasaron la suite y los vio la comparación con Python. Ese juez se va cuando Python se apaga | Aceptado |
