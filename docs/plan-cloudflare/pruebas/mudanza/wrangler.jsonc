@@ -1,0 +1,1 @@
+{"name":"torneos-do","main":"src/index.ts","compatibility_date":"2026-12-16","rules":[{"type":"Text","globs":["**/*.sql"]}],"durable_objects":{"bindings":[{"name":"FEDERACION","class_name":"Federacion"}]},"migrations":[{"tag":"v1","new_sqlite_classes":["Federacion"]}]}

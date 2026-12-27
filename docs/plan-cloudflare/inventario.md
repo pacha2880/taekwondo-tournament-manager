@@ -21,7 +21,7 @@ Sacado de `app.openapi()` de `dev` en `62e3bbe`: **91 operaciones en 65 rutas, 8
 | L1 | `get_category_structure` | GET `/tournaments/{tournament_id}/category-structure` | opcional | sí | 18 | `api_category_structure`, `api_poomsae_categories` |
 | L1 | `list_areas` | GET `/tournaments/{tournament_id}/areas` | opcional |  | 30 | `api_queue`, `api_areas` |
 | L1 | `health_check` | GET `/health` | — | sí | 2 | `api_permissions`, `version` |
-| L2 | `get_bracket` | GET `/categories/{category_id}/bracket` | opcional | sí | 74 | `api_podiums`, `api_corrections` |
+| P2 | `get_bracket` | GET `/categories/{category_id}/bracket` | opcional | sí | 74 | `api_podiums`, `api_corrections` |
 | L2 | `list_exhibition_brackets` | GET `/tournaments/{tournament_id}/exhibition-brackets` | opcional | sí | 6 | `api_permissions`, `api_auth` |
 | L2 | `get_exhibition_bracket` | GET `/exhibition-brackets/{bracket_id}` | opcional | sí | 7 | `api_exhibition`, `api_permissions` |
 | L2 | `get_match` | GET `/matches/{match_id}` | — |  | 26 | `api_match_phases`, `api_corrections` |
@@ -81,7 +81,7 @@ Sacado de `app.openapi()` de `dev` en `62e3bbe`: **91 operaciones en 65 rutas, 8
 | A4 | `update_category_structure` | PUT `/tournaments/{tournament_id}/category-structure` | token | sí | 11 | `api_category_structure`, `api_poomsae_categories` |
 | A5 | `start_tournament` | POST `/tournaments/{tournament_id}/start` | token | sí | 197 | `api_poomsae_scores`, `api_poomsae_medals` |
 | A5 | `finish_tournament` | POST `/tournaments/{tournament_id}/finish` | token | sí | 24 | `api_tournaments`, `api_poomsae_absence` |
-| I1 | `login` | POST `/auth/login` | — | sí | 8 | `api_team_users`, `api_auth` |
+| P4 | `login` | POST `/auth/login` | — | sí | 8 | `api_team_users`, `api_auth` |
 | I1 | `read_current_user` | GET `/auth/me` | token |  | 5 | `api_team_users`, `api_accounts` |
 | I1 | `list_team_users` | GET `/team-users` | token |  | 4 | `api_team_users`, `api_permissions` |
 | I1 | `create_team_user` | POST `/team-users` | token |  | 13 | `api_team_users`, `api_poomsae_scores` |
@@ -101,10 +101,6 @@ Sacado de `app.openapi()` de `dev` en `62e3bbe`: **91 operaciones en 65 rutas, 8
 | I2 | `unlink_athlete_from_account` | DELETE `/athletes/{athlete_id}/account` | token |  | 3 | `api_account_athletes`, `api_permissions` |
 | I3 | `list_outbox` | GET `/tournaments/{tournament_id}/outbox` | token |  | 3 | `api_permissions`, `closing_emails` |
 | I3 | `retry_outbox` | POST `/tournaments/{tournament_id}/outbox/retry` | token |  | 3 | `api_permissions`, `closing_emails` |
-
-**Ruta nueva**, en Python en `Z8` y portada en `P3`: `GET /tournaments/{tournament_id}/progress` (`get_tournament_progress`), token opcional. Por categoría con
-inscritos: `category_id`, `registrants`, `matches`, `pending_matches` y `athletes`. El nombre y los campos son una propuesta para acordar con
-Kike. Sin token, antes del Pesaje responde 403 como la lista de inscritos.
 
 **Fuera del contrato pero en uso:** `/`, `/docs`, `/redoc` y `/openapi.json`. De este último genera Kike sus tipos (`npm run api:types`).
 

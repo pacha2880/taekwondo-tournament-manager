@@ -2,43 +2,43 @@
 
 ## Pruebas que faltan
 
-Todas se hacen contra lo desplegado, con datos inventados. `R1` a `R9`, en el piloto. Los umbrales son propuestas.
+Contra lo desplegado. `R1` a `R7` en la etapa 1, con datos inventados; `R8` a `R10` en la 3. Los umbrales son propuestas.
 
 | | Duda | Prueba | Pasa con | Si falla |
 |---|---|---|---|---|
-| `R1` | ¿`SELECT … FOR UPDATE` bloquea de verdad por Hyperdrive? Su documentación no lo nombra; agrupa por transacción, así que debería **[S]** | las 23 pruebas de carreras, y el mismo round desde dos clientes, 200 veces | siempre un `201` y un `409`; ganadores en su lugar | se para. O quedarse en Python, o repensar con un Durable Object por torneo, que ata a Cloudflare |
-| `R2` | ¿Un Worker cortado suelta el bloqueo? La documentación no lo dice | bloquear el torneo desde `psql`, mandar un round, cortar al cliente, soltar; y otra vez cortando con el bloqueo ya tomado | el siguiente guarda, o recibe 503 y guarda al reintentar, antes de 15 s; nada a medias; en `pg_stat_activity` no queda nadie `idle in transaction` tras 12 s | si el límite del rol no llega por Hyperdrive, fijarlo con `SET LOCAL` al abrir cada transacción y repetir. Si sigue, se para |
-| `R3` | ¿Cuánto tarda con la red real? | guardar 200 rounds desde GitHub Actions; mirar el tiempo adentro del Worker y la cabecera `cf-placement` | p95 de 150 ms o menos, y `remote-` en la cabecera | menos viajes a la base; revisar la región |
-| `R4` | ¿Aguanta la página de hoy? | 60 pedidos de categorías a la vez, veinte veces, mientras se guardan rounds | ningún error; el round, p95 de 500 ms o menos | bajar o subir el tope de Hyperdrive |
-| `R5` | ¿Neon se duerme con Hyperdrive conectado? Una conexión quieta no debería despertarla **[S]** | nada durante 30 minutos y mirar su panel; dos veces | dormida las dos | Neon Launch, hasta unos 19 USD al mes por base, si Pacha lo acepta |
-| `R6` | ¿Cuánta CPU y memoria usa? | métricas del Worker tras `R1` a `R4` | CPU p99 de 50 ms o menos; ningún reinicio por memoria | perfilar antes de seguir |
-| `R7` | ¿Cuánto tarda el primer pedido tras una hora quieto? | uno, cinco veces | 2 s o menos, con Neon despertando | aceptarlo o pagar Launch |
-| `R8` | ¿Entran las contraseñas? | una ruta de prueba que existe solo en el piloto: diez verificaciones seguidas y cuatro a la vez, con hashes de 19 y de 64 MiB | todos responden, CPU de 400 ms o menos | `scrypt` nativo, o rehacer las claves del equipo |
-| `R9` | ¿Se vuelve atrás rápido? | publicar una versión rota y deshacer | menos de un minuto | avisar que un error se ve ese tiempo; prender grupos solo con alguien mirando |
-| `R10` | ¿Aguanta `/live` a 300 pantallas en varios isolates? | 300 flujos abiertos diez minutos con un round por segundo (etapa 3) | todas reciben el cambio, p95 de 2 s o menos | el flujo se queda para el final o pasa a un Durable Object |
-| `R11` | ¿Sale el correo en un minuto sin despertar a Neon? | un torneo de prueba que cierra a una hora fija (etapa 6) | un correo, uno solo, en 60 s o poco más; Neon duerme el resto del día | sumar el atraso de KV a lo prometido, o una alarma de Durable Object |
-| `R12` | ¿La copia sirve? | restaurar en una base vacía (etapa 0, y cada mes) | mismas filas por tabla | arreglar antes de seguir: sin copia no hay etapa 1 |
+| `R1` | ¿De verdad entra uno por vez? | el mismo round desde dos clientes, 200 veces, y dos semifinales de una llave a la vez, 50 veces | siempre un `201` y un `409`; los dos ganadores en la final | hay un `await` en el medio: se busca. El diseño no depende de nada más |
+| `R2` | ¿Se pierde algo si el objeto se muere? | publicar una versión nueva diez veces mientras se guardan rounds | todo round con `201` está; lo cortado da 503 y se puede reenviar | se para: es la base de todo el plan |
+| `R3` | ¿Cuánto tarda con la red real? | guardar 200 rounds desde una función de Vercel, o desde GitHub Actions si Kike no puede | p95 de 150 ms o menos | borrar el objeto y crearlo de nuevo, hasta tres veces, para que quede al este; después, `locationHint: "enam"` en lugar de la jurisdicción |
+| `R4` | ¿Cuánta gente aguanta un solo objeto? El límite que publican es de unos 1.000 pedidos por segundo **[L]**, y una página de hoy hace 61 | 5, 10, 20 y 40 páginas por segundo durante cinco minutos, con cuatro mesas guardando; y 100, que son 500 personas refrescando cada 5 s | con 20, sin errores y el guardado con p95 de 500 ms o menos | el Worker guarda un segundo en su memoria las respuestas públicas sin token. No cambia el contrato y son pocas líneas. Si no alcanza, se le propone a Pacha adelantar el resumen por torneo |
+| `R5` | ¿Un torneo grande frena a los demás? | iniciar uno de 300 inscritos mientras otro guarda rounds | iniciar, 1 s o menos; nadie espera más que eso | escribir por lotes dentro de la misma transacción |
+| `R6` | ¿Entran las contraseñas? | diez ingresos seguidos y cuatro a la vez, con hashes de hoy y nuevos | todos responden, sin reinicios por memoria | el equipo estrena contraseña el día del cambio |
+| `R7` | ¿Se vuelve a una versión anterior rápido? | publicar una versión rota y deshacer | menos de un minuto | avisar que un error se ve ese tiempo |
+| `R8` | ¿Aguanta `/live` a 300 pantallas? | 300 flujos abiertos diez minutos con un round por segundo | todas reciben el cambio, p95 de 2 s o menos; el guardado no empeora | la web todavía no lo usa **[C]**: no frena el cambio, pero se avisa |
+| `R9` | ¿La copia de la noche sirve? | bajarla, descifrarla y cargarla en un objeto vacío | mismas filas en las 19 tablas | sin copia no hay cambio |
+| `R10` | ¿Sale el correo? | un torneo de ensayo que cierra a una hora fija, con un correo de prueba | uno solo, en un minuto | revisar la alarma antes del cambio |
 
 ## Riesgos
 
 | Riesgo | Qué se hace |
 |---|---|
-| **El costo real no se conoce.** De 91 operaciones hay una portada, cargar un round, y la consulta de otra | en la etapa 1 se anota lo que costó cada una; ahí se decide |
-| **El proyecto cambia rápido:** 82 commits solo el 16 de diciembre. Portar algo que se mueve es portarlo dos veces | se congela por grupo; las rondas automáticas siguen en pausa |
-| **Una regla cambia al portarla y nadie lo nota.** Es el peor: cambia quién gana | cinco comparaciones distintas, y diez errores a propósito para probar que ven |
+| **Se cambia todo de una vez.** Es el precio de mover también la base: Python no puede leer la nueva | dos ensayos completos con copias, la vuelta practicada, y Render y Neon intactos hasta pasar un torneo |
+| **Volver atrás después de escribir depende de un guion** | se practica en la etapa 3 y se corre cada semana en la 5 contra una rama de Neon |
+| **Una regla cambia al portarla y nadie lo nota.** Es el peor: cambia quién gana | seis comparaciones distintas, y diez errores a propósito para probar que ven |
+| **Todo en un objeto:** un error o una restauración toca a todos los torneos | copia cada noche; volver a un minuto exacto solo si el daño es peor que lo que se pierde. Para un dato suelto, se lo corrige a mano mirando la copia |
+| **El costo real de portar no se conoce.** Hay cuatro operaciones de prueba de 91 | en la etapa 1 se anota lo que costó cada una y se le dice a Pacha antes de seguir |
+| **El proyecto cambia rápido:** 82 commits solo el 16 de diciembre | reglas congeladas desde la etapa 2; las rondas automáticas siguen en pausa |
+| **Se queda a la mitad** | hasta la etapa 4 no hay nada publicado: abandonar es borrar una rama y dos Workers |
 | **El mismo modelo escribe el código y lo revisa** | el juez es la suite que ya existía. Ojo: no es del todo ajena, porque `simulation/generator.py`, `chaos/invariants.py` y `chaos/rules.py` toman constantes y modelos de `app`; y un revisor sin contexto en cada PR |
+| **Queda más atado a Cloudflare** | la misma suite corre en Node sobre un archivo SQLite en cada PR; los datos salen con `vuelta` |
+| **Cloudflare se cae el día del torneo** | hasta la etapa 6, Render y Neon de respaldo, con los datos de la última copia. Después, `entry/node.ts` con esa copia en cualquier máquina. En los dos casos se pierde lo del día: la mesa anota en papel, como hoy si se cae Render |
+| **Se filtra un dato de un menor** en un registro, una copia, un ensayo o la ruta de importar | registros automáticos apagados, copias cifradas, objetos de ensayo borrados al terminar, `LLAVE_DE_MUDANZA` puesta solo esas horas, la prueba de privacidad contra lo desplegado |
+| **El público usa `dev`** | nada se une a `dev` hasta la etapa 6, y Render sigue contestando hasta la noche del cambio |
+| **Unir a `main` despierta a Render,** que migra la base de producción al arrancar | suspender Render antes de unir (etapa 6) |
 | **Pacha viene de C++ y las reglas pasan a un lenguaje que usa menos** | `rules/` son funciones puras y chicas. Kike sí lo usa a diario |
-| **Se queda a la mitad:** dos sistemas para siempre es peor que cualquiera de los dos | toda etapa deja `dev` funcionando. Si se abandona entre la 3 y la 6, se vuelve a Python con `RUTAS_A_PYTHON` y se borra `ts/`. Lo que no se hace es pasar a producción a medias |
-| **Cloudflare se cae el día del torneo** | hasta la etapa 8, Render está de respaldo; después, el contenedor de TypeScript |
-| **Se filtra un dato de un menor** en un registro, una copia o un aviso | registros automáticos apagados, copias cifradas, el repaso sin valores, la prueba de privacidad contra lo desplegado |
-| **`SECRET_KEY` en dos lugares** | son los mismos permisos que hoy. Al apagar Render se cambia y todos vuelven a entrar |
-| **`dev` agota las 100 CU-horas de Neon y suspende también a producción:** son por proyecto y las comparten las ramas **[L]** | separar proyectos antes de la etapa 2 |
-| **El público usa `dev`:** un error de la mudanza se ve en el sitio publicado | la puerta previa primero; `RUTAS_A_PYTHON`; nada a menos de dos semanas de un torneo |
 | **Las bibliotecas:** Hono 5 y `@hono/zod-openapi` son recientes | versiones fijas. Hono solo toca `routes/`; las reglas no lo conocen |
 
-## Qué haría abandonar
+## Qué haría parar
 
-- Que `R1` o `R2` fallen.
-- Que portar las primeras diez operaciones cueste más de lo que Pacha quiere gastar.
-- Que aparezca un torneo real cerca y Python, con el resumen, alcance. En local alcanzó.
-- Que Kike no vaya a tocar el backend: la mitad de la ventaja de TypeScript es esa.
+- Que `R2` falle, o que `R3` y `R4` sigan fallando después de lo que dice su última columna. Se para en la etapa 1, con cuatro operaciones hechas, y se le cuenta a Pacha.
+- Que los datos no vuelvan iguales en un ensayo.
+- Que aparezca un torneo real cerca: no se cancela, se corre la fecha.
