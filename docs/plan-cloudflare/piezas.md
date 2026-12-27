@@ -43,9 +43,9 @@ Primero la rama de `Q4`; el resto, a la vez.
 | `P0` | El esqueleto `ts/`: Worker, objeto y Node, `platform.ts`, transacción, errores, migraciones, tipos de la base, la ruta de prueba para la suite, el andamio, `lint` y CI | `diseno.md`, `pruebas/mudanza/`, `pruebas/andamio/`, `pruebas/dos-lados/` | aquí se fijan las reglas para todos: que sea poco código. Lleva la prueba de que una transacción `async` no compila | `Q1`, `Q4` | L |
 | `P1` | Quién pregunta: token del equipo, token opcional, Firebase, qué se ve de un `draft` y quién ve inscritos | `auth.py`, `firebase_auth.py`, `access.py`, `team.py` | la firma se revisa en el Worker y el rol en el objeto; la cabecera interna lleva quién es o por qué falló, y se borra si viene de afuera, con su prueba. En las operaciones «opcional», un token inválido da 401; en las «—» se ignora. Uno de Firebase vale como nadie en lo público, y para cargar un round da 403; `status` calculado. CORS y barra final | `P0` | M |
 | `P2` | `create_round_score`, `list_categories` y `get_bracket` | `debate/prototipos/typescript/objeto/`, `scoring.py`, `brackets.py`, `categories.py` | trae las reglas de avance de llave que usan `M1` y `A5`. De categorías faltan en el prototipo el token, los torneos en `draft`, el 403 de `has_registrants` y los filtros `grade_group_id`, `gender` y `discipline` | `P1` | M |
-| `P3` | Los guiones de mudanza (`cerrar`, `abrir`, `ida`, `compara`, `vuelta`), el estado cerrado del objeto y las rutas `importar`, `volcar`, `vaciar`, `cerrar` y `abrir` | `pruebas/mudanza/`; `diseno.md`, «Mover los datos» | nace cerrado; importar se niega si hay filas; sin la llave las rutas no existen; `vuelta` acepta también una copia y se prueba contra un Postgres cerrado. Cada caso, con su prueba. Que cerrado frene `/account/…` y la alarma lo prueban `I2` e `I3` | `P0` | L |
+| `P3` | Los guiones de mudanza (`cerrar`, `abrir`, `ida`, `compara`, `vuelta`), el estado cerrado del objeto y las rutas `importar`, `volcar`, `vaciar`, `restaurar`, `cerrar` y `abrir` | `pruebas/mudanza/`; `diseno.md`, «Mover los datos» | nace cerrado; importar se niega si hay filas; sin la llave las rutas no existen; `vuelta` acepta también un `.sqlite` y se prueba contra un Postgres cerrado. Cada caso, con su prueba. Que cerrado frene `/account/…` y la alarma lo prueban `I2` e `I3` | `P0` | L |
 | `P4` | El login del equipo | `auth.py`, `team.py` | la contraseña se comprueba en el Worker, nunca en el objeto, con el costo de hoy. El tiempo no delata si el usuario existe | `P1` | S |
-| `P5` | Publicar `torneos-api-dev` y correr `R1` a `R4`, `R6` y `R7`. Deja un informe | `riesgos.md`, `diseno.md` | necesita el plan de pago y el permiso de Pacha. Datos inventados | `P2`, `P3`, `P4` | M |
+| `P5` | Publicar `torneos-api-dev` y correr `R1` a `R4`, `R6` y `R7`. Deja un informe | `riesgos.md`, `diseno.md` | necesita el plan de pago, el permiso y los secretos de dev. Los datos entran con `ida` desde una base sembrada con `debate/medidas/sembrar.py`, más un usuario del equipo: sin él `R6` no prueba nada, porque el admin sale de los secretos | `P2`, `P3`, `P4` | M |
 
 ## Etapa 2 · portar todo
 
@@ -89,16 +89,16 @@ Primero la rama de `Q4`; el resto, a la vez.
 | `I3` | 2 y la alarma: bandeja, correos de cierre y envío | `outbox.py`, `closing_emails.py`, `mailer.py` | la clave de Brevo se tapa en los errores; con Brevo caído se corta en el primero; 300 por día. La alarma se mueve en la misma transacción que el plazo y siempre se vuelve a poner. **Las pruebas de hoy no la miran:** se rehacen con la ruta que hace sonar la alarma y un Brevo fingido. `cerrar` espera el correo en vuelo | L |
 | `I4` | `/docs`, contrato propio, 404 y 405 en español | `errors.py`, `api_docs.py` | los tipos de Kike no cambian | S |
 
-**Al cerrar la etapa,** `G1`: quitar el andamio y correr la suite entera, con las carreras, en Node y en `workerd`; los gemelos y los diez errores a propósito (`igualdad.md`, `debate/prototipos/typescript/dos.py`, `tests/simulation/`). Tamaño L; se puede empezar junto con la mesa.
+**Al cerrar la etapa,** `G1`: quitar el andamio y correr la suite entera, con las carreras, el simulador con 200 semillas, el caos de una hora y el `e2e` de Kike, en Node y en `workerd`; los gemelos y los diez errores a propósito (`igualdad.md`, `debate/prototipos/typescript/dos.py`, `tests/simulation/`). Tamaño L; se puede empezar junto con la mesa.
 
 ## Etapa 3 · ensayo
 
 | | Qué | Cuidado | Tamaño |
 |---|---|---|---|
-| `E1` | `torneos-api` con su configuración, avisos de `5xx` y de gasto, y publicación por etiqueta | los secretos los pone Pacha, menos `BREVO_API_KEY`, que espera a la noche del cambio | M |
+| `E1` | `torneos-api` con su configuración, su dirección propia si hay dominio, avisos de `5xx` y de gasto, y publicación por etiqueta | los secretos los pone Pacha, menos `BREVO_API_KEY`, que espera a la noche del cambio | M |
 | `E2` | El repaso | no guarda valores | M |
 | `E3` | La copia de cada noche: volcar, cifrar, dejar en R2 y borrar a los 30 días; y el guion que la restaura en `entry/node.ts`. Cierra `R9` | si falla deja un error en el registro, y el aviso de errores de Cloudflare (`E1`) le llega a Pacha. El guion sobrevive a `F3` | M |
-| `E4` | Los dos ensayos del cambio y uno de la vuelta, `R4`, `R5`, `R8` y `R10`. Deja la lista de la noche corregida, con la hora de cada paso | datos reales en objetos de ensayo: sin clave de Brevo, y vaciarlos al terminar. Crear `oficial-1` y medirle una lectura contra la misma en `torneos-api-dev`: cerrado no guarda rounds | L |
+| `E4` | Los dos ensayos del cambio y uno de la vuelta, `restaurar`, `R4`, `R5`, `R8` y `R10`. Deja la lista de la noche corregida, con la hora de cada paso | datos reales en objetos de ensayo: sin clave de Brevo, y vaciarlos al terminar. Crear `oficial-1` y medirle una lectura contra la misma en `torneos-api-dev`: cerrado no guarda rounds | L |
 
 ## Etapa 4 · el cambio
 
@@ -124,9 +124,9 @@ En este orden: `F1`, `F2`, el cambio de Kike, Pacha suspende Render, `F3` y `F4`
 |---|---|---|
 | Ahora | contestar las decisiones 1 a 3 de `LEEME.md` | saber que su API va a cambiar de dirección, y nada más |
 | Etapa 0 | correr en su PC la copia y el conteo (`Q3`) y guardar la copia | nada |
-| Etapa 1 | activar Workers Paid y crear el permiso de publicar, solo de Workers, en los secretos de GitHub | si puede, una función en Vercel para `R3` |
+| Etapa 1 | activar Workers Paid; crear el permiso de publicar Workers, en los secretos de GitHub; y poner en `torneos-api-dev` `SECRET_KEY`, `ADMIN_USERNAME`, `ADMIN_PASSWORD` y `LLAVE_DE_MUDANZA`, inventados y distintos de los de verdad | si puede, una función en Vercel para `R3` |
 | Etapa 2 | nada | cambiar `API_URL` en *Preview* cuando estén las 91 |
-| Etapa 3 | los secretos de producción; la clave de las copias; correr los ensayos en su PC; jugar el torneo de prueba; elegir la noche | un torneo entero en la previa; avisar si ve algo raro |
+| Etapa 3 | activar R2 y sumar ese depósito al permiso; los secretos de producción; la clave de las copias; la dirección propia, si la quiere; la clave de Brevo en dev para `R10`, y quitarla; correr los ensayos en su PC; jugar el torneo de prueba; elegir la noche | un torneo entero en la previa; avisar si ve algo raro |
 | Etapa 4 | correr los guiones, poner la clave de Brevo y probar | cambiar `API_URL` en *Production*, y quedarse a mano esa noche. Después, sus dos direcciones fijas: `DEFAULT_API_URL` y `api:types` |
 | Etapa 5 | bajar una copia antes y después de cada torneo; correr la vuelta de práctica una vez por semana; al final, quitar la llave de mudanza | avisar si ve algo raro |
 | Etapa 6 | suspender Render, unir a `main`, borrar Neon | cambiar su guion `e2e` por la imagen de `F2` |

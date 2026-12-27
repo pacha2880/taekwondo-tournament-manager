@@ -8,6 +8,7 @@ propuestas.
 - **Hasta la etapa 4 el sitio publicado no se entera de nada.** Todo ocurre al lado: rama `cloudflare` en este repo, que sale de `dev`, y Workers aparte.
   Se usa una rama y no `dev` porque cada push a `dev` reinicia el Render que lee el público.
 - **`app/` no se toca.** Nada de lo que hace falta para mudarse obliga a cambiar Python; sí cambian las pruebas.
+- **`dev` se une a `cloudflare`** al congelar las reglas y después de cada arreglo urgente, y se generan de nuevo contrato, esquema y cintas. Si no, se portaría un Python viejo.
 - **Sin mejoras.** Se copia lo que hace la app, también lo que parece raro. Lo que se quiera mejorar se anota en `docs/BACKLOG.md`.
 - La etapa 4 no se abre a menos de dos semanas de un torneo real.
 
@@ -27,7 +28,7 @@ propuestas.
 ## 1 · Cimientos
 
 **Qué entra:** `P0` a `P5`. El esqueleto, el esquema, quién pregunta y qué puede ver, cuatro operaciones (`login`, `list_categories`, `get_bracket`, `create_round_score`) y los
-guiones de mudanza. Se publica como `torneos-api-dev`, con datos inventados.
+guiones de mudanza. Se publica como `torneos-api-dev`, y con esos mismos guiones se le carga un torneo inventado de 300 inscritos.
 
 **Comprobar:** `R1` a `R4`, `R6` y `R7` contra lo desplegado. Las que deciden:
 
@@ -62,7 +63,7 @@ los **gemelos** (la misma partida al azar contra Python y contra TypeScript) sin
 2. **Practicar la vuelta:** jugar unas horas sobre el ensayo y traer los datos a Postgres. Tienen que coincidir con el objeto fila por fila.
 3. **El repaso:** todas las lecturas, con todos los ids que existen, pedidas a Python y a TypeScript sobre los mismos datos. Ninguna diferencia.
 4. **Carga y pantallas:** `R4` otra vez, con las 91 operaciones y la página de verdad, `R5` y `R8` con 300 pantallas en vivo. `R10`, el correo, en `torneos-api-dev` con datos inventados.
-5. **La copia diaria** a R2 anda, y se restauró una (`R9`).
+5. **La copia diaria** a R2 anda, y se restauró una (`R9`). También se volvió un ensayo a un minuto anterior con `restaurar`.
 6. **Pacha juega un torneo chico** desde dos celulares, en las previas de Kike: crear, inscribir, pesar, sortear, pelear, premiar y finalizar.
 
 **Al terminar:** vaciar los objetos de ensayo, que tienen datos reales.

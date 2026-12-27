@@ -154,13 +154,14 @@ espera a Brevo queda en 10 s, como hoy.
 
 ## Mover los datos
 
-**[M]** Los guiones están en `pruebas/mudanza/` y ya hicieron el viaje completo. Usan los modelos de Python, por eso se corren antes de borrar `app/`.
+**[M]** Los guiones están en `pruebas/mudanza/` y ya hicieron el viaje completo. Usan los modelos de Python, por eso se corren antes de borrar `app/`, y la conexión
+**directa** de Neon, sin `-pooler`.
 
 1. **`cerrar.sql`** deja la base de Neon en solo lectura y corta las conexiones abiertas. **[M]** Con la app de hoy andando: las lecturas y el login de admin siguen en 200, las escrituras dan 500 y no cambian nada, y
    el vigilante no manda ni un correo. `abrir.sql` hace lo inverso.
 2. **`ida`:** Postgres → archivo SQLite → objeto, en una transacción. Copia también los contadores, para que los ids sigan donde estaban.
 3. **`compara`:** vuelca el objeto, lo carga en un Postgres local creado con `alembic upgrade head` y compara cada fila como texto contra Neon.
-4. **`vuelta`:** el objeto, o una copia de la noche si el objeto no contesta → archivo → Neon, con la misma comparación. Neon sigue cerrado para todos menos para esa conexión, así Render no se despierta a medias **[M]**.
+4. **`vuelta`:** el objeto, o un archivo `.sqlite` si el objeto no contesta → Neon, con la misma comparación. Neon sigue cerrado para todos menos para esa conexión, así Render no se despierta a medias **[M]**.
 
 **El objeto sabe si está cerrado.** Es un dato suyo, no una variable: cambiarlo no publica nada. En producción **nace cerrado**; en pruebas y en `torneos-api-dev`, abierto. Cerrado quiere decir:
 
@@ -169,8 +170,9 @@ espera a Brevo queda en 10 s, como hoy.
   saliendo: si no, se volcaría como pendiente y Render lo mandaría otra vez;
 - importar y vaciar solo se permiten cerrado, e importar, solo si no hay filas.
 
-**La llave.** `importar`, `volcar`, `vaciar`, `cerrar` y `abrir` son rutas que existen solo si el Worker tiene el secreto `LLAVE_DE_MUDANZA`, y la piden. Reciben el nombre del objeto, así se vacía un ensayo sin publicar nada. Quien la tenga puede leer todo: es larga, al azar, vive solo en
-el Worker y en la PC de Pacha, cada uso queda registrado, y se quita al terminar la etapa 5.
+**La llave.** `importar`, `volcar`, `vaciar`, `restaurar`, `cerrar` y `abrir` son rutas que existen solo si el Worker tiene el secreto `LLAVE_DE_MUDANZA`, y la piden. Reciben el nombre del objeto, así se vacía un ensayo sin publicar nada. Quien la tenga puede leer todo: es larga, al azar, vive solo en
+el Worker y en la PC de Pacha, cada uso queda registrado, y se quita al terminar la etapa 5. Las rutas se quedan en el código: si un día hay
+que restaurar, Pacha pone el secreto de nuevo, las usa y lo quita. `torneos-api-dev` tiene otra llave, desde la etapa 1: con ella se le carga una base sembrada.
 
 **Qué base se muda** (decisión 2):
 
@@ -204,8 +206,8 @@ número.
 |---|---|---|
 | `SECRET_KEY`, `ADMIN_USERNAME`, `ADMIN_PASSWORD`, `BREVO_API_KEY` | Worker, por ambiente. En producción, **los mismos valores que el Render que se reemplaza** | Pacha |
 | `FIREBASE_PROJECT_ID`, `MAIL_FROM`, `ORGANIZER_EMAIL`, `CORS_ORIGINS`, `APP_ENV`, `BASE` | configuración del Worker | el repo |
-| `LLAVE_DE_MUDANZA` | Worker de producción y PC de Pacha, desde la etapa 3 hasta el fin de la 5 | Pacha |
-| Permiso para publicar Workers | GitHub Actions | Pacha |
+| `LLAVE_DE_MUDANZA` | Worker de producción y PC de Pacha, desde la etapa 3 hasta el fin de la 5. Otra, inventada, en `torneos-api-dev` desde la etapa 1 | Pacha |
+| Permiso para publicar Workers; desde la etapa 3, también para el depósito de copias en R2, que Pacha activa en el panel | GitHub Actions | Pacha |
 | Conexión a Neon, para `cerrar`, `ida` y `vuelta` | la PC de Pacha, en su `.env`; no va a GitHub | Pacha |
 | Clave pública de las copias | el repo | Pacha genera el par y guarda la privada |
 
@@ -227,7 +229,7 @@ Con ellas van la ruta que deja a la suite leer y escribir la base, una que hace 
 
 | Contra qué | Con qué |
 |---|---|
-| Un error de alguien o del código | volver el objeto a cualquier punto de los últimos 30 días **[L]**. Se pierde lo escrito después, de todos los torneos: es un solo objeto |
+| Un error de alguien o del código | la ruta `restaurar`, que vuelve el objeto a cualquier punto de los últimos 30 días **[L]**. Se pierde lo escrito después, de todos los torneos: es un solo objeto. En local no se puede probar **[L]**: se ensaya en la etapa 3 |
 | Perder el objeto | todas las noches el Worker vuelca la base, la cifra con la clave pública y la deja en R2, treinta días |
 | Perder la cuenta de Cloudflare | antes y después de cada torneo, Pacha baja una copia a su PC con `cf durable-objects export --jurisdiction us`, que salió el 22 de diciembre **[L]** ([exportar](https://developers.cloudflare.com/durable-objects/observability/export-database/)) |
 
@@ -242,8 +244,15 @@ La copia de la noche se restaura una vez antes del cambio y después una vez por
 | Base, copias y correos | 0 | 0 | 0 |
 | **Total** | **0 a 7** | **5 a 12** | **5** |
 
-**Un mes con un torneo muy mirado: unos 12.** Diez páginas por segundo durante diez horas, con las 61 llamadas de hoy por página, son 22 millones de pedidos. Sobre los 5: 3,6 USD de Workers, 3,2 del objeto y 0,3 de cálculo, con 2 ms por
-pedido **[S]**. Un objeto despierto todo el mes gasta 332.000 GB-s de los 400.000 incluidos; la base pesa menos de un MB de los 5 GB incluidos.
+**El mes de un torneo.** Cada página de hoy son 61 pedidos y se refresca cada 5 segundos. Diez horas, con 2 ms de cálculo por pedido **[S]** y sin contar la caché de Vercel:
+
+| Personas a la vez | Pedidos | Workers | Objeto | Cálculo | Con los 5 |
+|---|---|---|---|---|---|
+| 25 (500, media hora cada una) | 11 millones | 0,3 | 1,5 | 0 | **7** |
+| 50 | 22 millones | 3,6 | 3,2 | 0,3 | **12** |
+| 500 | 220 millones | 62,9 | 32,8 | 8,2 | **109** |
+
+Un objeto despierto todo el mes gasta 332.000 GB-s de los 400.000 incluidos; la base pesa menos de un MB de los 5 GB incluidos.
 Precios del 23 de diciembre **[L]**: [Workers](https://developers.cloudflare.com/workers/platform/pricing/), [Durable Objects](https://developers.cloudflare.com/durable-objects/platform/pricing/).
 
 **Por qué no gratis:** el plan gratis corta a los 10 ms de cálculo por pedido, y una contraseña del equipo gasta unos 300. También corta todo a los 100.000 pedidos del día.

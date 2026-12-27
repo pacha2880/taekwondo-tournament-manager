@@ -53,9 +53,16 @@ Detalle, con cómo se comprueba y qué deja pasar a la siguiente: [`etapas.md`](
 
 ## Lo que cuesta
 
-**5 USD al mes** por la cuenta de Cloudflare, con la base, las copias y los correos adentro. Un mes con un torneo de 10 horas muy mirado, **unos 12**. Después
-de la etapa 6, Render y Neon quedan en 0. El plan gratis no alcanza: da 10 ms de cálculo por pedido y revisar una contraseña del equipo
-necesita unos 300 **[M]**. Cuentas en [`diseno.md`](diseno.md), «Costos».
+**5 USD al mes** por la cuenta de Cloudflare, con la base, las copias y los correos adentro. Después de la etapa 6, Render y Neon quedan en 0. El mes de un torneo depende de cuánta
+gente mira, porque cada página de hoy hace 61 pedidos y se refresca cada 5 segundos. Sin contar lo que ahorre la caché de Vercel, que nadie midió:
+
+| Un torneo de 10 horas | Ese mes |
+|---|---|
+| 500 personas, media hora cada una | unos 7 USD |
+| 50 personas con la página abierta todo el día | unos 12 USD |
+| 500 personas con la página abierta todo el día, el peor caso | unos 110 USD |
+
+El plan gratis no alcanza: da 10 ms de cálculo por pedido y revisar una contraseña del equipo necesita unos 300 **[M]**. Cuentas en [`diseno.md`](diseno.md), «Costos».
 
 ## Lo que tiene que decidir Pacha
 
@@ -67,7 +74,7 @@ necesita unos 300 **[M]**. Cuentas en [`diseno.md`](diseno.md), «Costos».
 | 4 | ¿Quién guarda la clave de las copias? | Pacha, fuera del repo y de Cloudflare. Hay datos de menores | sin esa clave las copias no se abren |
 | 5 | ¿Dirección propia para la API? | sí, si tiene dominio | sin ella sirve la de `workers.dev`, pero una mudanza futura vuelve a tocar el sitio de Kike |
 
-**Lo que hay que darnos para empezar:** nada para la etapa 0, salvo correr dos guiones en su PC. Para la 1: el plan Workers Paid activo y un permiso para publicar
+**Lo que hay que darnos para empezar:** nada para la etapa 0, salvo correr dos guiones en su PC. Para la 1: el plan Workers Paid activo, un permiso para publicar y cuatro valores inventados para el ambiente de pruebas
 ([`piezas.md`](piezas.md), «Lo que se le pide a cada persona»). Los secretos los pone Pacha en los paneles, nunca en un chat.
 
 ## Sin comprobar
@@ -76,7 +83,8 @@ necesita unos 300 **[M]**. Cuentas en [`diseno.md`](diseno.md), «Costos».
 
 - cuánto tarda un pedido con la red de verdad, y dónde queda ubicado el objeto;
 - cuánta gente aguanta un solo objeto: en local, 40 páginas de hoy por segundo sí y 60 no **[M]**. Son unas 200 personas refrescando cada 5 s si
-  Vercel no reutiliza nada; el Render de hoy no llega a 10. Para 500 está previsto qué sumar (`R4`);
+  Vercel no reutiliza nada; el Render de hoy no llega a 10. Si no llega a 500, se suma una memoria de un segundo
+  antes del cambio, y se le dice a Pacha el tope medido (`R4`);
 - cuánto trabajo es portar las 91 operaciones: hay cuatro de prueba, hechas en el debate;
 - las contraseñas en la memoria de un Worker de verdad.
 
