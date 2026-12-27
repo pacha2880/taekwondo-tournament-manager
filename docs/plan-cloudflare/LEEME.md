@@ -28,8 +28,8 @@ Los dos son SQLite de Cloudflare, con 10 GB por base y vuelta a cualquier minuto
 ## Lo que ya se probó, todo en local
 
 - **El esquema entra.** Las 19 tablas, con sus claves, únicos y largos, creadas dentro de un Durable Object local.
-- **La app de hoy funciona sobre esa base.** Las 406 pruebas de API y unidades corrieron con el Python de hoy guardando en un Durable Object local, y **pasaron las
-  406**. O sea que las consultas y las reglas caben en ese SQLite. Lo que falta es el servidor en TypeScript.
+- **La app de hoy funciona sobre esa base.** Las 406 pruebas de API y unidades y las 62 del simulador corrieron con el Python de hoy guardando en un Durable Object local, y **pasaron
+  todas**. O sea que las consultas y las reglas caben en ese SQLite. Lo que falta es el servidor en TypeScript.
 - **Los datos van y vuelven iguales.** Se mudó la base que dejó cada prueba, 355 bases y 101.365 filas, de Postgres a SQLite y de vuelta: ninguna fila distinta. Y una base con un torneo de 300 inscritos, 4.703 filas, pasó de Postgres al objeto y volvió en
   menos de un segundo, igual fila por fila, también con la base de destino cerrada.
 - **Guardar se cierra sin tocar la app.** Una orden en Postgres deja la base en solo lectura: las páginas siguen en 200 y nada se escribe.

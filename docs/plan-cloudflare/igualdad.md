@@ -24,7 +24,7 @@ del simulador, 62 de 62; de carreras de pedidos, 23 de 23.
 
 **Lo que faltaba saber era la base.** Muchas pruebas preparan o miran la base con SQLAlchemy, y Python no puede abrir la de un Durable Object. La salida son 140 líneas (`pruebas/mudanza/remota.py`): un
 controlador que le hace creer a SQLAlchemy que habla con SQLite, y manda cada consulta por HTTP a una ruta de prueba del objeto. **[M]** Con él, el Python de hoy guardó en un objeto
-local y pasaron las 406 pruebas de API y unidades: leen y escriben ahí sin cambiar una línea.
+local y pasaron las 406 pruebas de API y unidades y las 62 del simulador: leen y escriben ahí sin cambiar una línea.
 
 **El andamio.** Casi toda prueba empieza creando un torneo, inscribiendo y sorteando, que son las últimas rutas en portarse. Por eso, solo en pruebas, el Worker pasa lo que todavía no está portado al
 Python de hoy, que guarda **en el mismo objeto** con ese controlador. **[M]** Con cargar un round en

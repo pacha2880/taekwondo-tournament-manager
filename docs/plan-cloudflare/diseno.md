@@ -186,7 +186,7 @@ que restaurar, Pacha pone el secreto de nuevo, las usa y lo quita. `torneos-api-
 
 | Ambiente | Worker | Datos | Quién lo usa |
 |---|---|---|---|
-| Local y CI | Node y `workerd` | inventados; un objeto por prueba | nosotros |
+| Local y CI | Node y `workerd` | inventados; un objeto por proceso de pruebas | nosotros |
 | Dev | `torneos-api-dev` | inventados | nosotros y las previas de Kike |
 | Producción | `torneos-api`; la variable `BASE` dice qué objeto usa: `ensayo-1`, `ensayo-2` u `oficial-1` | copias en el ensayo; después, los de verdad | el sitio publicado, desde la etapa 4 |
 
@@ -229,9 +229,9 @@ Con ellas van la ruta que deja a la suite leer y escribir la base, una que hace 
 
 | Contra qué | Con qué |
 |---|---|
-| Un error de alguien o del código | la ruta `restaurar`, que vuelve el objeto a cualquier punto de los últimos 30 días **[L]**. Se pierde lo escrito después, de todos los torneos: es un solo objeto. En local no se puede probar **[L]**: se ensaya en la etapa 3 |
+| Un error de alguien o del código | la ruta `restaurar`, que vuelve el objeto a cualquier punto de los últimos 30 días **[L]**. Se pierde lo escrito después, de todos los torneos: es un solo objeto. Vuelve también la bandeja: un correo ya enviado puede quedar otra vez pendiente. Por eso, tras restaurar, queda cerrado, se revisa la bandeja y recién después se abre. En local no se puede probar **[L]**: se ensaya en la etapa 3 |
 | Perder el objeto | todas las noches el Worker vuelca la base, la cifra con la clave pública y la deja en R2, treinta días |
-| Perder la cuenta de Cloudflare | antes y después de cada torneo, Pacha baja una copia a su PC con `cf durable-objects export --jurisdiction us`, que salió el 22 de diciembre **[L]** ([exportar](https://developers.cloudflare.com/durable-objects/observability/export-database/)) |
+| Perder la cuenta de Cloudflare | antes y después de cada torneo, Pacha baja una copia a su PC con `cf durable-objects export` (y `--jurisdiction us` si el objeto quedó así), que salió el 22 de diciembre **[L]** ([exportar](https://developers.cloudflare.com/durable-objects/observability/export-database/)) |
 
 Ese comando da el archivo `.sqlite` entero, sin cifrar y con datos de menores, y **puede no traer lo último que se escribió [L]**: sirve de copia, no para volver atrás. Para eso está `vuelta`, que lee el objeto en el momento.
 La copia de la noche se restaura una vez antes del cambio y después una vez por mes, levantando `entry/node.ts` con ella en una PC: no hace falta la llave de mudanza. Para reponer un objeto perdido sí: se vuelve a poner.
@@ -252,7 +252,8 @@ La copia de la noche se restaura una vez antes del cambio y después una vez por
 | 50 | 22 millones | 3,6 | 3,2 | 0,3 | **12** |
 | 500 | 220 millones | 62,9 | 32,8 | 8,2 | **109** |
 
-Un objeto despierto todo el mes gasta 332.000 GB-s de los 400.000 incluidos; la base pesa menos de un MB de los 5 GB incluidos.
+Un objeto despierto todo el mes gasta 332.000 GB-s de los 400.000 incluidos; la base pesa menos de un MB de los 5 GB incluidos. Las filas leídas tienen un cupo de
+25.000 millones y después cuestan 0,001 USD el millón: solo podrían sumar en el peor caso.
 Precios del 23 de diciembre **[L]**: [Workers](https://developers.cloudflare.com/workers/platform/pricing/), [Durable Objects](https://developers.cloudflare.com/durable-objects/platform/pricing/).
 
 **Por qué no gratis:** el plan gratis corta a los 10 ms de cálculo por pedido, y una contraseña del equipo gasta unos 300. También corta todo a los 100.000 pedidos del día.

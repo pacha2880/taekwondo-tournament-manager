@@ -40,7 +40,7 @@ guiones de mudanza. Se publica como `torneos-api-dev`, y con esos mismos guiones
 | `R4` 20 veces por segundo lo que pide la página de hoy, armado con las lecturas que ya hay, mientras cuatro mesas guardan | sin errores; guardar, p95 de 500 ms o menos |
 
 **Volver atrás:** borrar el Worker.
-**Pasa si:** las cuatro pasan. Si `R3` o `R4` fallan, se aplica lo que dice `riesgos.md` y se repite antes de portar el resto: cambiar el diseño con cuatro operaciones
+**Pasa si:** las cuatro pasan; para `R6` y `R7` vale lo que dice `riesgos.md`. Si `R3` o `R4` fallan, se aplica lo que dice `riesgos.md` y se repite antes de portar el resto: cambiar el diseño con cuatro operaciones
 hechas es barato; con 91, no. También se anota cuánto costó cada operación, y con eso se le dice a Pacha cuánto falta.
 
 ## 2 · Portar todo
@@ -66,7 +66,7 @@ los **gemelos** (la misma partida al azar contra Python y contra TypeScript) sin
 5. **La copia diaria** a R2 anda, y se restauró una (`R9`). También se volvió un ensayo a un minuto anterior con `restaurar`.
 6. **Pacha juega un torneo chico** desde dos celulares, en las previas de Kike: crear, inscribir, pesar, sortear, pelear, premiar y finalizar.
 
-**Al terminar:** vaciar los objetos de ensayo, que tienen datos reales.
+**Al terminar:** vaciar los objetos de ensayo, que tienen datos reales. Su historia de 30 días y sus copias en R2 vencen solas; las copias se pueden borrar a mano.
 **Volver atrás:** no cambió nada publicado.
 **Pasa si:** los dos cambios y la vuelta salieron sin improvisar nada, y Pacha dio el sí a la fecha.
 
