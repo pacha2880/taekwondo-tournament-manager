@@ -41,10 +41,10 @@ Las cuatro a la vez.
 | | Qué | De dónde sale | Cuidado | Depende de | Tamaño |
 |---|---|---|---|---|---|
 | `P0` | El esqueleto `ts/`: Worker, objeto y Node, `platform.ts`, transacción, errores, migraciones, tipos de la base, la ruta de prueba para la suite, `lint` y CI | `diseno.md`, `pruebas/mudanza/`, `pruebas/dos-lados/` | aquí se fijan las reglas para todos: que sea poco código. Lleva la prueba de que una transacción `async` no compila | `Q1`, `Q4` | L |
-| `P1` | Quién pregunta: token del equipo, token opcional, Firebase, qué se ve de un `draft` y quién ve inscritos | `auth.py`, `firebase_auth.py`, `access.py`, `team.py` | la firma se revisa en el Worker y el rol en el objeto; la cabecera interna se borra si viene de afuera, con su prueba. Un token inválido da 401 también en lo público; uno de Firebase ahí se verifica y vale como nadie, y para cargar un round da 403; `status` calculado. CORS y barra final | `P0` | M |
+| `P1` | Quién pregunta: token del equipo, token opcional, Firebase, qué se ve de un `draft` y quién ve inscritos | `auth.py`, `firebase_auth.py`, `access.py`, `team.py` | la firma se revisa en el Worker y el rol en el objeto; la cabecera interna lleva quién es o por qué falló, y se borra si viene de afuera, con su prueba. En las operaciones «opcional», un token inválido da 401; en las «—» se ignora. Uno de Firebase vale como nadie en lo público, y para cargar un round da 403; `status` calculado. CORS y barra final | `P0` | M |
 | `P2` | `create_round_score`, `list_categories` y `get_bracket` | `debate/prototipos/typescript/objeto/`, `scoring.py`, `brackets.py`, `categories.py` | trae las reglas de avance de llave que usan `M1` y `A5`. De categorías faltan en el prototipo el token, los torneos en `draft`, el 403 de `has_registrants` y los filtros `grade_group_id`, `gender` y `discipline` | `P1` | M |
-| `P3` | Los guiones de mudanza: `cerrar`, `ida`, `compara`, `vuelta`; importar y volcar en el Worker | `pruebas/mudanza/` | importar se niega si hay filas; sin `LLAVE_DE_MUDANZA` las rutas no existen; probar los dos casos | `P0` | M |
-| `P4` | El login del equipo, con el hash que se rehace | `auth.py`, `team.py` | en el Worker, nunca en el objeto. El tiempo no delata si el usuario existe | `P1` | S |
+| `P3` | Los guiones de mudanza (`cerrar`, `abrir`, `ida`, `compara`, `vuelta`), el estado cerrado del objeto y las rutas `importar`, `volcar`, `vaciar`, `cerrar` y `abrir` | `pruebas/mudanza/`; `diseno.md`, «Mover los datos» | nace cerrado, y cerrado frena también `/account` y la alarma; importar se niega si hay filas; sin la llave las rutas no existen; `vuelta` se prueba contra un Postgres cerrado. Cada caso, con su prueba | `P0` | L |
+| `P4` | El login del equipo | `auth.py`, `team.py` | la contraseña se comprueba en el Worker, nunca en el objeto, con el costo de hoy. El tiempo no delata si el usuario existe | `P1` | S |
 | `P5` | Publicar `torneos-api-dev` y correr `R1` a `R7`. Deja un informe | `riesgos.md`, `diseno.md` | necesita el plan de pago y el permiso de Pacha. Datos inventados | `P2`, `P3`, `P4` | M |
 
 ## Etapa 2 · portar todo
@@ -59,7 +59,7 @@ Las cuatro a la vez.
 | `L4` | 3: cola del área y «mis combates» de atleta y club | `queue.py`, `live_board.py`, `schedule.py` | la hora estimada se calcula al leer; hoy son 102 consultas | M |
 | `L5` | 2: `/live` y `/live/stream` | `live_board.py`, `live_stream.py` | vive en el objeto; una escritura avisa a los flujos | M |
 
-**La mesa.** A la vez, salvo `M6`, que espera a `L3` (quién ganó sin pelear) y a la cola de `M2`.
+**La mesa.** `M1`, `M3` y `M5` a la vez. `M2` espera a `L4`, que trae la hora estimada; `M4`, a `L3` y `L4`; `M6`, a `L3` (quién ganó sin pelear) y a la cola de `M2`.
 
 | | Operaciones | De dónde sale | Cuidado | Tamaño |
 |---|---|---|---|---|
@@ -70,23 +70,23 @@ Las cuatro a la vez.
 | `M5` | 4: pesaje | `weigh_in.py` | el estado del torneo se lee en la misma transacción que escribe | S |
 | `M6` | 3: candidatos, crear y borrar exhibición. Trae el sorteo | `exhibition.py`, `brackets.py`, `pruebas/sorteo/` | con cinta; el azar de verdad, de `crypto` | M |
 
-**Administración.** `A1`, `A3` y `A4` a la vez; `A2` después de `A3`, porque mueve inscripciones; `A5` al final, después de `M6`.
+**Administración.** `A3` y `A4` a la vez; `A1`, después de `M2`, porque borrar un área o asignar categorías reparte la cola; `A2` después de `A3`, porque mueve inscripciones; `A5` al final, después de `M6`.
 
 | | Operaciones | De dónde sale | Cuidado | Tamaño |
 |---|---|---|---|---|
-| `A1` | 6: clubes y áreas | `clubs.py`, `areas.py` | el nombre repetido da 409 | S |
+| `A1` | 6: clubes y áreas | `clubs.py`, `areas.py`, `queue.py` | el nombre repetido da 409; al borrar un área se reparten sus combates y se renumera | M |
 | `A2` | 6: atletas y categorías donde encajan | `athletes.py`, `eligibility.py`, `text_search.py` | un cambio puede mover o retirar inscripciones en varios torneos | L |
 | `A3` | 4: inscripciones | `registrations.py`, `eligibility.py` | hoy hace 325 consultas | M |
-| `A4` | 5: crear, editar, estructura, abrir y cerrar | `tournaments.py`, `category_structure.py` | 242 categorías de una vez; lo que sigue correspondiendo conserva su `id` | L |
+| `A4` | 5: crear, editar, estructura, abrir y cerrar | `tournaments.py`, `category_structure.py` | 242 categorías de una vez; lo que sigue correspondiendo conserva su `id`; con `validate_only=true` hoy escribe y deshace: aquí basta con calcular | L |
 | `A5` | 2: iniciar y finalizar | `tournaments.py`, `brackets.py`, `queue.py`, `weigh_in.py` | 300 inscritos en 1 s o menos: en ese rato nadie más pasa | L |
 
 **Identidad y correos.** `I2` espera a `A2` y `A3`; `I3`, a `A4`; `I4`, al final.
 
 | | Operaciones | De dónde sale | Cuidado | Tamaño |
 |---|---|---|---|---|
-| `I1` | 4: quién soy y usuarios del equipo; el login ya viene de `P4` | `auth.py`, `team.py` | nombres repetidos sin importar mayúsculas, también con `Ñ` | S |
-| `I2` | 13: cuentas, sus atletas e inscripciones, y vincular | `accounts.py`, `athletes.py`, `registrations.py` | lo ajeno es 404; tope de 200 atletas; correo sin verificar, 403 | L |
-| `I3` | 2 y la alarma: bandeja, correos de cierre y envío | `outbox.py`, `closing_emails.py`, `mailer.py` | la clave de Brevo se tapa en los errores; con Brevo caído se corta en el primero; 300 por día. La alarma se mueve en la misma transacción que el plazo | L |
+| `I1` | 4: quién soy y usuarios del equipo; el login ya viene de `P4` | `auth.py`, `team.py` | nombres repetidos sin importar mayúsculas, también con `Ñ`. El hash se calcula en el Worker, con el pedido en dos pasos (`diseno.md`, «Contraseñas») | M |
+| `I2` | 13: cuentas, sus atletas e inscripciones, y vincular | `accounts.py`, `athletes.py`, `registrations.py` | lo ajeno es 404; tope de 200 atletas; correo sin verificar, 403. La cuenta se guarda aunque el pedido termine en error | L |
+| `I3` | 2 y la alarma: bandeja, correos de cierre y envío | `outbox.py`, `closing_emails.py`, `mailer.py` | la clave de Brevo se tapa en los errores; con Brevo caído se corta en el primero; 300 por día. La alarma se mueve en la misma transacción que el plazo y siempre se vuelve a poner | L |
 | `I4` | `/docs`, contrato propio, 404 y 405 en español | `errors.py`, `api_docs.py` | los tipos de Kike no cambian | S |
 
 **Al cerrar la etapa,** `G1`: los gemelos y los diez errores a propósito (`igualdad.md`, `debate/prototipos/typescript/dos.py`, `tests/simulation/`). Tamaño L; se puede empezar junto con la mesa.
@@ -95,10 +95,10 @@ Las cuatro a la vez.
 
 | | Qué | Cuidado | Tamaño |
 |---|---|---|---|
-| `E1` | `torneos-api` con su configuración, avisos de `5xx` y de gasto, y publicación por etiqueta | los secretos los pone Pacha | M |
+| `E1` | `torneos-api` con su configuración, avisos de `5xx` y de gasto, y publicación por etiqueta | los secretos los pone Pacha, menos `BREVO_API_KEY`, que espera a la noche del cambio | M |
 | `E2` | El repaso | no guarda valores | M |
 | `E3` | La copia de cada noche: volcar, cifrar, dejar en R2 y borrar a los 30 días; y el guion que la restaura. Cierra `R9` | si falla, avisa por correo | M |
-| `E4` | Los dos ensayos del cambio y uno de la vuelta, `R4`, `R8` y `R10`. Deja la lista de la noche corregida, con la hora de cada paso | datos reales en objetos de ensayo: borrarlos al terminar | L |
+| `E4` | Los dos ensayos del cambio y uno de la vuelta, `R4`, `R8` y `R10`. Deja la lista de la noche corregida, con la hora de cada paso | datos reales en objetos de ensayo: sin clave de Brevo, y vaciarlos al terminar. Crear `oficial-1` y medirlo | L |
 
 ## Etapa 4 · el cambio
 
@@ -127,8 +127,8 @@ En este orden: `F1`, `F2`, el cambio de Kike, Pacha suspende Render, `F3` y `F4`
 | Etapa 1 | activar Workers Paid y crear el permiso de publicar, solo de Workers, en los secretos de GitHub | si puede, una función en Vercel para `R3` |
 | Etapa 2 | nada | cambiar `API_URL` en *Preview* cuando estén las 91 |
 | Etapa 3 | los secretos de producción; la clave de las copias; correr los ensayos en su PC; jugar el torneo de prueba; elegir la noche | un torneo entero en la previa; avisar si ve algo raro |
-| Etapa 4 | correr los guiones y probar | cambiar `API_URL` en *Production*, y quedarse a mano esa noche. Después, sus dos direcciones fijas: `DEFAULT_API_URL` y `api:types` |
-| Etapa 5 | bajar una copia antes y después de cada torneo; correr la vuelta de práctica una vez por semana | avisar si ve algo raro |
+| Etapa 4 | correr los guiones, poner la clave de Brevo y probar | cambiar `API_URL` en *Production*, y quedarse a mano esa noche. Después, sus dos direcciones fijas: `DEFAULT_API_URL` y `api:types` |
+| Etapa 5 | bajar una copia antes y después de cada torneo; correr la vuelta de práctica una vez por semana; al final, quitar la llave de mudanza | avisar si ve algo raro |
 | Etapa 6 | suspender Render, unir a `main`, borrar Neon | cambiar su guion `e2e` por la imagen de `F2` |
 
 Los secretos los pone Pacha en los paneles de Cloudflare, Neon y GitHub. Nunca en un chat, un PR ni una tarea.

@@ -8,14 +8,14 @@ Contra lo desplegado. `R1` a `R7` en la etapa 1, con datos inventados; `R8` a `R
 |---|---|---|---|---|
 | `R1` | ¿De verdad entra uno por vez? | el mismo round desde dos clientes, 200 veces, y dos semifinales de una llave a la vez, 50 veces | siempre un `201` y un `409`; los dos ganadores en la final | hay un `await` en el medio: se busca. El diseño no depende de nada más |
 | `R2` | ¿Se pierde algo si el objeto se muere? | publicar una versión nueva diez veces mientras se guardan rounds | todo round con `201` está; lo cortado da 503 y se puede reenviar | se para: es la base de todo el plan |
-| `R3` | ¿Cuánto tarda con la red real? | guardar 200 rounds desde una función de Vercel, o desde GitHub Actions si Kike no puede | p95 de 150 ms o menos | borrar el objeto y crearlo de nuevo, hasta tres veces, para que quede al este; después, `locationHint: "enam"` en lugar de la jurisdicción |
+| `R3` | ¿Cuánto tarda con la red real? | guardar 200 rounds desde una función de Vercel, o desde GitHub Actions si Kike no puede | p95 de 150 ms o menos | crear otro con otro nombre, hasta tres, para que quede al este; después, `locationHint: "enam"` en lugar de la jurisdicción |
 | `R4` | ¿Cuánta gente aguanta un solo objeto? El límite que publican es de unos 1.000 pedidos por segundo **[L]**, y una página de hoy hace 61 | 5, 10, 20 y 40 páginas por segundo durante cinco minutos, con cuatro mesas guardando; y 100, que son 500 personas refrescando cada 5 s | con 20, sin errores y el guardado con p95 de 500 ms o menos | el Worker guarda un segundo en su memoria las respuestas públicas sin token. No cambia el contrato y son pocas líneas. Si no alcanza, se le propone a Pacha adelantar el resumen por torneo |
 | `R5` | ¿Un torneo grande frena a los demás? | iniciar uno de 300 inscritos mientras otro guarda rounds | iniciar, 1 s o menos; nadie espera más que eso | escribir por lotes dentro de la misma transacción |
-| `R6` | ¿Entran las contraseñas? | diez ingresos seguidos y cuatro a la vez, con hashes de hoy y nuevos | todos responden, sin reinicios por memoria | el equipo estrena contraseña el día del cambio |
+| `R6` | ¿Entran las contraseñas? | diez ingresos seguidos y cuatro a la vez, con el costo de hoy | todos responden, sin reinicios por memoria | bajar el costo a 19 MiB y que el equipo estrene contraseña el día del cambio |
 | `R7` | ¿Se vuelve a una versión anterior rápido? | publicar una versión rota y deshacer | menos de un minuto | avisar que un error se ve ese tiempo |
 | `R8` | ¿Aguanta `/live` a 300 pantallas? | 300 flujos abiertos diez minutos con un round por segundo | todas reciben el cambio, p95 de 2 s o menos; el guardado no empeora | la web todavía no lo usa **[C]**: no frena el cambio, pero se avisa |
 | `R9` | ¿La copia de la noche sirve? | bajarla, descifrarla y cargarla en un objeto vacío | mismas filas en las 19 tablas | sin copia no hay cambio |
-| `R10` | ¿Sale el correo? | un torneo de ensayo que cierra a una hora fija, con un correo de prueba | uno solo, en un minuto | revisar la alarma antes del cambio |
+| `R10` | ¿Sale el correo? | en `torneos-api-dev`, un torneo inventado que cierra a una hora fija, con el correo de Pacha | uno solo, en un minuto | revisar la alarma antes del cambio |
 
 ## Riesgos
 
@@ -23,6 +23,7 @@ Contra lo desplegado. `R1` a `R7` en la etapa 1, con datos inventados; `R8` a `R
 |---|---|
 | **Se cambia todo de una vez.** Es el precio de mover también la base: Python no puede leer la nueva | dos ensayos completos con copias, la vuelta practicada, y Render y Neon intactos hasta pasar un torneo |
 | **Volver atrás después de escribir depende de un guion** | se practica en la etapa 3 y se corre cada semana en la 5 contra una rama de Neon |
+| **Un ensayo le escribe a las familias** | sin la clave de Brevo hasta la noche del cambio; el objeto nace cerrado y su alarma no hace nada |
 | **Una regla cambia al portarla y nadie lo nota.** Es el peor: cambia quién gana | seis comparaciones distintas, y diez errores a propósito para probar que ven |
 | **Todo en un objeto:** un error o una restauración toca a todos los torneos | copia cada noche; volver a un minuto exacto solo si el daño es peor que lo que se pierde. Para un dato suelto, se lo corrige a mano mirando la copia |
 | **El costo real de portar no se conoce.** Hay cuatro operaciones de prueba de 91 | en la etapa 1 se anota lo que costó cada una y se le dice a Pacha antes de seguir |
@@ -31,7 +32,7 @@ Contra lo desplegado. `R1` a `R7` en la etapa 1, con datos inventados; `R8` a `R
 | **El mismo modelo escribe el código y lo revisa** | el juez es la suite que ya existía. Ojo: no es del todo ajena, porque `simulation/generator.py`, `chaos/invariants.py` y `chaos/rules.py` toman constantes y modelos de `app`; y un revisor sin contexto en cada PR |
 | **Queda más atado a Cloudflare** | la misma suite corre en Node sobre un archivo SQLite en cada PR; los datos salen con `vuelta` |
 | **Cloudflare se cae el día del torneo** | hasta la etapa 6, Render y Neon de respaldo, con los datos de la última copia. Después, `entry/node.ts` con esa copia en cualquier máquina. En los dos casos se pierde lo del día: la mesa anota en papel, como hoy si se cae Render |
-| **Se filtra un dato de un menor** en un registro, una copia, un ensayo o la ruta de importar | registros automáticos apagados, copias cifradas, objetos de ensayo borrados al terminar, `LLAVE_DE_MUDANZA` puesta solo esas horas, la prueba de privacidad contra lo desplegado |
+| **Se filtra un dato de un menor** en un registro, una copia, un ensayo o la ruta de importar | registros automáticos apagados, copias cifradas, objetos de ensayo vaciados al terminar, `LLAVE_DE_MUDANZA` larga, registrada y quitada al fin de la etapa 5, la prueba de privacidad contra lo desplegado |
 | **El público usa `dev`** | nada se une a `dev` hasta la etapa 6, y Render sigue contestando hasta la noche del cambio |
 | **Unir a `main` despierta a Render,** que migra la base de producción al arrancar | suspender Render antes de unir (etapa 6) |
 | **Pacha viene de C++ y las reglas pasan a un lenguaje que usa menos** | `rules/` son funciones puras y chicas. Kike sí lo usa a diario |

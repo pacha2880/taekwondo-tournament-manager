@@ -23,7 +23,8 @@ Dos personas a la vez las prueban las 23 pruebas de `tests/chaos/test_concurrent
 del simulador, 62 de 62; de carreras de pedidos, 23 de 23.
 
 **Lo que faltaba saber era la base.** Muchas pruebas preparan o miran la base con SQLAlchemy, y Python no puede abrir la de un Durable Object. La salida son 140 líneas (`pruebas/mudanza/remota.py`): un
-controlador que le hace creer a SQLAlchemy que habla con SQLite, y manda cada consulta por HTTP a una ruta de prueba del objeto. @@SUITE2@@
+controlador que le hace creer a SQLAlchemy que habla con SQLite, y manda cada consulta por HTTP a una ruta de prueba del objeto. **[M]** Con él, el Python de hoy guardó en un objeto
+local y pasaron las 406 pruebas de API y unidades: leen y escriben ahí sin cambiar una línea.
 
 - **Cada proceso usa su propio objeto** (`X-Test-Base`), así que las partes corren a la vez sin estorbarse.
 - La hora viaja en `X-Test-Now` y el azar del sorteo en `X-Test-Seed`. Los tokens de Firebase los firma la suite con una clave inventada; el Worker recibe la pública.
@@ -61,7 +62,8 @@ El debate ya tiene uno para rounds y retiros (`debate/prototipos/typescript/dos.
 
 ## Los datos
 
-**[M]** @@IDAVUELTA2@@
+**[M]** Los guiones de `pruebas/mudanza/` llevaron de Postgres a SQLite y de vuelta la base que dejó cada prueba de la suite: 355 bases, 101.365 filas, ninguna distinta. La de un torneo de 300 inscritos, 4.703 filas, hizo el
+viaje entero pasando por el objeto: 0,2 s sacarla, 0,1 cargarla, 0,3 devolverla.
 
 No es un muestreo: se comparan todas las filas, como texto, y también los contadores de cada tabla. La noche del cambio se corre lo mismo, y sin cero diferencias no se sigue.
 

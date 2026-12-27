@@ -58,14 +58,15 @@ los **gemelos** (la misma partida al azar contra Python y contra TypeScript) sin
 
 **Qué entra:** `E1` a `E4`. Se hace en `torneos-api`, el Worker que será el definitivo, con copias de los datos en objetos que se llaman `ensayo-1` y `ensayo-2`.
 
-1. **Practicar el cambio completo dos veces,** con la lista de la etapa 4 y un reloj. La base que se cierra es una rama de Neon, no la de verdad.
+1. **Practicar el cambio completo dos veces,** con la lista de la etapa 4 y un reloj. La base que se cierra es una rama de Neon, no la de verdad. **Sin la clave de Brevo:** los datos son reales y los correos también lo serían.
 2. **Practicar la vuelta:** jugar unas horas sobre el ensayo y traer los datos a Postgres. Tienen que coincidir con el objeto fila por fila.
 3. **El repaso:** todas las lecturas, con todos los ids que existen, pedidas a Python y a TypeScript sobre los mismos datos. Ninguna diferencia.
-4. **Carga y pantallas:** `R4` otra vez, con las 91 operaciones, y `R8` con 300 pantallas en vivo.
+4. **Carga y pantallas:** `R4` otra vez, con las 91 operaciones, y `R8` con 300 pantallas en vivo. `R10`, el correo, en `torneos-api-dev` con datos inventados.
 5. **La copia diaria** a R2 anda, y se restauró una (`R9`).
 6. **Pacha juega un torneo chico** desde dos celulares, en las previas de Kike: crear, inscribir, pesar, sortear, pelear, premiar y finalizar.
 
-**Volver atrás:** borrar los objetos de ensayo, que tienen datos reales.
+**Al terminar:** vaciar los objetos de ensayo, que tienen datos reales.
+**Volver atrás:** no cambió nada publicado.
 **Pasa si:** los dos cambios y la vuelta salieron sin improvisar nada, y Pacha dio el sí a la fecha.
 
 ## 4 · El cambio
@@ -73,27 +74,28 @@ los **gemelos** (la misma partida al azar contra Python y contra TypeScript) sin
 Una noche sin torneo cerca, con Pacha y Kike disponibles (`C1`, `C2`). Reservar dos horas; mover los datos son segundos y el resto es comprobar. **Durante ese rato el
 sitio se ve, pero guardar da error**: hay que avisarlo antes.
 
+Lo de los días antes: `oficial-1` ya existe, vacío y cerrado, y su demora se midió como en `R3`; `BASE` ya apunta a él.
+
 1. **Copia** de la base que se muda, con `pg_dump`, y una rama de Neon llamada `antes-del-cambio`.
 2. **Cerrar las escrituras** en Neon (`cerrar.sql`). Probar que una escritura falla y una lectura no.
-3. **Pasar los datos** al objeto `oficial`, que está vacío, y compararlos: mismas filas y mismo contenido en las 19 tablas.
+3. **Pasar los datos** a `oficial-1` y compararlos: mismas filas y mismo contenido en las 19 tablas. Si algo difiere: vaciar, corregir y repetir, o abrir Neon e irse a dormir.
 4. **Repaso** de todas las lecturas contra Render, que sigue leyendo.
-5. **Kike cambia `API_URL`** en *Production* y publica. El Worker está todavía en `SOLO_LECTURA`: ver el sitio, `/health` y el registro.
-6. **Abrir:** quitar `SOLO_LECTURA`. Eso arma la alarma del próximo cierre de inscripciones. Pacha entra y corrige algo chico. **Desde aquí volver
-   atrás ya no es gratis.**
+5. **Kike cambia `API_URL`** en *Production* y publica. El objeto sigue cerrado: ver el sitio, entrar como admin, mirar `/health` y el registro.
+6. **Poner `BREVO_API_KEY`** y **abrir** el objeto; eso pone la alarma del próximo cierre de inscripciones. Pacha corrige algo chico. **Desde aquí volver atrás ya no es gratis.**
 7. Mirar los errores una hora.
 
-**Volver atrás, antes del paso 6:** abrir las escrituras en Neon y devolver `API_URL` a `https://taekwondo-tournament-manager-dev.onrender.com`.
-**Después del paso 6:** el guion de vuelta. Cierra las escrituras en Cloudflare, vuelca el objeto, lo carga en Neon, compara, abre y Kike devuelve `API_URL`. Es lo
-que se practicó en la etapa 3.
+**Volver atrás, antes del paso 6:** abrir las escrituras en Neon (`abrir.sql`) y devolver `API_URL` a `https://taekwondo-tournament-manager-dev.onrender.com`.
+**Después del paso 6,** el guion de vuelta, en este orden: cerrar el objeto, volcarlo, cargarlo en Neon, comparar, abrir Neon, y Kike devuelve `API_URL`. Es lo
+que se practicó en la etapa 3, también contra una base cerrada.
 **Pasa si:** una hora sin un `5xx`.
 
 ## 5 · Guardia
 
 Render y Neon quedan quietos, con la base cerrada y nadie escribiendo. **No se borra nada.** Las reglas siguen congeladas, pero solo hasta el fin de esta etapa.
 
-**Comprobar:** cada mañana, la copia del día y los errores del Worker. Una vez por semana se corre el guion de vuelta contra una rama de Neon, para saber que sigue sirviendo.
+**Comprobar:** cada mañana, la copia del día y los errores del Worker. Una vez por semana se corre el guion de vuelta contra una rama de Neon, para saber que sigue sirviendo; solo lee el objeto.
 **Volver atrás:** el guion de vuelta. Un arreglo hecho en TypeScript que cambie una regla se hace también en Python, o volver lo perdería.
-**Pasa si:** un torneo real terminó sin problemas, o un mes de uso y un ensayo con cuatro celulares y veinte personas mirando.
+**Pasa si:** un torneo real terminó sin problemas, o un mes de uso y un ensayo con cuatro celulares y veinte personas mirando. Al pasar, se quita `LLAVE_DE_MUDANZA`.
 
 ## 6 · Cierre
 

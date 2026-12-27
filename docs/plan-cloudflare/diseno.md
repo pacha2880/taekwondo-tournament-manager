@@ -8,13 +8,14 @@ teléfono → Vercel → Worker  ──────────────→  
                     contraseñas, copias       en SQLite, de a un pedido
 ```
 
-- **El Worker** no guarda nada. Verifica el token o la contraseña, que es lo que gasta cálculo, y pasa el pedido al objeto con la identidad ya
-  comprobada en una cabecera interna. **Borra esa cabecera si viene de afuera:** si no, cualquiera entra como admin.
-- **El objeto** corre la aplicación entera (Hono, validación, reglas y SQL) al lado de sus datos. Un pedido termina antes de que empiece el siguiente, así
-  que los bloqueos de hoy (`SELECT … FOR UPDATE`) desaparecen sin reemplazo.
+- **El Worker** no guarda nada. Verifica la firma del token o la contraseña, que es lo que gasta cálculo, y pasa el pedido al objeto con una cabecera interna: quién es, **o por qué
+  falló su token**. No responde el 401 por su cuenta, porque depende de la ruta: un JSON roto va antes, y las operaciones con «—» en `inventario.md` ignoran el token aunque sea malo.
+  **Borra esa cabecera si viene de afuera:** si no, cualquiera entra como admin.
+- **El objeto** corre la aplicación entera (Hono, validación, reglas y SQL) al lado de sus datos. Mientras un pedido lee, decide y guarda, ningún otro entra, así
+  que los bloqueos de hoy (`SELECT … FOR UPDATE`) desaparecen: los reemplaza la regla de «Transacciones».
 - El navegador no llama a la API: la llama el servidor de Vercel, por defecto en Washington **[C, L]**. El objeto se crea en la jurisdicción `us` y no se mueve más **[L]**
   ([ubicación](https://developers.cloudflare.com/durable-objects/reference/data-location/)). La jurisdicción asegura el país, no la costa: antes de cargarle datos se mide (`R3`) y, si quedó lejos, se
-  borra y se crea otro.
+  usa otro nombre. Borrar y volver a crear con el mismo nombre no lo mueve: es el mismo objeto.
 
 ## Piezas elegidas
 
@@ -69,7 +70,9 @@ ts/src/
 - **Claves foráneas inmediatas, nunca diferidas.** **[M]** Con claves diferidas, un dato mal enlazado no da un error: Cloudflare reinicia el objeto entero. Con inmediatas, falla esa orden
   y se deshace la transacción. Solo al importar o vaciar se usa `pragma defer_foreign_keys = on`.
 - **Migraciones:** el objeto guarda en una tabla qué archivos de `schema/` ya corrió y aplica los que faltan al arrancar, antes de atender, cada uno en una transacción. Solo agregan. Antes
-  de aplicar anota el punto de restauración. Sumar un valor a un `CHECK` obliga a rehacer esa tabla: se copia a una nueva, se borra la vieja y se renombra.
+  de aplicar anota el punto de restauración. Sumar un valor a un `CHECK` obliga a rehacer esa tabla, y el orden
+  importa: con `defer_foreign_keys = on`, copiar las filas a una temporal, borrar la vieja, crear la nueva **con el nombre de siempre**, reponer las filas y su contador en `sqlite_sequence`, y borrar la temporal. Crear
+  una con otro nombre y renombrarla falla si otra tabla la referencia, y reinicia el objeto en cada arranque **[M]**.
 
 ## Transacciones
 
@@ -79,7 +82,8 @@ Una escritura es: leer, decidir en `rules/`, escribir. Todo dentro de `transacti
 1. **Ningún `await` entre leer y escribir.** Es lo que reemplaza a los bloqueos: en un `await` puede entrar otro pedido. El debate vio que TypeScript deja pasar una función `async` ahí
    y que se guarda a medias; dos líneas de tipos hacen que no compile **[M]**. `platform.ts` las trae puestas.
 2. **Nada lento adentro del objeto:** ni contraseñas ni esperas a otro servicio con datos a medio escribir. Mientras el objeto calcula, nadie más avanza.
-3. **Lo que hoy relee tras un choque** (`flush_or_raise_what_was_taken_meanwhile`) se vuelve una pregunta antes de escribir: no hay nadie más.
+3. **Dos cosas hoy se guardan aparte, aunque el pedido falle después:** la cuenta que se crea o actualiza al entrar con Firebase (`require_account`) y cada correo enviado. Van en su propia transacción.
+4. **Lo que hoy relee tras un choque** (`flush_or_raise_what_was_taken_meanwhile`) se vuelve una pregunta antes de escribir: no hay nadie más.
 
 ## Trampas al portar
 
@@ -126,11 +130,13 @@ texto da 500. Una más solo entra a esta lista con el sí de Pacha.
 
 ## Contraseñas
 
-Se verifican **en el Worker, nunca en el objeto**: 0,3 s de cálculo ahí frenarían a todas las mesas. El Worker pide al objeto el hash del usuario, lo comprueba y le avisa.
+Se calculan **en el Worker, nunca en el objeto**: 0,3 s ahí frenarían a todas las mesas.
 
-argon2 reserva hoy 64 MiB por intento y un Worker tiene 128 en total. **[M]** Verificar tarda 307 ms en `workerd` con el costo de hoy y 79 con 19 MiB y 2 vueltas, el mínimo que
-[recomienda OWASP](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html) **[L]**. Por eso, al entrar bien con un hash viejo, se guarda uno nuevo de 19 MiB. Es la única escritura nueva, y no
-cambia ninguna respuesta. El hash falso para usuarios que no existen usa el costo nuevo. Si `R6` muestra que el viejo no entra, el equipo, que son pocos, estrena contraseña el día del cambio.
+- **Entrar:** el Worker pide al objeto el hash del usuario, lo comprueba y arma el token. Si el usuario no existe, comprueba uno falso con el mismo costo, como hoy.
+- **Crear un usuario o cambiarle la contraseña:** el pedido va dos veces al objeto. La primera revisa todo (rol, formato, nombre repetido) y contesta «falta el hash»; el Worker lo calcula y lo manda de nuevo; la segunda
+  revisa otra vez y guarda. Nada espera en el medio de una escritura.
+- **El costo no se toca:** 64 MiB y 3 vueltas, como hoy. **[M]** En `workerd` son 307 ms, y va de a una por vez porque el cálculo no suelta el hilo. La duda es la memoria: un Worker tiene 128 MB. Si `R6` falla, se
+  baja a 19 MiB y 2 vueltas (79 ms, el mínimo que [recomienda OWASP](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html) **[L]**) y el equipo, que son pocos, estrena contraseña el día del cambio.
 
 ## Pantalla en vivo
 
@@ -140,7 +146,8 @@ abiertos. **[M]** En el debate, 500 pantallas abiertas y 100 páginas por segund
 ## Correos y vigilante
 
 El bucle de un minuto pasa a ser **la alarma del objeto**: suena en el próximo cierre de inscripciones o, si quedan correos pendientes, al minuto siguiente. Se vuelve a poner dentro de la misma
-transacción que mueve un plazo, así no se puede perder. Una alarma puede sonar dos veces **[L]**: `closing_emails_queued_at` ya evita el doble.
+transacción que mueve un plazo, así no queda una sin la otra. Una alarma puede sonar dos veces **[L]**: `closing_emails_queued_at` ya evita el doble. Y si
+falla varias veces seguidas, Cloudflare deja de llamarla: por eso atrapa cualquier error, lo registra y **siempre se vuelve a poner**, al menos un minuto adelante. También se pone al arrancar el objeto, si falta.
 
 Mandar un correo es una espera, y en ella puede entrar otro pedido. El objeto anota en memoria qué correos está enviando y no los toma dos veces. Eso reemplaza a `SKIP LOCKED`. La
 espera a Brevo queda en 10 s, como hoy.
@@ -150,18 +157,27 @@ espera a Brevo queda en 10 s, como hoy.
 **[M]** Los guiones están en `pruebas/mudanza/` y ya hicieron el viaje completo. Usan los modelos de Python, por eso se corren antes de borrar `app/`.
 
 1. **`cerrar.sql`** deja la base de Neon en solo lectura y corta las conexiones abiertas. **[M]** Con la app de hoy andando: las lecturas y el login de admin siguen en 200, las escrituras dan 500 y no cambian nada, y
-   el vigilante no manda ni un correo. Se abre con la orden inversa.
+   el vigilante no manda ni un correo. `abrir.sql` hace lo inverso.
 2. **`ida`:** Postgres → archivo SQLite → objeto, en una transacción. Copia también los contadores, para que los ids sigan donde estaban.
 3. **`compara`:** vuelca el objeto, lo carga en un Postgres local y compara cada fila como texto contra Neon.
-4. **`vuelta`:** el objeto → archivo → Neon, con la misma comparación.
+4. **`vuelta`:** el objeto → archivo → Neon, con la misma comparación. Neon sigue cerrado para todos menos para esa conexión, así Render no se despierta a medias **[M]**.
 
-**Importar y volcar** son dos rutas del Worker que existen solo mientras esté puesto el secreto `LLAVE_DE_MUDANZA`. Importar se niega si el objeto ya tiene filas. El secreto se quita al terminar la noche del cambio y se
-vuelve a poner solo para volver atrás.
+**El objeto sabe si está cerrado.** Es un dato suyo, no una variable: cambiarlo no publica nada. En producción **nace cerrado**; en pruebas y en `torneos-api-dev`, abierto. Cerrado quiere decir:
 
-**Si los datos reales están en producción** (0.10.0): se restaura su copia en un Postgres local, se le corre `alembic upgrade head` y se muda desde ahí. La base de Neon solo se cierra. Para volver
-atrás hace falta un Python que entienda ese esquema, y es el del servicio de `dev`: `vuelta` carga ahí los datos.
+- toda escritura responde 503 con «Estamos mudando el sistema; vuelve a intentar en unos minutos», y también `/account`, que al leer crea la cuenta. El login sigue;
+- la alarma no hace nada, así no sale un correo después de volcar. Al abrir se pone la que toca;
+- importar y vaciar solo se permiten cerrado, e importar, solo si no hay filas.
 
-**Si hay datos reales en las dos,** uno de los lados se suma con ids nuevos: clubes por nombre, atletas por CI, cuentas por `firebase_uid`. Se ensaya, se cuentan filas y Pacha mira tres torneos.
+**La llave.** `importar`, `volcar`, `vaciar`, `cerrar` y `abrir` son rutas que existen solo si el Worker tiene el secreto `LLAVE_DE_MUDANZA`, y la piden. Quien la tenga puede leer todo: es larga, al azar, vive solo en
+el Worker y en la PC de Pacha, cada uso queda registrado, y se quita al terminar la etapa 5.
+
+**Qué base se muda** (decisión 2):
+
+- **`dev`:** es lo descrito.
+- **Producción** (0.10.0): se restaura su copia en un Postgres local, se le corre `alembic upgrade head` y se muda desde ahí. Esa noche se cierran **las dos** bases, porque el sitio guarda en `dev`, y lo que haya en `dev` se
+  descarta: es lo que Pacha habrá dicho. El repaso se hace contra un Python local sobre la copia, no contra Render. La vuelta carga en la base de `dev`, que ya tiene ese esquema, después de guardarle una copia.
+- **Las dos:** una se suma a la otra con ids nuevos: clubes por nombre, atletas por CI, cuentas por `firebase_uid`. Se ensaya, se cuentan filas y Pacha mira tres torneos.
+- **Ninguna:** el objeto empieza vacío y se crean los usuarios del equipo. No hay nada que comparar.
 
 ## Ambientes, CI y despliegue
 
@@ -169,7 +185,7 @@ atrás hace falta un Python que entienda ese esquema, y es el del servicio de `d
 |---|---|---|---|
 | Local y CI | Node y `workerd` | inventados; un objeto por prueba | nosotros |
 | Dev | `torneos-api-dev` | inventados | nosotros y las previas de Kike |
-| Producción | `torneos-api`; la variable `BASE` dice qué objeto usa: `ensayo-1`, `ensayo-2` u `oficial` | copias en el ensayo; después, los de verdad | el sitio publicado, desde la etapa 4 |
+| Producción | `torneos-api`; la variable `BASE` dice qué objeto usa: `ensayo-1`, `ensayo-2` u `oficial-1` | copias en el ensayo; después, los de verdad | el sitio publicado, desde la etapa 4 |
 
 **CI en cada PR a `cloudflare`:** tipos, `lint` y cintas; la suite en seis partes a la vez contra Node; las carreras, la mesa y el login contra `workerd`; el contrato y los tipos de Kike sin diferencias.
 
@@ -186,13 +202,14 @@ número.
 | Secreto | Dónde | Quién lo pone |
 |---|---|---|
 | `SECRET_KEY`, `ADMIN_USERNAME`, `ADMIN_PASSWORD`, `BREVO_API_KEY` | Worker, por ambiente. En producción, **los mismos valores que el Render que se reemplaza** | Pacha |
-| `FIREBASE_PROJECT_ID`, `MAIL_FROM`, `ORGANIZER_EMAIL`, `CORS_ORIGINS`, `APP_ENV`, `BASE`, `SOLO_LECTURA` | configuración del Worker | el repo |
-| `LLAVE_DE_MUDANZA` | Worker de producción, solo mientras se mueven datos | Pacha |
+| `FIREBASE_PROJECT_ID`, `MAIL_FROM`, `ORGANIZER_EMAIL`, `CORS_ORIGINS`, `APP_ENV`, `BASE` | configuración del Worker | el repo |
+| `LLAVE_DE_MUDANZA` | Worker de producción y PC de Pacha, desde la etapa 3 hasta el fin de la 5 | Pacha |
 | Permiso para publicar Workers | GitHub Actions | Pacha |
 | Conexión a Neon, para `cerrar`, `ida` y `vuelta` | la PC de Pacha, en su `.env`; no va a GitHub | Pacha |
 | Clave pública de las copias | el repo | Pacha genera el par y guarda la privada |
 
-`torneos-api-dev` no lleva `BREVO_API_KEY`: ahí los correos quedan retenidos y no le llegan a nadie.
+**`BREVO_API_KEY` no se pone ni en `torneos-api-dev` ni en los ensayos.** Los ensayos usan copias reales: con la clave, un plazo vencido o un correo pendiente le llegaría a las familias, y otra vez desde Render. Sin ella los
+correos quedan retenidos, como hoy. Se pone la noche del cambio, antes de abrir. `R10` prueba el envío en `torneos-api-dev`, con datos inventados y una clave que Pacha pone y quita.
 
 **Cuatro llaves de prueba, solo con `APP_ENV=test`:** el reloj falso (`X-Test-Now`), la semilla del sorteo (`X-Test-Seed`), qué objeto usar (`X-Test-Base`) y una clave pública de Firebase inventada (`FIREBASE_TEST_JWK`).
 Con ellas va la ruta que deja a la suite leer y escribir la base. En cualquier otro ambiente el Worker responde 500 a todo si alguna está puesta, y el CI no lo publica.
@@ -211,7 +228,7 @@ Con ellas va la ruta que deja a la suite leer y escribir la base. En cualquier o
 |---|---|
 | Un error de alguien o del código | volver el objeto a cualquier punto de los últimos 30 días **[L]**. Se pierde lo escrito después, de todos los torneos: es un solo objeto |
 | Perder el objeto | todas las noches el Worker vuelca la base, la cifra con la clave pública y la deja en R2, treinta días |
-| Perder la cuenta de Cloudflare | antes y después de cada torneo, Pacha baja una copia a su PC con `cf durable-objects export`, que salió el 22 de diciembre **[L]** ([exportar](https://developers.cloudflare.com/durable-objects/observability/export-database/)) |
+| Perder la cuenta de Cloudflare | antes y después de cada torneo, Pacha baja una copia a su PC con `cf durable-objects export --jurisdiction us`, que salió el 22 de diciembre **[L]** ([exportar](https://developers.cloudflare.com/durable-objects/observability/export-database/)) |
 
 Ese comando da el archivo `.sqlite` entero, sin cifrar y con datos de menores, y **puede no traer lo último que se escribió [L]**: sirve de copia, no para volver atrás. Para eso está `vuelta`, que lee el objeto en el momento.
 La copia de la noche se restaura una vez antes del cambio y después una vez por mes.
@@ -228,7 +245,7 @@ La copia de la noche se restaura una vez antes del cambio y después una vez por
 pedido **[S]**. Un objeto despierto todo el mes gasta 332.000 GB-s de los 400.000 incluidos; la base pesa menos de un MB de los 5 GB incluidos.
 Precios del 23 de diciembre **[L]**: [Workers](https://developers.cloudflare.com/workers/platform/pricing/), [Durable Objects](https://developers.cloudflare.com/durable-objects/platform/pricing/).
 
-**Por qué no gratis:** el plan gratis corta a los 10 ms de cálculo por pedido, y una contraseña del equipo gasta 80 o más. También corta todo a los 100.000 pedidos del día.
+**Por qué no gratis:** el plan gratis corta a los 10 ms de cálculo por pedido, y una contraseña del equipo gasta unos 300. También corta todo a los 100.000 pedidos del día.
 
 ## Salida a Amazon
 

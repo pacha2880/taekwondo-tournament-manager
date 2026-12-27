@@ -2,7 +2,7 @@ import os, sqlite3, sys, time, pathlib, httpx, sqlalchemy as sa
 import pasa
 from esquema import statements
 U = "postgresql+psycopg://taekwondo:taekwondo@127.0.0.1:5433/"
-ida, vuelta = sa.create_engine(U + "mudanza_test"), sa.create_engine("postgresql+psycopg://duenio:x@127.0.0.1:5433/regreso_test")
+ida, vuelta = sa.create_engine(U + "mudanza_test"), pasa.writable_though_closed("postgresql+psycopg://duenio:x@127.0.0.1:5433/regreso_test")
 one, two = "/tmp/ida.sqlite", "/tmp/vuelta.sqlite"
 [pathlib.Path(p).unlink(missing_ok=True) for p in (one, two)]
 http = httpx.Client(base_url="http://127.0.0.1:9700", headers={"x-test-base": "mudanza"}, timeout=60)

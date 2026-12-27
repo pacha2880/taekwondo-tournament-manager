@@ -53,6 +53,10 @@ def to_postgres(path: str, postgres: sa.Engine) -> int:
     return total
 
 
+def writable_though_closed(url: str) -> sa.Engine:
+    return sa.create_engine(url, connect_args={"options": "-c default_transaction_read_only=off"})
+
+
 def dump(postgres: sa.Engine) -> dict[str, list]:
     with postgres.connect() as connection:
         found = {t.name: connection.exec_driver_sql(f"select {t.name}::text from {t.name} order by 1").scalars().all() for t in TABLES}
@@ -62,5 +66,5 @@ def dump(postgres: sa.Engine) -> dict[str, list]:
 
 if __name__ == "__main__":
     way, url, path = sys.argv[1:]
-    engine = sa.create_engine(url)
+    engine = sa.create_engine(url) if way == "ida" else writable_though_closed(url)
     print((to_sqlite(engine, path) if way == "ida" else to_postgres(path, engine)), "filas")

@@ -7,7 +7,7 @@ mejoras para después. Este es el plan de esa decisión: no vuelve a discutir si
 
 1. El servidor se reescribe en **TypeScript con Hono** y corre en un Worker. Es un supuesto: se lo recomendamos y Pacha no eligió otro.
 2. La base pasa de Neon a **un Durable Object con SQLite**: una sola base, dentro de Cloudflare, para toda la federación.
-3. La API no cambia. **Kike cambia una dirección,** `API_URL`, y nada más.
+3. La API no cambia. **Para el cambio, Kike toca una sola cosa:** la dirección `API_URL`.
 4. Python no puede leer la base nueva, así que no hay convivencia ruta por ruta: se porta todo aparte, se ensaya con copias de los datos y **se
    cambia una noche**.
 5. Esa noche el sitio se sigue viendo; lo que se cierra un rato es **guardar**. No hace falta tocar `app/` para eso.
@@ -28,9 +28,10 @@ Los dos son SQLite de Cloudflare, con 10 GB por base y vuelta a cualquier minuto
 ## Lo que ya se probó, todo en local
 
 - **El esquema entra.** Las 19 tablas, con sus claves, únicos y largos, creadas dentro de un Durable Object local.
-- **La app de hoy funciona sobre esa base.** @@SUITE@@
-- **Los datos van y vuelven iguales.** @@IDAVUELTA@@ Y una base con un torneo de 300 inscritos, 4.703 filas, pasó de Postgres al objeto y volvió en
-  menos de un segundo, igual fila por fila.
+- **La app de hoy funciona sobre esa base.** Las 406 pruebas de API y unidades corrieron con el Python de hoy guardando en un Durable Object local, y **pasaron las
+  406**. O sea que las consultas y las reglas caben en ese SQLite. Lo que falta es el servidor en TypeScript.
+- **Los datos van y vuelven iguales.** Se mudó la base que dejó cada prueba, 355 bases y 101.365 filas, de Postgres a SQLite y de vuelta: ninguna fila distinta. Y una base con un torneo de 300 inscritos, 4.703 filas, pasó de Postgres al objeto y volvió en
+  menos de un segundo, igual fila por fila, también con la base de destino cerrada.
 - **Guardar se cierra sin tocar la app.** Una orden en Postgres deja la base en solo lectura: las páginas siguen en 200 y nada se escribe.
 - **El mismo código corre fuera de Cloudflare.** Las mismas reglas y consultas jugaron 162 rounds en el objeto y en Node con un archivo SQLite:
   mismas respuestas y mismas tablas.
@@ -53,7 +54,7 @@ Detalle, con cómo se comprueba y qué deja pasar a la siguiente: [`etapas.md`](
 
 **5 USD al mes** por la cuenta de Cloudflare, con la base, las copias y los correos adentro. Un mes con un torneo de 10 horas muy mirado, **unos 12**. Después
 de la etapa 6, Render y Neon quedan en 0. El plan gratis no alcanza: da 10 ms de cálculo por pedido y revisar una contraseña del equipo
-necesita unos 80 **[M]**. Cuentas en [`diseno.md`](diseno.md), «Costos».
+necesita unos 300 **[M]**. Cuentas en [`diseno.md`](diseno.md), «Costos».
 
 ## Lo que tiene que decidir Pacha
 
