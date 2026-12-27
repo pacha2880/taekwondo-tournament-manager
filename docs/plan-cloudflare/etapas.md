@@ -19,7 +19,7 @@ propuestas.
 - **Un conteo** de qué hay en cada una, para que Pacha diga qué es real (decisión 2).
 - **El juez:** la suite de hoy puede apuntar a un servidor de afuera cuya base es un Durable Object.
 - **El contrato** (`openapi.json`) guardado, para comparar.
-- **Reglas congeladas** en `dev` desde que empieza la etapa 2 (decisión 3).
+- **Reglas congeladas** en `dev` desde que empieza la etapa 2 (decisión 3), avisado en el propio `dev`.
 
 **Pasa si:** la copia restaurada tiene las mismas filas, y la suite pasa contra un Python aparte igual que hoy.
 **Volver atrás:** no cambió nada publicado.
@@ -29,14 +29,14 @@ propuestas.
 **Qué entra:** `P0` a `P5`. El esqueleto, el esquema, quién pregunta y qué puede ver, cuatro operaciones (`login`, `list_categories`, `get_bracket`, `create_round_score`) y los
 guiones de mudanza. Se publica como `torneos-api-dev`, con datos inventados.
 
-**Comprobar:** `R1` a `R7` contra lo desplegado. Las que deciden:
+**Comprobar:** `R1` a `R4`, `R6` y `R7` contra lo desplegado. Las que deciden:
 
 | Prueba | Pasa con |
 |---|---|
 | `R1` Dos celulares, el mismo round, 200 veces, y dos semifinales a la vez, 50 veces | siempre un `201` y un `409`; ningún ganador perdido |
 | `R2` Matar el objeto a mitad de una partida | ningún round confirmado se pierde |
 | `R3` Guardar un round desde donde corre el sitio | p95 de 150 ms o menos |
-| `R4` La página de hoy, 20 por segundo, mientras cuatro mesas guardan | sin errores; guardar, p95 de 500 ms o menos |
+| `R4` 20 veces por segundo lo que pide la página de hoy, armado con las lecturas que ya hay, mientras cuatro mesas guardan | sin errores; guardar, p95 de 500 ms o menos |
 
 **Volver atrás:** borrar el Worker.
 **Pasa si:** las cuatro pasan. Si `R3` o `R4` fallan, se aplica lo que dice `riesgos.md` y se repite antes de portar el resto: cambiar el diseño con cuatro operaciones
@@ -61,7 +61,7 @@ los **gemelos** (la misma partida al azar contra Python y contra TypeScript) sin
 1. **Practicar el cambio completo dos veces,** con la lista de la etapa 4 y un reloj. La base que se cierra es una rama de Neon, no la de verdad. **Sin la clave de Brevo:** los datos son reales y los correos también lo serían.
 2. **Practicar la vuelta:** jugar unas horas sobre el ensayo y traer los datos a Postgres. Tienen que coincidir con el objeto fila por fila.
 3. **El repaso:** todas las lecturas, con todos los ids que existen, pedidas a Python y a TypeScript sobre los mismos datos. Ninguna diferencia.
-4. **Carga y pantallas:** `R4` otra vez, con las 91 operaciones, y `R8` con 300 pantallas en vivo. `R10`, el correo, en `torneos-api-dev` con datos inventados.
+4. **Carga y pantallas:** `R4` otra vez, con las 91 operaciones y la página de verdad, `R5` y `R8` con 300 pantallas en vivo. `R10`, el correo, en `torneos-api-dev` con datos inventados.
 5. **La copia diaria** a R2 anda, y se restauró una (`R9`).
 6. **Pacha juega un torneo chico** desde dos celulares, en las previas de Kike: crear, inscribir, pesar, sortear, pelear, premiar y finalizar.
 
@@ -74,10 +74,10 @@ los **gemelos** (la misma partida al azar contra Python y contra TypeScript) sin
 Una noche sin torneo cerca, con Pacha y Kike disponibles (`C1`, `C2`). Reservar dos horas; mover los datos son segundos y el resto es comprobar. **Durante ese rato el
 sitio se ve, pero guardar da error**: hay que avisarlo antes.
 
-Lo de los días antes: `oficial-1` ya existe, vacío y cerrado, y su demora se midió como en `R3`; `BASE` ya apunta a él.
+Días antes: `oficial-1` ya existe, vacío y cerrado, `BASE` apunta a él y una lectura le tarda lo mismo que a `torneos-api-dev`.
 
-1. **Copia** de la base que se muda, con `pg_dump`, y una rama de Neon llamada `antes-del-cambio`.
-2. **Cerrar las escrituras** en Neon (`cerrar.sql`). Probar que una escritura falla y una lectura no.
+1. **Cerrar las escrituras** en Neon (`cerrar.sql`). Probar que una escritura falla y una lectura no.
+2. **Copia** de la base que se muda, con `pg_dump`, y una rama de Neon llamada `antes-del-cambio`. Después de cerrar y no antes: así no se escapa nada.
 3. **Pasar los datos** a `oficial-1` y compararlos: mismas filas y mismo contenido en las 19 tablas. Si algo difiere: vaciar, corregir y repetir, o abrir Neon e irse a dormir.
 4. **Repaso** de todas las lecturas contra Render, que sigue leyendo.
 5. **Kike cambia `API_URL`** en *Production* y publica. El objeto sigue cerrado: ver el sitio, entrar como admin, mirar `/health` y el registro.
@@ -101,7 +101,7 @@ Render y Neon quedan quietos, con la base cerrada y nadie escribiendo. **No se b
 
 **Qué entra:** `F1` a `F4`. El juez deja de depender de `app/`; se borran `app/`, Alembic y el `Dockerfile` de Python; se ponen al día los documentos.
 
-**Orden que importa:** Render construye y migra con cada push a `main` **[C]**. Primero Pacha suspende los dos servicios de Render; después se une `cloudflare` a `dev` y
+**Orden que importa:** Render construye y migra con cada push a `main` **[C]**. Primero, dos semanas sin que nadie llame a Render, mirando su registro. Después Pacha suspende los dos servicios, y recién ahí se une `cloudflare` a `dev` y
 `dev` a `main`. Neon se borra al final, con una última copia guardada.
 **Volver atrás:** ya no se puede en minutos. Quedan la última copia de Neon y el historial de git.
-**Pasa si:** la suite pasa sin importar `app`, y nadie llamó a Render en dos semanas.
+**Pasa si:** la suite pasa sin importar `app` y el sitio sigue igual con Render suspendido.

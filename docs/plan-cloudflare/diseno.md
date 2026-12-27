@@ -159,25 +159,26 @@ espera a Brevo queda en 10 s, como hoy.
 1. **`cerrar.sql`** deja la base de Neon en solo lectura y corta las conexiones abiertas. **[M]** Con la app de hoy andando: las lecturas y el login de admin siguen en 200, las escrituras dan 500 y no cambian nada, y
    el vigilante no manda ni un correo. `abrir.sql` hace lo inverso.
 2. **`ida`:** Postgres → archivo SQLite → objeto, en una transacción. Copia también los contadores, para que los ids sigan donde estaban.
-3. **`compara`:** vuelca el objeto, lo carga en un Postgres local y compara cada fila como texto contra Neon.
-4. **`vuelta`:** el objeto → archivo → Neon, con la misma comparación. Neon sigue cerrado para todos menos para esa conexión, así Render no se despierta a medias **[M]**.
+3. **`compara`:** vuelca el objeto, lo carga en un Postgres local creado con `alembic upgrade head` y compara cada fila como texto contra Neon.
+4. **`vuelta`:** el objeto, o una copia de la noche si el objeto no contesta → archivo → Neon, con la misma comparación. Neon sigue cerrado para todos menos para esa conexión, así Render no se despierta a medias **[M]**.
 
 **El objeto sabe si está cerrado.** Es un dato suyo, no una variable: cambiarlo no publica nada. En producción **nace cerrado**; en pruebas y en `torneos-api-dev`, abierto. Cerrado quiere decir:
 
-- toda escritura responde 503 con «Estamos mudando el sistema; vuelve a intentar en unos minutos», y también `/account`, que al leer crea la cuenta. El login sigue;
-- la alarma no hace nada, así no sale un correo después de volcar. Al abrir se pone la que toca;
+- toda escritura responde 503 con «Estamos mudando el sistema; vuelve a intentar en unos minutos», y también todo `/account/…`, que al leer guarda la cuenta. El login sigue;
+- la alarma no hace nada, así no sale un correo después de volcar. Al abrir se pone la que toca. `cerrar` espera a que termine el correo que esté
+  saliendo: si no, se volcaría como pendiente y Render lo mandaría otra vez;
 - importar y vaciar solo se permiten cerrado, e importar, solo si no hay filas.
 
-**La llave.** `importar`, `volcar`, `vaciar`, `cerrar` y `abrir` son rutas que existen solo si el Worker tiene el secreto `LLAVE_DE_MUDANZA`, y la piden. Quien la tenga puede leer todo: es larga, al azar, vive solo en
+**La llave.** `importar`, `volcar`, `vaciar`, `cerrar` y `abrir` son rutas que existen solo si el Worker tiene el secreto `LLAVE_DE_MUDANZA`, y la piden. Reciben el nombre del objeto, así se vacía un ensayo sin publicar nada. Quien la tenga puede leer todo: es larga, al azar, vive solo en
 el Worker y en la PC de Pacha, cada uso queda registrado, y se quita al terminar la etapa 5.
 
 **Qué base se muda** (decisión 2):
 
 - **`dev`:** es lo descrito.
-- **Producción** (0.10.0): se restaura su copia en un Postgres local, se le corre `alembic upgrade head` y se muda desde ahí. Esa noche se cierran **las dos** bases, porque el sitio guarda en `dev`, y lo que haya en `dev` se
+- **Producción** (0.10.0): esa noche se cierran **las dos** bases, porque el sitio guarda en `dev`; con producción ya cerrada se saca su copia, se restaura en un Postgres local, se le corre `alembic upgrade head` y se muda desde ahí. Lo que haya en `dev` se
   descarta: es lo que Pacha habrá dicho. El repaso se hace contra un Python local sobre la copia, no contra Render. La vuelta carga en la base de `dev`, que ya tiene ese esquema, después de guardarle una copia.
 - **Las dos:** una se suma a la otra con ids nuevos: clubes por nombre, atletas por CI, cuentas por `firebase_uid`. Se ensaya, se cuentan filas y Pacha mira tres torneos.
-- **Ninguna:** el objeto empieza vacío y se crean los usuarios del equipo. No hay nada que comparar.
+- **Ninguna:** el objeto empieza vacío; después de abrir, Pacha crea los usuarios del equipo. No hay nada que comparar.
 
 ## Ambientes, CI y despliegue
 
@@ -211,8 +212,8 @@ número.
 **`BREVO_API_KEY` no se pone ni en `torneos-api-dev` ni en los ensayos.** Los ensayos usan copias reales: con la clave, un plazo vencido o un correo pendiente le llegaría a las familias, y otra vez desde Render. Sin ella los
 correos quedan retenidos, como hoy. Se pone la noche del cambio, antes de abrir. `R10` prueba el envío en `torneos-api-dev`, con datos inventados y una clave que Pacha pone y quita.
 
-**Cuatro llaves de prueba, solo con `APP_ENV=test`:** el reloj falso (`X-Test-Now`), la semilla del sorteo (`X-Test-Seed`), qué objeto usar (`X-Test-Base`) y una clave pública de Firebase inventada (`FIREBASE_TEST_JWK`).
-Con ellas va la ruta que deja a la suite leer y escribir la base. En cualquier otro ambiente el Worker responde 500 a todo si alguna está puesta, y el CI no lo publica.
+**Llaves de prueba, solo con `APP_ENV=test`:** el reloj falso (`X-Test-Now`), la semilla del sorteo (`X-Test-Seed`), qué objeto usar (`X-Test-Base`) y una clave pública de Firebase inventada (`FIREBASE_TEST_JWK`).
+Con ellas van la ruta que deja a la suite leer y escribir la base, una que hace sonar la alarma, la dirección de un Brevo fingido (`BREVO_URL`) y la de Python para lo no portado (`PYTHON_URL`). En cualquier otro ambiente el Worker responde 500 a todo si alguna está puesta, y el CI no lo publica.
 
 ## Observabilidad
 
@@ -231,7 +232,7 @@ Con ellas va la ruta que deja a la suite leer y escribir la base. En cualquier o
 | Perder la cuenta de Cloudflare | antes y después de cada torneo, Pacha baja una copia a su PC con `cf durable-objects export --jurisdiction us`, que salió el 22 de diciembre **[L]** ([exportar](https://developers.cloudflare.com/durable-objects/observability/export-database/)) |
 
 Ese comando da el archivo `.sqlite` entero, sin cifrar y con datos de menores, y **puede no traer lo último que se escribió [L]**: sirve de copia, no para volver atrás. Para eso está `vuelta`, que lee el objeto en el momento.
-La copia de la noche se restaura una vez antes del cambio y después una vez por mes.
+La copia de la noche se restaura una vez antes del cambio y después una vez por mes, levantando `entry/node.ts` con ella en una PC: no hace falta la llave de mudanza. Para reponer un objeto perdido sí: se vuelve a poner.
 
 ## Costos
 
@@ -259,5 +260,5 @@ Es más difícil que con Neon, y conviene saberlo: la base deja de ser Postgres.
 | Copias | R2 y los 30 días | copias del disco y del archivo a S3 |
 
 - **[M]** Las mismas reglas y consultas corrieron en los dos lados con el mismo resultado. El CI corre la suite sobre `entry/node.ts` en cada PR, así que la salida no se pudre.
-- **Es una sola máquina.** Si algún día hacen falta varias, hay que volver a Postgres: los datos salen con `vuelta`, pero `store/` se escribe de nuevo.
+- **Es una sola máquina.** Si algún día hacen falta varias, hay que volver a Postgres: los datos salen, porque SQLite se lee con cualquier herramienta, pero `store/` se escribe de nuevo.
 - Con dirección propia, el cambio es de DNS y Kike no toca nada.

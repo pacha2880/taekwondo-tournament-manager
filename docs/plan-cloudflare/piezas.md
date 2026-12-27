@@ -10,7 +10,7 @@ Cada una es un PR a la rama `cloudflare` que un agente puede tomar sin saber nad
 4. No cambies `app/` ni otra tarea en curso. `routes/index.ts` es el único archivo que todas tocan: una línea cada una.
 5. Junta consultas: ninguna ruta hace una por fila. No es una mejora de paso: mientras el objeto trabaja, los demás esperan.
 
-**Lista cuando:** el juez pasa en Node y, si la ruta escribe, también en `workerd`; el contrato no difiere; ves fallar al
+**Lista cuando:** las pruebas que tu ruta tiene en `inventario.md` pasan con el andamio (lo no portado lo contesta Python sobre el mismo objeto; `igualdad.md`, «El juez»); el contrato no difiere; ves fallar al
 juez si das vuelta una comparación tuya; y un revisor sin contexto no encuentra nada que valga reparar.
 
 ### Los prototipos
@@ -29,23 +29,23 @@ El más cercano es `debate/prototipos/typescript/objeto/`: cargar un round y tre
 
 | | Qué | De dónde sale | Cuidado | Tamaño |
 |---|---|---|---|---|
-| `Q1` | La suite acepta `JUEZ_URL`, con reloj, semilla y objeto propio por proceso. Un trabajo de CI la corre contra un uvicorn aparte, en seis partes | `tests/conftest.py`, `tests/chaos/`, `pruebas/juez/`, `pruebas/mudanza/remota.py` | la hora falsa vive en un arranque de pruebas, no en `app/`. Deja escrita la lista de pruebas que no aplican al servidor nuevo y qué las reemplaza | M |
+| `Q1` | La suite acepta `JUEZ_URL`, con reloj, semilla y objeto propio por proceso. Un trabajo de CI la corre contra un uvicorn aparte, en seis partes | `tests/conftest.py`, `tests/chaos/`, `pruebas/juez/`, `pruebas/mudanza/remota.py` | la hora falsa vive en un arranque de pruebas, no en `app/`. Deja escritas dos listas: las pruebas que no aplican al servidor nuevo y las que dan verde sin llamarlo, cada una con lo que la reemplaza | M |
 | `Q2` | `openapi.json` guardado y el comparador de contrato | `tests/test_api_docs.py` | actualizarlo tiene que ser un comando | S |
 | `Q3` | La copia de las dos bases de Neon, restaurada una vez, y el conteo por tabla | un guion con `pg_dump` | **lo corre Pacha** en su PC. El conteo dice cuántos torneos, atletas y cuentas, sin un solo nombre | S |
-| `Q4` | La rama `cloudflare`, con su CI, y el aviso de reglas congeladas en `CLAUDE.md` | `diseno.md` | el CI de hoy solo corre en PR a `main` y `dev`: sumar `cloudflare` | S |
+| `Q4` | La rama `cloudflare`, con su CI y su `CLAUDE.md`; y el aviso de reglas congeladas en el `CLAUDE.md` de `dev` | `diseno.md` | el CI de hoy solo corre en PR a `main` y `dev`: sumar `cloudflare`. Ahí los PR van a `cloudflare`, no a `dev`. El aviso es un PR aparte de solo documentos a `dev`, a una hora sin uso, porque reinicia Render | S |
 
-Las cuatro a la vez.
+Primero la rama de `Q4`; el resto, a la vez.
 
 ## Etapa 1 · cimientos
 
 | | Qué | De dónde sale | Cuidado | Depende de | Tamaño |
 |---|---|---|---|---|---|
-| `P0` | El esqueleto `ts/`: Worker, objeto y Node, `platform.ts`, transacción, errores, migraciones, tipos de la base, la ruta de prueba para la suite, `lint` y CI | `diseno.md`, `pruebas/mudanza/`, `pruebas/dos-lados/` | aquí se fijan las reglas para todos: que sea poco código. Lleva la prueba de que una transacción `async` no compila | `Q1`, `Q4` | L |
+| `P0` | El esqueleto `ts/`: Worker, objeto y Node, `platform.ts`, transacción, errores, migraciones, tipos de la base, la ruta de prueba para la suite, el andamio, `lint` y CI | `diseno.md`, `pruebas/mudanza/`, `pruebas/andamio/`, `pruebas/dos-lados/` | aquí se fijan las reglas para todos: que sea poco código. Lleva la prueba de que una transacción `async` no compila | `Q1`, `Q4` | L |
 | `P1` | Quién pregunta: token del equipo, token opcional, Firebase, qué se ve de un `draft` y quién ve inscritos | `auth.py`, `firebase_auth.py`, `access.py`, `team.py` | la firma se revisa en el Worker y el rol en el objeto; la cabecera interna lleva quién es o por qué falló, y se borra si viene de afuera, con su prueba. En las operaciones «opcional», un token inválido da 401; en las «—» se ignora. Uno de Firebase vale como nadie en lo público, y para cargar un round da 403; `status` calculado. CORS y barra final | `P0` | M |
 | `P2` | `create_round_score`, `list_categories` y `get_bracket` | `debate/prototipos/typescript/objeto/`, `scoring.py`, `brackets.py`, `categories.py` | trae las reglas de avance de llave que usan `M1` y `A5`. De categorías faltan en el prototipo el token, los torneos en `draft`, el 403 de `has_registrants` y los filtros `grade_group_id`, `gender` y `discipline` | `P1` | M |
-| `P3` | Los guiones de mudanza (`cerrar`, `abrir`, `ida`, `compara`, `vuelta`), el estado cerrado del objeto y las rutas `importar`, `volcar`, `vaciar`, `cerrar` y `abrir` | `pruebas/mudanza/`; `diseno.md`, «Mover los datos» | nace cerrado, y cerrado frena también `/account` y la alarma; importar se niega si hay filas; sin la llave las rutas no existen; `vuelta` se prueba contra un Postgres cerrado. Cada caso, con su prueba | `P0` | L |
+| `P3` | Los guiones de mudanza (`cerrar`, `abrir`, `ida`, `compara`, `vuelta`), el estado cerrado del objeto y las rutas `importar`, `volcar`, `vaciar`, `cerrar` y `abrir` | `pruebas/mudanza/`; `diseno.md`, «Mover los datos» | nace cerrado; importar se niega si hay filas; sin la llave las rutas no existen; `vuelta` acepta también una copia y se prueba contra un Postgres cerrado. Cada caso, con su prueba. Que cerrado frene `/account/…` y la alarma lo prueban `I2` e `I3` | `P0` | L |
 | `P4` | El login del equipo | `auth.py`, `team.py` | la contraseña se comprueba en el Worker, nunca en el objeto, con el costo de hoy. El tiempo no delata si el usuario existe | `P1` | S |
-| `P5` | Publicar `torneos-api-dev` y correr `R1` a `R7`. Deja un informe | `riesgos.md`, `diseno.md` | necesita el plan de pago y el permiso de Pacha. Datos inventados | `P2`, `P3`, `P4` | M |
+| `P5` | Publicar `torneos-api-dev` y correr `R1` a `R4`, `R6` y `R7`. Deja un informe | `riesgos.md`, `diseno.md` | necesita el plan de pago y el permiso de Pacha. Datos inventados | `P2`, `P3`, `P4` | M |
 
 ## Etapa 2 · portar todo
 
@@ -85,11 +85,11 @@ Las cuatro a la vez.
 | | Operaciones | De dónde sale | Cuidado | Tamaño |
 |---|---|---|---|---|
 | `I1` | 4: quién soy y usuarios del equipo; el login ya viene de `P4` | `auth.py`, `team.py` | nombres repetidos sin importar mayúsculas, también con `Ñ`. El hash se calcula en el Worker, con el pedido en dos pasos (`diseno.md`, «Contraseñas») | M |
-| `I2` | 13: cuentas, sus atletas e inscripciones, y vincular | `accounts.py`, `athletes.py`, `registrations.py` | lo ajeno es 404; tope de 200 atletas; correo sin verificar, 403. La cuenta se guarda aunque el pedido termine en error | L |
-| `I3` | 2 y la alarma: bandeja, correos de cierre y envío | `outbox.py`, `closing_emails.py`, `mailer.py` | la clave de Brevo se tapa en los errores; con Brevo caído se corta en el primero; 300 por día. La alarma se mueve en la misma transacción que el plazo y siempre se vuelve a poner | L |
+| `I2` | 13: cuentas, sus atletas e inscripciones, y vincular | `accounts.py`, `athletes.py`, `registrations.py` | lo ajeno es 404; tope de 200 atletas; correo sin verificar, 403. La cuenta se guarda aunque el pedido termine en error. Con el objeto cerrado, todo `/account/…` da 503 | L |
+| `I3` | 2 y la alarma: bandeja, correos de cierre y envío | `outbox.py`, `closing_emails.py`, `mailer.py` | la clave de Brevo se tapa en los errores; con Brevo caído se corta en el primero; 300 por día. La alarma se mueve en la misma transacción que el plazo y siempre se vuelve a poner. **Las pruebas de hoy no la miran:** se rehacen con la ruta que hace sonar la alarma y un Brevo fingido. `cerrar` espera el correo en vuelo | L |
 | `I4` | `/docs`, contrato propio, 404 y 405 en español | `errors.py`, `api_docs.py` | los tipos de Kike no cambian | S |
 
-**Al cerrar la etapa,** `G1`: los gemelos y los diez errores a propósito (`igualdad.md`, `debate/prototipos/typescript/dos.py`, `tests/simulation/`). Tamaño L; se puede empezar junto con la mesa.
+**Al cerrar la etapa,** `G1`: quitar el andamio y correr la suite entera, con las carreras, en Node y en `workerd`; los gemelos y los diez errores a propósito (`igualdad.md`, `debate/prototipos/typescript/dos.py`, `tests/simulation/`). Tamaño L; se puede empezar junto con la mesa.
 
 ## Etapa 3 · ensayo
 
@@ -97,8 +97,8 @@ Las cuatro a la vez.
 |---|---|---|---|
 | `E1` | `torneos-api` con su configuración, avisos de `5xx` y de gasto, y publicación por etiqueta | los secretos los pone Pacha, menos `BREVO_API_KEY`, que espera a la noche del cambio | M |
 | `E2` | El repaso | no guarda valores | M |
-| `E3` | La copia de cada noche: volcar, cifrar, dejar en R2 y borrar a los 30 días; y el guion que la restaura. Cierra `R9` | si falla, avisa por correo | M |
-| `E4` | Los dos ensayos del cambio y uno de la vuelta, `R4`, `R8` y `R10`. Deja la lista de la noche corregida, con la hora de cada paso | datos reales en objetos de ensayo: sin clave de Brevo, y vaciarlos al terminar. Crear `oficial-1` y medirlo | L |
+| `E3` | La copia de cada noche: volcar, cifrar, dejar en R2 y borrar a los 30 días; y el guion que la restaura en `entry/node.ts`. Cierra `R9` | si falla deja un error en el registro, y el aviso de errores de Cloudflare (`E1`) le llega a Pacha. El guion sobrevive a `F3` | M |
+| `E4` | Los dos ensayos del cambio y uno de la vuelta, `R4`, `R5`, `R8` y `R10`. Deja la lista de la noche corregida, con la hora de cada paso | datos reales en objetos de ensayo: sin clave de Brevo, y vaciarlos al terminar. Crear `oficial-1` y medirle una lectura contra la misma en `torneos-api-dev`: cerrado no guarda rounds | L |
 
 ## Etapa 4 · el cambio
 

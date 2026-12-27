@@ -33,6 +33,7 @@ Los dos son SQLite de Cloudflare, con 10 GB por base y vuelta a cualquier minuto
 - **Los datos van y vuelven iguales.** Se mudó la base que dejó cada prueba, 355 bases y 101.365 filas, de Postgres a SQLite y de vuelta: ninguna fila distinta. Y una base con un torneo de 300 inscritos, 4.703 filas, pasó de Postgres al objeto y volvió en
   menos de un segundo, igual fila por fila, también con la base de destino cerrada.
 - **Guardar se cierra sin tocar la app.** Una orden en Postgres deja la base en solo lectura: las páginas siguen en 200 y nada se escribe.
+- **Se puede portar de a una ruta,** en el taller: un round lo guardó TypeScript y todo lo demás Python, los dos sobre el mismo objeto, y las pruebas pasaron. Fueron 64 de 64, con 212 rounds.
 - **El mismo código corre fuera de Cloudflare.** Las mismas reglas y consultas jugaron 162 rounds en el objeto y en Node con un archivo SQLite:
   mismas respuestas y mismas tablas.
 
@@ -61,7 +62,7 @@ necesita unos 300 **[M]**. Cuentas en [`diseno.md`](diseno.md), «Costos».
 | | Decisión | Recomendación | Qué cambia según la respuesta |
 |---|---|---|---|
 | 1 | ¿Cuándo es el próximo torneo real? | que el cambio quede a más de dos semanas, antes o después | si cae antes de terminar la etapa 3, ese torneo se juega con Python, como hoy |
-| 2 | ¿Hay datos reales en `dev`, que es lo que muestra hoy el sitio? ¿Y en producción? | mirar los conteos de `Q3` y decirlo | si solo hay en una, se muda esa. Si no hay en ninguna, se empieza vacío y es más simple. Si hay en las dos, se suma una tarea grande para juntarlas (`C1`) |
+| 2 | ¿Hay datos reales en `dev`, que es lo que muestra hoy el sitio? ¿Y en producción? | mirar los conteos de `Q3` y decirlo | si solo hay en `dev`, se muda esa. Si solo hay en producción, se muda esa **y lo que hoy muestra el sitio desaparece**. Si no hay en ninguna, se empieza vacío y es más simple. Si hay en las dos, se suma una tarea grande para juntarlas (`C1`) |
 | 3 | ¿Se congelan las reglas de `dev` desde la etapa 2? | **sí:** sin funciones nuevas hasta el cambio; un arreglo urgente va en los dos lenguajes | si no, cada función se escribe dos veces |
 | 4 | ¿Quién guarda la clave de las copias? | Pacha, fuera del repo y de Cloudflare. Hay datos de menores | sin esa clave las copias no se abren |
 | 5 | ¿Dirección propia para la API? | sí, si tiene dominio | sin ella sirve la de `workers.dev`, pero una mudanza futura vuelve a tocar el sitio de Kike |

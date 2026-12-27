@@ -1,0 +1,1 @@
+{"name":"mixto","main":"src/index.ts","compatibility_date":"2026-12-16","rules":[{"type":"Text","globs":["**/*.sql"]}],"vars":{"CLAVE":"clave-de-prueba-solo-para-pytest-0123456789","PYTHON":"http://127.0.0.1:9720","BASE":"mixto"},"durable_objects":{"bindings":[{"name":"FEDERACION","class_name":"Federacion"}]},"migrations":[{"tag":"v1","new_sqlite_classes":["Federacion"]}]}

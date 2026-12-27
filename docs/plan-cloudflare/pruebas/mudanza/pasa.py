@@ -59,7 +59,7 @@ def writable_though_closed(url: str) -> sa.Engine:
 
 def dump(postgres: sa.Engine) -> dict[str, list]:
     with postgres.connect() as connection:
-        found = {t.name: connection.exec_driver_sql(f"select {t.name}::text from {t.name} order by 1").scalars().all() for t in TABLES}
+        found = {t.name: sorted(connection.exec_driver_sql(f"select {t.name}::text from {t.name}").scalars()) for t in TABLES}
         found["secuencias"] = [tuple(connection.exec_driver_sql(f"select '{t.name}', last_value, is_called from {t.name}_id_seq").one()) for t in SEQUENCED]
         return found
 

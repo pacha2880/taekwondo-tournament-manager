@@ -19,12 +19,17 @@ Dos personas a la vez las prueban las 23 pruebas de `tests/chaos/test_concurrent
 
 ## El juez
 
-`JUEZ_URL` le dice a la suite a quién preguntar. **[M]** Contra un Python en otro proceso ya funciona (`pruebas/juez/`): de 398 pruebas de API y unidades pasan 391;
+`JUEZ_URL` le dice a la suite a quién preguntar. **[M]** Contra un Python en otro proceso ya funciona (`pruebas/juez/`): de 398 pruebas de API y unidades (las 406 menos 8 que no hablan con un servidor o se cuelgan) pasan 391;
 del simulador, 62 de 62; de carreras de pedidos, 23 de 23.
 
 **Lo que faltaba saber era la base.** Muchas pruebas preparan o miran la base con SQLAlchemy, y Python no puede abrir la de un Durable Object. La salida son 140 líneas (`pruebas/mudanza/remota.py`): un
 controlador que le hace creer a SQLAlchemy que habla con SQLite, y manda cada consulta por HTTP a una ruta de prueba del objeto. **[M]** Con él, el Python de hoy guardó en un objeto
 local y pasaron las 406 pruebas de API y unidades: leen y escriben ahí sin cambiar una línea.
+
+**El andamio.** Casi toda prueba empieza creando un torneo, inscribiendo y sorteando, que son las últimas rutas en portarse. Por eso, solo en pruebas, el Worker pasa lo que todavía no está portado al
+Python de hoy, que guarda **en el mismo objeto** con ese controlador. **[M]** Con cargar un round en
+TypeScript y las otras 90 en Python pasaron 64 de 64 pruebas, 212 rounds (`pruebas/andamio/`). Cada ruta se juzga así apenas se porta. Con las 91 listas el andamio se quita y la suite corre entera otra vez, y ahí recién valen las
+carreras: con Python en el medio no hay un solo dueño de los datos.
 
 - **Cada proceso usa su propio objeto** (`X-Test-Base`), así que las partes corren a la vez sin estorbarse.
 - La hora viaja en `X-Test-Now` y el azar del sorteo en `X-Test-Seed`. Los tokens de Firebase los firma la suite con una clave inventada; el Worker recibe la pública.
@@ -36,7 +41,8 @@ local y pasaron las 406 pruebas de API y unidades: leen y escriben ahí sin camb
 | `test_api_exhibition.py`, borrar con otro pedido en medio | un bloqueo parchado; queda cubierta por las carreras |
 | `test_api_accounts.py`, `test_api_team_users.py`, `test_closing_emails.py` | variables de entorno por prueba |
 
-Otras no aplican al servidor nuevo y se quedan con Python hasta la etapa 6: bloqueos de Postgres, `SKIP LOCKED`, la dirección de la base. Lo que cubren se prueba de otra forma en `ts/`: `Q1` deja la lista escrita, una por una.
+Otras no aplican al servidor nuevo y se quedan con Python hasta la etapa 6: bloqueos de Postgres, `SKIP LOCKED`, la dirección de la base. Lo que cubren se prueba de otra forma en `ts/`: `Q1` deja la lista escrita, una por una. **Y otra lista: las que dan verde sin llamar al
+servidor,** como `test_closing_emails.py` y `test_mailer.py`, que corren el vigilante de Python por dentro. Contra TypeScript no prueban nada: `I3` las rehace con la alarma y un Brevo fingido.
 `test_privacy.py` espera en su primera prueba un flujo de 30 minutos si no se le acorta el tiempo. El organizador caótico tiene su propio cliente y lo adapta `Q1`.
 
 **Que el juez no se engañe:** antes de creerle se le meten a mano diez errores a la versión de TypeScript (un `await` en el medio de una escritura, un `>` por `>=`, un

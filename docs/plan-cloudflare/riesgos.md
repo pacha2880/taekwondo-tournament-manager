@@ -2,7 +2,7 @@
 
 ## Pruebas que faltan
 
-Contra lo desplegado. `R1` a `R7` en la etapa 1, con datos inventados; `R8` a `R10` en la 3. Los umbrales son propuestas.
+Contra lo desplegado. `R1` a `R4`, `R6` y `R7` en la etapa 1, con datos inventados; `R5` y `R8` a `R10`, en la 3. Los umbrales son propuestas.
 
 | | Duda | Prueba | Pasa con | Si falla |
 |---|---|---|---|---|
@@ -14,7 +14,7 @@ Contra lo desplegado. `R1` a `R7` en la etapa 1, con datos inventados; `R8` a `R
 | `R6` | ¿Entran las contraseñas? | diez ingresos seguidos y cuatro a la vez, con el costo de hoy | todos responden, sin reinicios por memoria | bajar el costo a 19 MiB y que el equipo estrene contraseña el día del cambio |
 | `R7` | ¿Se vuelve a una versión anterior rápido? | publicar una versión rota y deshacer | menos de un minuto | avisar que un error se ve ese tiempo |
 | `R8` | ¿Aguanta `/live` a 300 pantallas? | 300 flujos abiertos diez minutos con un round por segundo | todas reciben el cambio, p95 de 2 s o menos; el guardado no empeora | la web todavía no lo usa **[C]**: no frena el cambio, pero se avisa |
-| `R9` | ¿La copia de la noche sirve? | bajarla, descifrarla y cargarla en un objeto vacío | mismas filas en las 19 tablas | sin copia no hay cambio |
+| `R9` | ¿La copia de la noche sirve? | bajarla, descifrarla y levantar `entry/node.ts` con ella; y cargarla con `vuelta` en una rama de Neon | mismas filas en las 19 tablas | sin copia no hay cambio |
 | `R10` | ¿Sale el correo? | en `torneos-api-dev`, un torneo inventado que cierra a una hora fija, con el correo de Pacha | uno solo, en un minuto | revisar la alarma antes del cambio |
 
 ## Riesgos
@@ -30,8 +30,8 @@ Contra lo desplegado. `R1` a `R7` en la etapa 1, con datos inventados; `R8` a `R
 | **El proyecto cambia rápido:** 82 commits solo el 16 de diciembre | reglas congeladas desde la etapa 2; las rondas automáticas siguen en pausa |
 | **Se queda a la mitad** | hasta la etapa 4 no hay nada publicado: abandonar es borrar una rama y dos Workers |
 | **El mismo modelo escribe el código y lo revisa** | el juez es la suite que ya existía. Ojo: no es del todo ajena, porque `simulation/generator.py`, `chaos/invariants.py` y `chaos/rules.py` toman constantes y modelos de `app`; y un revisor sin contexto en cada PR |
-| **Queda más atado a Cloudflare** | la misma suite corre en Node sobre un archivo SQLite en cada PR; los datos salen con `vuelta` |
-| **Cloudflare se cae el día del torneo** | hasta la etapa 6, Render y Neon de respaldo, con los datos de la última copia. Después, `entry/node.ts` con esa copia en cualquier máquina. En los dos casos se pierde lo del día: la mesa anota en papel, como hoy si se cae Render |
+| **Queda más atado a Cloudflare** | la misma suite corre en Node sobre un archivo SQLite en cada PR; los datos salen en un archivo SQLite común |
+| **Cloudflare se cae el día del torneo** | hasta la etapa 6, `vuelta` carga en Neon la última copia de la noche, y Render contesta. Después, `entry/node.ts` con esa copia en cualquier máquina. En los dos casos se pierde lo del día: la mesa anota en papel, como hoy si se cae Render |
 | **Se filtra un dato de un menor** en un registro, una copia, un ensayo o la ruta de importar | registros automáticos apagados, copias cifradas, objetos de ensayo vaciados al terminar, `LLAVE_DE_MUDANZA` larga, registrada y quitada al fin de la etapa 5, la prueba de privacidad contra lo desplegado |
 | **El público usa `dev`** | nada se une a `dev` hasta la etapa 6, y Render sigue contestando hasta la noche del cambio |
 | **Unir a `main` despierta a Render,** que migra la base de producción al arrancar | suspender Render antes de unir (etapa 6) |
