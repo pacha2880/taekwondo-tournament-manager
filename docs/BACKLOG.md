@@ -65,6 +65,8 @@ bloquea un torneo real, **M** molesta, **B** es menor.
 
 ## Deuda técnica
 
+- Nadie avisa si el servidor se cae: las alertas salen del mismo proceso. Falta que algo externo consulte `/health`; con el
+  plan gratis lo mantendría despierto y gastaría sus horas, así que va junto con el plan pago.
 - `start` y `eligible-athletes` consultan o filtran de a uno: unos segundos en Neon con 300 inscritos.
 - `alembic check` falla en SQLite por los enums; es de SQLite y el CI lo corre en Postgres.
 - Sin prueba: que un torneo que falla no frene los correos de los demás (`closing_emails.run_once`), los errores de

@@ -163,6 +163,17 @@ cambia, se reescribe su línea; la anterior queda en git (la versión con fechas
 - **Los `held` no salen solos** al configurar la clave: podrían ser listas viejas de `dev`. El admin los reintenta.
 - **Los correos no llevan CI, fecha de nacimiento ni peso**, y la clave de Brevo se tapa en los errores guardados.
 
+## Alertas
+
+- **Alerta todo `logger.error` de la app y todo `500`,** con un solo manejador de `logging`: un error nuevo avisa sin tocar
+  nada más. Lo que no pide una acción se registra como `warning`.
+- **Una alerta lleva el tipo de error, el archivo y la línea, nunca el texto de la excepción ni los datos del mensaje:** ahí
+  viajan nombres y CI de menores, y la alerta sale a un servicio de terceros. El detalle está en el log de Render.
+- **Se manda a una dirección HTTP configurable** (`ALERTS_URL`), no a Telegram: el canal, las repetidas y los reintentos son
+  del servicio de alertas ([pacha-hub](https://github.com/pacha2880/pacha-hub/blob/main/docs/ALERTAS.md)), que comparten
+  varios proyectos.
+- **Sale en un hilo aparte con una cola de 50;** lo que no entra se descarta. Un servicio de alertas caído no frena a una mesa.
+
 ## Concurrencia
 
 - **Quien revisa un estado antes de escribir bloquea primero el torneo y después la fila, y la relee.** Sin eso, dos

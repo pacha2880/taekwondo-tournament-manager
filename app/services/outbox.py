@@ -80,7 +80,7 @@ def send_pending(db: Session, mailer: Mailer, now: datetime.datetime) -> int:
         try:
             mailer.send(email.to_email, email.subject, email.body)
         except MailerAuthError as error:
-            logger.warning("Brevo rechazó la clave; el correo %s queda retenido: %s", email.id, error)
+            logger.error("Brevo rechazó la clave; el correo %s queda retenido: %s", email.id, error)
             email.status = OutboxStatus.HELD
             email.last_error = str(error)[:500]
             db.commit()
@@ -109,3 +109,4 @@ def _count_failed_attempt(email: OutboxEmail, error: Exception) -> None:
     email.last_error = str(error)[:500]
     if email.attempts >= MAX_ATTEMPTS:
         email.status = OutboxStatus.FAILED
+        logger.error("Un correo de cierre agotó sus intentos; el admin puede reintentarlo desde la bandeja")

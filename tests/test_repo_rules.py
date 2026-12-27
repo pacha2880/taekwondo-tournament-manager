@@ -72,6 +72,21 @@ def test_services_know_nothing_of_the_routers_and_leave_the_commit_to_them():
     assert committers == SERVICES_THAT_COMMIT_IN_THEIR_OWN_BACKGROUND_SESSION
 
 
+def test_log_messages_are_fixed_templates_because_alerts_publish_them_and_there_are_minors():
+    written_with_data = [
+        f"{path.relative_to(ROOT)}:{node.lineno}"
+        for path in (ROOT / "app").rglob("*.py")
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8")))
+        if isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Attribute)
+        and isinstance(node.func.value, ast.Name)
+        and node.func.value.id == "logger"
+        and not (node.args and isinstance(node.args[0], ast.Constant))
+    ]
+
+    assert written_with_data == []
+
+
 def test_migrations_only_add():
     destructive = set()
     for path in (ROOT / "alembic" / "versions").glob("*.py"):
