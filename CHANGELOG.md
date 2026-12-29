@@ -48,6 +48,9 @@ Lo que un frontend de la 0.10.0 tiene que revisar:
   correcciones y ausencia (`/registrations/{id}/poomsae-score`, `.../poomsae-absence`); `GET /categories/{id}/poomsae-ranking`; y sus
   medallas en podio, ranking y premiación. Cada grupo de grado suma `poomsae_min_gold`, `poomsae_min_silver` y
   `poomsae_min_bronze`.
+- **Alertas para quien mantiene el servidor:** avisan solos los errores `500`, la clave de Brevo rechazada y el correo que agota
+  sus intentos, y `POST /alerts/test` (admin) manda una de prueba. Necesita `ALERTS_URL` y `ALERTS_KEY`. No cambia nada para un
+  frontend.
 
 ### Fixed
 

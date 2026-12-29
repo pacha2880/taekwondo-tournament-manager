@@ -63,5 +63,17 @@ def organizer_email() -> str | None:
     return os.environ.get("ORGANIZER_EMAIL") or None
 
 
+def alerts_url() -> str | None:
+    return os.environ.get("ALERTS_URL") or None
+
+
+def alerts_key() -> str | None:
+    return os.environ.get("ALERTS_KEY") or None
+
+
+def deployed_commit() -> str | None:
+    return os.environ.get("RENDER_GIT_COMMIT") or None
+
+
 def closing_emails_watcher_enabled() -> bool:
     return os.environ.get("CLOSING_EMAILS_WATCHER", "on") != "off"

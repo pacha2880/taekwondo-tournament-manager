@@ -131,6 +131,10 @@ def _queue(db, tournament_id, count):
     db.commit()
 
 
+def _records_that_alert(caplog):
+    return [record.getMessage() for record in caplog.records if record.levelno >= logging.ERROR]
+
+
 def test_la_clave_rechazada_por_brevo_deja_held_sin_gastar_intentos_y_corta_la_vuelta(
     db_session, tournament, caplog
 ):
@@ -148,7 +152,8 @@ def test_la_clave_rechazada_por_brevo_deja_held_sin_gastar_intentos_y_corta_la_v
     emails = list(db_session.scalars(select(OutboxEmail).order_by(OutboxEmail.id)))
     assert [e.status for e in emails] == [OutboxStatus.HELD, OutboxStatus.PENDING, OutboxStatus.PENDING]
     assert emails[0].attempts == 0 and "401" in emails[0].last_error and calls == ["0@correo.test"]
-    assert "Brevo rechazó la clave" in caplog.text
+    (alerting,) = _records_that_alert(caplog)
+    assert "Brevo rechazó la clave" in alerting
 
 
 def test_cualquier_excepcion_al_enviar_cuenta_como_intento_y_se_registra_sin_la_clave(
@@ -192,6 +197,8 @@ def test_con_brevo_caido_solo_el_primer_correo_gasta_un_intento_y_la_vuelta_se_c
     ]
     assert calls == ["0@correo.test"] * outbox.MAX_ATTEMPTS
     assert "503" in emails[0].last_error and "Brevo no está disponible" in caplog.text
+    (alerting,) = _records_that_alert(caplog)
+    assert "agotó sus intentos" in alerting
 
     assert send_pending(db_session, BrevoDown(), NOW) == 0
     assert calls[-1] == "1@correo.test"

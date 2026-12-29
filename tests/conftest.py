@@ -28,6 +28,12 @@ def _closing_emails_watcher_runs_only_by_hand(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _no_test_sends_real_alerts(monkeypatch):
+    monkeypatch.delenv("ALERTS_URL", raising=False)
+    monkeypatch.delenv("ALERTS_KEY", raising=False)
+
+
+@pytest.fixture(autouse=True)
 def _cheap_password_hashing(monkeypatch):
     monkeypatch.setattr(team, "_hasher", PasswordHasher(time_cost=1, memory_cost=8, parallelism=1))
 

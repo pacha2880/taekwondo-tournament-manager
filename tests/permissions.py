@@ -79,6 +79,7 @@ _FIREBASE_ACCOUNTS_ONLY_LOGIN_TOKEN_GETS_403 = {
 _ADMIN_ONLY_ENDPOINTS = {
     (method, path): ADMIN_ONLY
     for method, path in [
+        ("POST", "/api/v1/alerts/test"),
         ("PATCH", "/api/v1/areas/{area_id}"),
         ("DELETE", "/api/v1/areas/{area_id}"),
         ("PUT", "/api/v1/areas/{area_id}/queue"),
