@@ -1,5 +1,6 @@
 import asyncio
 import contextlib
+import logging
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
@@ -20,15 +21,16 @@ from app.services.mailer import mailer_from_env
 from app.version import __version__
 
 check_production_settings()
+logging.basicConfig()
 
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
+    process_wide_mailer = mailer_from_env()
     with errors_reported_to(client_from_env()):
         if not closing_emails_watcher_enabled():
             yield
             return
-        process_wide_mailer = mailer_from_env()
         task = asyncio.create_task(watch(get_session_factory(), lambda: process_wide_mailer))
         yield
         task.cancel()

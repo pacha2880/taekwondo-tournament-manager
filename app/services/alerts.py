@@ -12,6 +12,7 @@ from app import config
 from app.version import __version__
 
 SEND_TIMEOUT_SECONDS = 10
+SECONDS_TO_FINISH_AT_SHUTDOWN = 3
 MAX_WAITING_ALERTS = 50
 MAX_TITLE_LENGTH = 200
 MINUTES_BETWEEN_NOTICES_OF_THE_SAME_DEPLOY = 30 * 24 * 60
@@ -35,7 +36,7 @@ class AlertsClient:
     def send(self, alert: dict) -> None:
         try:
             response = self._client.post(self._url, headers={"Authorization": f"Bearer {self._key}"}, json=alert)
-        except (httpx.HTTPError, httpx.InvalidURL) as error:
+        except (httpx.HTTPError, httpx.InvalidURL, UnicodeEncodeError) as error:
             raise AlertsError(f"No se pudo contactar al servicio de alertas ({type(error).__name__})") from error
         if not response.is_success:
             raise AlertsError(f"El servicio de alertas respondió {response.status_code}")
@@ -61,7 +62,8 @@ def alert_from(record: logging.LogRecord) -> dict:
     what_failed = CLEARER_TITLES.get(template_without_its_data, template_without_its_data)
     error = record.exc_info[1] if record.exc_info else None
     title = f"{what_failed}: {type(error).__name__}" if error else what_failed
-    place = _last_line_of_the_app(error) or f"{record.name}:{record.lineno}"
+    route_with_an_invalid_response = getattr(error, "endpoint_path", None)
+    place = _last_line_of_the_app(error) or route_with_an_invalid_response or f"{record.name}:{record.lineno}"
     return {
         "nivel": "error",
         "titulo": title[:MAX_TITLE_LENGTH] or record.name,
@@ -93,8 +95,9 @@ class AlertHandler(logging.Handler):
     def __init__(self, client: AlertsClient):
         super().__init__(level=logging.ERROR)
         self._client = client
-        self._waiting: queue.Queue[dict] = queue.Queue(maxsize=MAX_WAITING_ALERTS)
-        threading.Thread(target=self._send_forever, name="alerts", daemon=True).start()
+        self._waiting: queue.Queue[dict | None] = queue.Queue(maxsize=MAX_WAITING_ALERTS)
+        self._sender = threading.Thread(target=self._send_until_told_to_finish, name="alerts", daemon=True)
+        self._sender.start()
 
     def emit(self, record: logging.LogRecord) -> None:
         try:
@@ -109,9 +112,13 @@ class AlertHandler(logging.Handler):
     def wait_until_sent(self) -> None:
         self._waiting.join()
 
-    def _send_forever(self) -> None:
-        while True:
-            alert = self._waiting.get()
+    def finish_sending(self) -> None:
+        with contextlib.suppress(queue.Full):
+            self._waiting.put_nowait(None)
+        self._sender.join(SECONDS_TO_FINISH_AT_SHUTDOWN)
+
+    def _send_until_told_to_finish(self) -> None:
+        while (alert := self._waiting.get()) is not None:
             try:
                 self._client.send(alert)
             except Exception as error:
@@ -135,6 +142,7 @@ def errors_reported_to(client: AlertsClient | None):
     finally:
         for each in loggers:
             each.removeHandler(handler)
+        handler.finish_sending()
 
 
 def send_test_alert() -> None:
