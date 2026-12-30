@@ -1649,7 +1649,163 @@ class LiveGameRecorder(AreaGameRecorder):
         self.record("get_live_board", "GET", f"/tournaments/{self.main}/live")
 
 
-KINDS_OF_GAME = {"tournament": GameRecorder, "team": TeamGameRecorder, "structure": StructureGameRecorder, "people": PeopleGameRecorder, "registration": RegistrationGameRecorder, "area": AreaGameRecorder, "live": LiveGameRecorder}
+class ExhibitionGameRecorder(LiveGameRecorder):
+    kind = "exhibition-"
+    sizes_with_many_champions_without_fight = [1, 1, 1, 1, 2, 2, 3, 4, 5]
+    more_categories = [(m.Gender.MALE, 0, 40), (m.Gender.MALE, 1, 50), (m.Gender.FEMALE, 0, 40), (m.Gender.FEMALE, 1, 50.5)]
+
+    def __init__(self, seed):
+        super().__init__(seed)
+        self.rng = random.Random(f"exhibition-{seed}")
+
+    def build_structure(self, tournament, main):
+        super().build_structure(tournament, main)
+        if main:
+            tournament.age_divisions[1].weight_limits = [m.WeightLimit(gender=gender, position=position, upper_limit=limit) for gender, position, limit in self.more_categories]
+
+    def register_athletes(self, tournament):
+        usual_sizes = CATEGORY_SIZES[:]
+        CATEGORY_SIZES[:] = self.sizes_with_many_champions_without_fight
+        super().register_athletes(tournament)
+        CATEGORY_SIZES[:] = usual_sizes
+
+    def play_some(self, count, actions):
+        for action in self.rng.choices(actions, k=count):
+            FrozenClock.now += timedelta(minutes=self.rng.randint(0, 4), seconds=self.rng.randint(1, 59), milliseconds=self.rng.randint(0, 999))
+            action()
+
+    def some_other_tournament(self):
+        return self.rng.choice([self.main] * 12 + [self.draft, self.open_tournament, self.rng.choice(ODD_PATH_IDS)])
+
+    def champions(self):
+        found = self.call_unrecorded("GET", f"/tournaments/{self.main}/exhibition-candidates", accepted=(200, 409))
+        return sorted({champion["id"] for champion in found}) if isinstance(found, list) else []
+
+    def exhibitions(self):
+        with self.sessions() as session:
+            return [bracket.id for bracket in session.query(m.Bracket).filter_by(category_id=None).order_by(m.Bracket.id)]
+
+    def see_candidates(self):
+        self.record("list_exhibition_candidates", "GET", f"/tournaments/{self.some_other_tournament()}/exhibition-candidates", self.who_manages())
+
+    def arrange(self):
+        rng = self.rng
+        champions = self.champions()
+        if len(champions) < 2:
+            champions = rng.sample(self.read_ids(m.Athlete), 2)
+        chosen = rng.sample(champions, rng.randint(2, min(len(champions), 7)))
+        if rng.random() < 0.12:
+            chosen.insert(rng.randrange(len(chosen) + 1), rng.choice([999999, rng.choice([athlete for athlete in self.read_ids(m.Athlete) if athlete not in chosen] or [999998])]))
+        extras = {"name": rng.choice([None, "Gala", " Exhibición 2 ", "Exhibición 3", "🥋 Final"]), "area_id": rng.choice([None, *self.areas_of(self.main) * 3, 999999])}
+        body = {"athlete_ids": chosen} | {name: extras[name] for name in rng.sample(list(extras), rng.choice([0, 0, 1, 2]))}
+        self.record("create_exhibition_bracket", "POST", f"/tournaments/{self.some_other_tournament()}/exhibition-brackets", self.who_manages(), json=body)
+
+    def arrange_badly(self):
+        rng = self.rng
+        path = f"/tournaments/{self.main}/exhibition-brackets"
+        if rng.random() < 0.2:
+            return self.record("create_exhibition_bracket", "POST", path, rng.choice(["admin", None]), raw_body=rng.choice(BROKEN_BODIES))
+        odd = {"athlete_ids": rng.choice([None, 5, [], [1], [1, 1], [1, 2, 1], [rng.choice([0, *ODD_NUMBERS]), rng.choice([0, *ODD_NUMBERS])]]), "name": rng.choice(["", "  ", 5, "x" * 61]), "area_id": rng.choice([0, *ODD_NUMBERS[1:]])}
+        self.record("create_exhibition_bracket", "POST", path, "admin", json={name: odd[name] for name in rng.sample(list(odd), rng.choice([1, 2, 3]))})
+
+    def see_exhibitions(self):
+        self.record("list_exhibition_brackets", "GET", f"/tournaments/{self.some_other_tournament()}/exhibition-brackets", self.who_reads())
+
+    def some_exhibition(self):
+        return self.rng.choice(self.exhibitions() * 6 + self.read_ids(m.Bracket)[:1] + [self.rng.choice(ODD_PATH_IDS)])
+
+    def see_exhibition(self):
+        self.record("get_exhibition_bracket", "GET", f"/exhibition-brackets/{self.some_exhibition()}", self.who_reads())
+
+    def remove_exhibition(self):
+        self.record("delete_exhibition_bracket", "DELETE", f"/exhibition-brackets/{self.some_exhibition()}", self.who_manages())
+
+    def some_result(self):
+        with self.sessions() as session:
+            latest = [match.id for match in session.query(m.Match).filter(m.Match.finished_at.is_not(None)).order_by(m.Match.finished_at.desc()).limit(3)]
+        matches = self.read_matches()
+        return self.rng.choice([match for match in matches if match["id"] in latest] * len(matches) + matches)
+
+    def rounds_for(self, winner):
+        rng = self.rng
+        rounds = [winner, winner] if rng.random() < 0.6 else rng.sample([winner, not winner], 2) + [winner]
+        if rng.random() < 0.15:
+            rounds.append(rng.choice([True, False]))
+        if rng.random() < 0.15:
+            rounds.pop()
+        scores = [(rng.randint(6, 20), rng.randint(-2, 5)) for _ in rounds]
+        return [{"red_points": high if red_wins else low, "blue_points": low if red_wins else high} for red_wins, (high, low) in zip(rounds, scores)]
+
+    def correct(self):
+        rng = self.rng
+        match = self.some_result()
+        red_wins = rng.random() < 0.5
+        winner, loser = (match["red"], match["blue"]) if red_wins else (match["blue"], match["red"])
+        body = {"round_scores": self.rounds_for(red_wins)}
+        if rng.random() < 0.4:
+            body |= {"round_scores": rng.choice([[], self.rounds_for(red_wins), self.rounds_for(red_wins)[:1], self.rounds_for(not red_wins)[:1]]), "win_method": rng.choice(["withdrawal", "disqualification"]), "winner_id": winner}
+        elif rng.random() < 0.3:
+            body |= {"win_method": "points", "winner_id": rng.choice([winner, winner, loser])}
+        self.record("create_match_correction", "POST", f"/matches/{match['id']}/corrections", self.who_manages(), json=body)
+
+    def correct_badly(self):
+        rng = self.rng
+        path = f"/matches/{self.some_result()['id'] if rng.random() < 0.85 else rng.choice(ODD_PATH_IDS)}/corrections"
+        if rng.random() < 0.2:
+            return self.record("create_match_correction", "POST", path, rng.choice(["admin", None]), raw_body=rng.choice(BROKEN_BODIES))
+        odd = {
+            "round_scores": rng.choice([None, "x", [5], [{}], [{"red_points": rng.choice(ODD_NUMBERS), "blue_points": 1}], [{"red_points": 1, "blue_points": 1}], [{"red_points": 5, "blue_points": 1}] * 21]),
+            "win_method": rng.choice([None, "otro", 3, "withdrawal"]), "winner_id": rng.choice([None, 0, 999999, *ODD_NUMBERS]),
+        }
+        self.record("create_match_correction", "POST", path, "admin", json={name: odd[name] for name in rng.sample(list(odd), rng.choice([1, 2, 3, 3]))})
+
+    def see_corrections(self):
+        number = self.some_result()["id"] if self.rng.random() < 0.93 else self.rng.choice(ODD_PATH_IDS)
+        self.record("list_match_corrections", "GET", f"/matches/{number}/corrections", self.who_manages())
+
+    def see_results(self):
+        operation, reading = self.rng.choice([("list_tournament_podiums", "podiums"), ("get_tournament_ranking", "ranking")])
+        self.record(operation, "GET", f"/tournaments/{self.main}/{reading}")
+
+    def of_exhibitions(self):
+        return [self.see_candidates] * 2 + [self.arrange] * 5 + [self.arrange_badly] * 2 + [self.see_exhibitions] * 2 + [self.see_exhibition] * 3 + [self.remove_exhibition] * 3
+
+    def of_corrections(self):
+        return [self.correct] * 9 + [self.correct_badly] * 2 + [self.see_corrections] * 3
+
+    def of_everything_else(self):
+        return [self.play_a_match] * 16 + [self.call_and_inspect] * 2 + [self.see_board, self.see_queue, self.see_results, self.see_results, self.see_match, self.move_match, self.delete_area, self.create_area]
+
+    def start_the_tournament(self):
+        self.see_candidates()
+        self.arrange()
+        self.see_exhibitions()
+        FrozenClock.now = datetime(2026, 10, 1, tzinfo=timezone.utc)
+        self.start_without_recording()
+
+    def play(self):
+        if not self.read_matches():
+            return
+        self.arrange()
+        self.see_exhibition()
+        self.play_some(8, [self.play_a_match])
+        self.correct()
+        self.see_corrections()
+        self.play_some(self.rng.randint(55, 75), self.of_exhibitions() + self.of_corrections() + self.of_everything_else())
+        self.remove_exhibition()
+
+    def close(self):
+        with self.sessions() as session:
+            session.get(m.Tournament, self.main).stored_status = m.TournamentStatus.FINISHED
+            session.commit()
+        if self.read_matches():
+            self.play_some(3, self.of_corrections())
+        self.play_some(4, self.of_exhibitions())
+        self.record("list_exhibition_brackets", "GET", f"/tournaments/{self.main}/exhibition-brackets")
+        self.record("list_tournament_podiums", "GET", f"/tournaments/{self.main}/podiums")
+
+
+KINDS_OF_GAME = {"tournament": GameRecorder, "team": TeamGameRecorder, "structure": StructureGameRecorder, "people": PeopleGameRecorder, "registration": RegistrationGameRecorder, "area": AreaGameRecorder, "live": LiveGameRecorder, "exhibition": ExhibitionGameRecorder}
 
 
 if __name__ == "__main__":
