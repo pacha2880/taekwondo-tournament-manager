@@ -23,5 +23,6 @@ torneos ya grabados.
 - Una contraseña guardada se graba `clave:<contraseña>`, porque cada API la guarda a su manera. `check_cases.py` la cambia por
   un argon2 de verdad.
 - El token del login se graba abierto: lo que dice, y cuánto dura.
+- Un caso puede no coincidir a propósito, si Pacha decidió que la API nueva sea distinta. En `rules/` del repo nuevo lleva ★.
 - La grabación corre en SQLite. En Postgres `lower` también cambia las letras con tilde, así que los nombres grabados no
   chocan solo por eso.

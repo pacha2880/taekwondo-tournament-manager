@@ -121,7 +121,7 @@ def problem_in(case):
 
     app.dependency_overrides = {get_db: test_db, get_session_factory: lambda: sessions}
     load_scene(engine, case["scene"])
-    client = TestClient(app)
+    client = TestClient(app, raise_server_exceptions=False)
     for request in case.get("before", []) + [case["request"]]:
         response = send(client, request)
     if response.status_code != case["status"]:
