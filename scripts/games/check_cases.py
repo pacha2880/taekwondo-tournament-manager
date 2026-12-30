@@ -4,6 +4,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import record_games as games
+from live_streams import StreamWithoutRealTime
 
 import jwt
 from argon2 import PasswordHasher
@@ -15,8 +16,10 @@ from sqlalchemy.pool import StaticPool
 from app.database import Base, get_db, get_session_factory
 from app.main import app
 from app.models import TeamUser
+from app.services import live_board
 
-games.FrozenClock.now = datetime(2026, 11, 15, 14, 0, tzinfo=timezone.utc)
+NOW = datetime(2026, 11, 15, 14, 0, tzinfo=timezone.utc)
+LAST_ETAG = "{etag}"
 EIGHT_HOURS = timedelta(hours=8)
 FIVE_MINUTES = timedelta(minutes=5)
 CHEAP_HASHER = PasswordHasher(time_cost=1, memory_cost=8, parallelism=1)
@@ -67,11 +70,15 @@ def load_scene(engine, scene):
         for row in rows:
             connection.execute(f"insert into {table} ({', '.join(row)}) values ({', '.join('?' * len(row))})", [stored_value(value) for value in row.values()])
     connection.commit()
+    live_board._bump_version(None)
 
 
-def send(client, request):
+def send(client, request, last_etag=""):
+    games.FrozenClock.now = datetime.fromisoformat(request["at"]) if "at" in request else NOW
     content_type = request.get("contentType", "application/json" if "body" in request else None)
     headers = {"Content-Type": content_type} if content_type else {}
+    if "ifNoneMatch" in request:
+        headers["If-None-Match"] = request["ifNoneMatch"].replace(LAST_ETAG, last_etag)
     if "authorization" in request:
         headers["Authorization"] = request["authorization"]
     elif request["who"]:
@@ -94,8 +101,9 @@ def mismatch_in_tables(engine, case):
     return None
 
 
-def mismatch_in_headers_and_text(response, case):
+def mismatch_in_headers_and_text(response, case, last_etag):
     for name, value in case.get("headers", {}).items():
+        value = value.replace(LAST_ETAG, last_etag)
         if response.headers.get(name) != value:
             return f"cabecera {name}: se esperaba {value} y llegó {response.headers.get(name)}"
     return next((f"no tiene que salir {hidden}" for hidden in case.get("absent", []) if hidden in response.text), None)
@@ -110,6 +118,25 @@ def mismatch_in_passwords(sessions, case):
     return "dos contraseñas quedaron guardadas igual" if len(set(hashes)) < len(hashes) else None
 
 
+def watch(client, case):
+    refused = []
+
+    def send_successfully(request):
+        response = send(client, request)
+        if response.status_code >= 300:
+            refused.append(f"{request['method']} {request['path']} respondió {response.status_code} {response.text[:200]}")
+
+    with StreamWithoutRealTime(case["watched"], send_successfully) as stream:
+        response = send(client, case["request"])
+    if refused:
+        return response, refused[0]
+    for moment, received in zip(case["watched"], stream.received):
+        if wrong := first_mismatch(moment["receives"], received, f"stream tras {moment.get('after', moment.get('seconds', 'abrir'))}"):
+            return response, wrong
+    should_close = case["watched"][-1].get("closes", False)
+    return response, None if stream.closed_by_the_server == should_close else f"se cerró solo: {stream.closed_by_the_server}"
+
+
 def problem_in(case):
     engine = create_engine("sqlite:///:memory:", connect_args={"check_same_thread": False}, poolclass=StaticPool)
     Base.metadata.create_all(engine)
@@ -122,12 +149,14 @@ def problem_in(case):
     app.dependency_overrides = {get_db: test_db, get_session_factory: lambda: sessions}
     load_scene(engine, case["scene"])
     client = TestClient(app, raise_server_exceptions=False)
-    for request in case.get("before", []) + [case["request"]]:
-        response = send(client, request)
+    last_etag = ""
+    for request in case.get("before", []):
+        last_etag = send(client, request, last_etag).headers.get("ETag", last_etag)
+    response, wrong_stream = watch(client, case) if "watched" in case else (send(client, case["request"], last_etag), None)
     if response.status_code != case["status"]:
         return f"se esperaba {case['status']} y llegó {response.status_code} {response.text[:200]}"
-    wrong_body = first_mismatch(case["body"], games.with_readable_token(response.json())) if "body" in case else None
-    return wrong_body or mismatch_in_headers_and_text(response, case) or mismatch_in_tables(engine, case) or mismatch_in_passwords(sessions, case)
+    wrong_body = first_mismatch(case["body"], games.with_readable_token(response.json() if response.content else None)) if "body" in case else None
+    return wrong_stream or wrong_body or mismatch_in_headers_and_text(response, case, last_etag) or mismatch_in_tables(engine, case) or mismatch_in_passwords(sessions, case)
 
 
 if __name__ == "__main__":
