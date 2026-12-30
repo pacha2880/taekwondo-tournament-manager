@@ -57,6 +57,9 @@ ODD_WEIGHTS = [None, "x", "", 40.05, "1,5", [], "inf", "0x10", 0, -3]
 ODD_SCORES = ["x", 10.1, -1, 9.12345, [], "nan"]
 ODD_QUERY_NUMBERS = ["", "x", "1.5", "2147483648", "1.0", "0", "999999"]
 NEW_CLUB_NAMES = ["Cóndores", "  Halcones ", "cóndores", "🥋 Dojang", "Tigres del Sur", "Club " + "x" * 115]
+AREA_NAMES = ["Área 1", "Área 2", "Área 3", "Área 4", " Área 5 ", "área 1", "Tatami central", "🥋 Norte", "x" * 60]
+AREA_COLORS = ["#1E88E5", "#e53935", "#FfB300", "#000000"]
+ODD_AREA_COLORS = [None, "", "1E88E5", "#12345", "#12345g", "#1234567", " #123456", "#123456\n", "rojo", 5, []]
 ODD_BOOLEANS = [0, 1, 2, 1.0, 1.5, "yes", "OFF", "si", "", " true ", [], "f"]
 
 
@@ -1281,7 +1284,226 @@ class RegistrationGameRecorder(PeopleGameRecorder):
         self.record("get_tournament_ranking", "GET", f"/tournaments/{self.main}/ranking")
 
 
-KINDS_OF_GAME = {"tournament": GameRecorder, "team": TeamGameRecorder, "structure": StructureGameRecorder, "people": PeopleGameRecorder, "registration": RegistrationGameRecorder}
+class AreaGameRecorder(StructureGameRecorder):
+    kind = "area-"
+
+    def __init__(self, seed):
+        super().__init__(seed)
+        self.rng = random.Random(f"area-{seed}")
+
+    def set_up(self):
+        super().set_up()
+        rng = self.rng
+        with self.sessions() as session:
+            session.get(m.Tournament, self.main).match_duration_minutes = rng.choice([10, 7, 1, 60])
+            session.commit()
+        if rng.random() < 0.85:
+            self.call_unrecorded("PATCH", f"/tournaments/{self.main}", {"matches_start_at": rng.choice(["2026-10-03T09:00:00-04:00", "2026-10-01T10:30:15.250000Z", "2026-10-03T23:58:00Z"])})
+
+    def who_manages(self):
+        return self.rng.choice(["admin"] * 9 + ["chief"] * 6 + [self.rng.choice(NOT_ALLOWED + ["table"])])
+
+    def areas_of(self, tournament):
+        return self.read_ids(m.Area, tournament_id=tournament)
+
+    def some_area(self):
+        return self.rng.choice(self.areas_of(self.main) * 4 + self.read_ids(m.Area))
+
+    def some_tournament(self):
+        return self.rng.choice([self.main] * 5 + [self.draft, self.open_tournament])
+
+    def matches_in_queue(self, area):
+        with self.sessions() as session:
+            return [
+                {"id": match.id, "waits": match.status == m.MatchStatus.PENDING and not match.round_scores}
+                for match in session.query(m.Match).filter_by(area_id=area).order_by(m.Match.queue_position, m.Match.id)
+            ]
+
+    def list_areas(self):
+        tournament = self.some_tournament() if self.rng.random() < 0.85 else self.rng.choice(ODD_PATH_IDS)
+        self.record("list_areas", "GET", f"/tournaments/{tournament}/areas", self.who_reads())
+
+    def create_area(self):
+        rng = self.rng
+        body = {"name": rng.choice(AREA_NAMES), "color": rng.choice(AREA_COLORS)} | rng.choice([{}, {}, {"id": 1, "tournament_id": 1}])
+        self.record("create_area", "POST", f"/tournaments/{self.some_tournament()}/areas", self.who_manages(), json=body)
+
+    def update_area(self):
+        rng = self.rng
+        values = {"name": rng.choice([*AREA_NAMES, None]), "color": rng.choice([*AREA_COLORS, None])}
+        body = {name: values[name] for name in rng.sample(list(values), rng.choice([0, 1, 1, 1, 2]))}
+        self.record("update_area", "PATCH", f"/areas/{self.some_area()}", self.who_manages(), json=body)
+
+    def save_area_badly(self):
+        rng = self.rng
+        operation, method, path = rng.choice([
+            ("create_area", "POST", f"/tournaments/{rng.choice([self.main, rng.choice(ODD_PATH_IDS)])}/areas"),
+            ("update_area", "PATCH", f"/areas/{rng.choice([self.some_area(), rng.choice(ODD_PATH_IDS)])}"),
+        ])
+        if rng.random() < 0.2:
+            return self.record(operation, method, path, rng.choice(["admin", None]), raw_body=rng.choice(BROKEN_BODIES))
+        odd = {"name": rng.choice([None, "", "   ", 5, [], "x" * 61, " " + "y" * 60]), "color": rng.choice(ODD_AREA_COLORS)}
+        self.record(operation, method, path, "admin", json={name: odd[name] for name in rng.sample(list(odd), rng.choice([1, 2, 2]))})
+
+    def delete_area(self):
+        rng = self.rng
+        self.record("delete_area", "DELETE", f"/areas/{self.some_area() if rng.random() < 0.9 else rng.choice(ODD_PATH_IDS)}", self.who_manages())
+
+    def delete_an_area_that_can_be_deleted(self):
+        with self.sessions() as session:
+            fighting = {match.area_id for match in session.query(m.Match).filter_by(status=m.MatchStatus.PENDING) if match.round_scores}
+        free = [area for area in self.areas_of(self.main) if area not in fighting]
+        if free and len(self.areas_of(self.main)) > 1:
+            self.record("delete_area", "DELETE", f"/areas/{self.rng.choice(free)}", "admin")
+
+    def assign_areas(self):
+        rng = self.rng
+        tournament = self.some_tournament()
+        area = rng.choice([*self.areas_of(tournament) * 3, None])
+        categories = self.read_ids(m.Category, tournament_id=tournament)
+        filters = {"age_division_id": rng.choice(self.read_ids(m.AgeDivision, tournament_id=tournament)), "gender": rng.choice(["male", "female"]), "discipline": rng.choice(["sparring", "poomsae"])}
+        by_ids = {"category_ids": rng.choices(categories, k=rng.randint(1, 4))} | rng.choice([{}, {}, {"gender": None, "discipline": None}])
+        by_filters = {name: filters[name] for name in rng.sample(list(filters), rng.choice([1, 1, 2, 3]))} | rng.choice([{}, {}, {"category_ids": []}, {"category_ids": None}])
+        self.record("assign_areas_to_categories", "PUT", f"/tournaments/{tournament}/category-areas", self.who_manages(), json={"area_id": area} | rng.choice([by_ids, by_ids, by_filters]))
+
+    def assign_areas_badly(self):
+        rng = self.rng
+        path = f"/tournaments/{self.main}/category-areas"
+        area = rng.choice(self.areas_of(self.main))
+        category = rng.choice(self.categories)
+        foreign_division = rng.choice(self.read_ids(m.AgeDivision, tournament_id=self.draft))
+        mistake = rng.choice(["path", "broken_body", "fields", "fields", "fields", "rule", "rule", "rule", "rule"])
+        if mistake == "path":
+            self.record("assign_areas_to_categories", "PUT", f"/tournaments/{rng.choice(ODD_PATH_IDS)}/category-areas", "admin", json={"area_id": rng.choice([area, 0]), "category_ids": [category]})
+        elif mistake == "broken_body":
+            self.record("assign_areas_to_categories", "PUT", path, rng.choice(["admin", None]), raw_body=rng.choice(BROKEN_BODIES))
+        elif mistake == "fields":
+            odd = {"area_id": rng.choice([0, *ODD_NUMBERS]), "category_ids": rng.choice([5, "1", [category, rng.choice([0, *ODD_NUMBERS])]]), "age_division_id": rng.choice([0, *ODD_NUMBERS]), "gender": rng.choice(["MALE", "", 1]), "discipline": rng.choice(["otra", 1])}
+            self.record("assign_areas_to_categories", "PUT", path, "admin", json={name: odd[name] for name in rng.sample(list(odd), rng.choice([1, 2, 5]))})
+        else:
+            self.record("assign_areas_to_categories", "PUT", path, "admin", json=rng.choice([
+                {"area_id": area}, {"area_id": area, "category_ids": []}, {"area_id": area, "category_ids": [category], "gender": "male"}, {"area_id": 999999, "category_ids": [category]}, {"area_id": 999999},
+                {"area_id": rng.choice(self.areas_of(self.draft) or [999999]), "category_ids": [category]}, {"area_id": area, "category_ids": [category, 999999]}, {"area_id": area, "category_ids": [category, self.draft_category]},
+                {"area_id": area, "age_division_id": 999999}, {"area_id": None, "age_division_id": foreign_division, "gender": "male"},
+            ]))
+
+    def see_queue(self):
+        rng = self.rng
+        self.record("get_area_queue", "GET", f"/areas/{self.some_area() if rng.random() < 0.9 else rng.choice(ODD_PATH_IDS)}/queue", self.who_reads())
+
+    def busy_area(self):
+        areas = self.areas_of(self.main)
+        return self.rng.choice([area for area in areas if any(match["waits"] for match in self.matches_in_queue(area))] or areas)
+
+    def reorder_queue(self):
+        area = self.busy_area()
+        waiting = [match["id"] for match in self.matches_in_queue(area) if match["waits"]]
+        self.rng.shuffle(waiting)
+        self.record("reorder_area_queue", "PUT", f"/areas/{area}/queue", self.who_manages(), json={"match_ids": waiting})
+
+    def reorder_queue_badly(self):
+        rng = self.rng
+        area = self.busy_area()
+        queue = self.matches_in_queue(area)
+        waiting = [match["id"] for match in queue if match["waits"]]
+        others = [match["id"] for match in self.read_matches() if match["id"] not in waiting]
+        mistake = rng.choice(["path", "broken_body", "missing_one", "one_more", "one_more", "repeated", "odd_one", "not_a_list"])
+        path = f"/areas/{area}/queue"
+        if mistake == "path":
+            path = f"/areas/{rng.choice([*ODD_PATH_IDS, *self.areas_of(self.draft)])}/queue"
+        elif mistake == "broken_body":
+            return self.record("reorder_area_queue", "PUT", path, rng.choice(["admin", None]), raw_body=rng.choice(BROKEN_BODIES))
+        elif mistake == "missing_one":
+            waiting = waiting[1:]
+        elif mistake == "one_more":
+            waiting.append(rng.choice(others or [999999]))
+        elif mistake == "repeated":
+            waiting += waiting[:1] or [1, 1]
+        elif mistake == "odd_one":
+            waiting.insert(0, rng.choice([0, *ODD_NUMBERS]))
+        self.record("reorder_area_queue", "PUT", path, "admin", json={"match_ids": rng.choice([None, 5, "1"]) if mistake == "not_a_list" else waiting})
+
+    def move_match(self):
+        waiting = [match["id"] for area in self.areas_of(self.main) for match in self.matches_in_queue(area) if match["waits"]]
+        if waiting:
+            self.record("move_match_to_area", "POST", f"/matches/{self.rng.choice(waiting)}/move", self.who_manages(), json={"area_id": self.rng.choice(self.areas_of(self.main))})
+
+    def move_match_badly(self):
+        rng = self.rng
+        match = rng.choice(self.read_matches())["id"]
+        area = rng.choice(self.areas_of(self.main))
+        mistake = rng.choice(["path", "broken_body", "any_match", "any_match", "any_match", "area", "area", "field"])
+        if mistake == "path":
+            self.record("move_match_to_area", "POST", f"/matches/{rng.choice(ODD_PATH_IDS)}/move", "admin", json=rng.choice([{"area_id": area}, {"area_id": 999999}, {}]))
+        elif mistake == "broken_body":
+            self.record("move_match_to_area", "POST", f"/matches/{match}/move", rng.choice(["admin", None]), raw_body=rng.choice(BROKEN_BODIES))
+        else:
+            area = {"any_match": area, "area": rng.choice([999999, *self.areas_of(self.draft)]), "field": rng.choice([0, *ODD_NUMBERS])}[mistake]
+            self.record("move_match_to_area", "POST", f"/matches/{match}/move", "admin", json={"area_id": area})
+
+    def play_a_match(self):
+        rng = self.rng
+        matches = self.read_matches()
+        ready = [match for match in matches if match["ready"]]
+        started = [match for match in ready if match["rounds"]]
+        withdrawn = [match for match in matches if match["forfeited"]]
+        if withdrawn and rng.random() < 0.1:
+            self.undo_forfeit(rng.choice(withdrawn))
+        elif ready:
+            match = rng.choice(started if started and rng.random() < 0.7 else ready)
+            self.forfeit(match) if rng.random() < 0.15 else self.record_round(match)
+
+    def happen_unrecorded(self):
+        self.unrecorded_event(self.read_matches())
+
+    def use_every_operation_once(self):
+        self.record("list_areas", "GET", f"/tournaments/{self.main}/areas")
+        self.record("create_area", "POST", f"/tournaments/{self.main}/areas", "admin", json={"name": "Tatami sur", "color": "#8E24AA"})
+        self.record("update_area", "PATCH", f"/areas/{self.areas_of(self.main)[-1]}", "admin", json={"name": "Tatami norte"})
+        self.assign_areas()
+        self.see_queue()
+
+    def play_some(self, count, actions):
+        for action in self.rng.choices(actions, k=count):
+            FrozenClock.now += timedelta(minutes=self.rng.randint(0, 12), seconds=self.rng.randint(1, 59), milliseconds=self.rng.randint(0, 999))
+            action()
+
+    def of_areas(self):
+        return [self.list_areas, self.create_area, self.create_area, self.update_area, self.update_area, self.save_area_badly, self.delete_area, self.delete_area, self.assign_areas, self.assign_areas, self.assign_areas, self.assign_areas_badly]
+
+    def of_queues(self):
+        return [self.see_queue, self.see_queue, self.see_queue, self.reorder_queue, self.reorder_queue, self.reorder_queue_badly, self.move_match, self.move_match, self.move_match, self.move_match_badly]
+
+    def start_the_tournament(self):
+        self.use_every_operation_once()
+        self.play_some(self.rng.randint(10, 16), [*self.of_areas(), self.see_queue])
+        FrozenClock.now = datetime(2026, 10, 1, tzinfo=timezone.utc)
+        self.start_without_recording()
+
+    def play(self):
+        if not self.read_matches():
+            return
+        fighting = [self.play_a_match] * 12 + [self.happen_unrecorded] * 3
+        self.reorder_queue()
+        self.move_match()
+        self.play_some(self.rng.randint(20, 30), self.of_queues() + fighting)
+        self.delete_an_area_that_can_be_deleted()
+        self.play_some(self.rng.randint(20, 30), self.of_queues() + self.of_areas() + fighting)
+        for area in self.areas_of(self.main):
+            self.record("get_area_queue", "GET", f"/areas/{area}/queue")
+
+    def close(self):
+        with self.sessions() as session:
+            session.get(m.Tournament, self.main).stored_status = m.TournamentStatus.FINISHED
+            session.commit()
+        if self.read_matches():
+            self.play_some(3, self.of_queues())
+        self.play_some(3, self.of_areas())
+        self.record("list_areas", "GET", f"/tournaments/{self.main}/areas")
+        self.record("list_categories", "GET", f"/categories?tournament_id={self.main}")
+
+
+KINDS_OF_GAME = {"tournament": GameRecorder, "team": TeamGameRecorder, "structure": StructureGameRecorder, "people": PeopleGameRecorder, "registration": RegistrationGameRecorder, "area": AreaGameRecorder}
 
 
 if __name__ == "__main__":
