@@ -6,6 +6,7 @@ from pathlib import Path
 import record_games as games
 
 import jwt
+from argon2 import PasswordHasher
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
@@ -13,12 +14,15 @@ from sqlalchemy.pool import StaticPool
 
 from app.database import Base, get_db, get_session_factory
 from app.main import app
+from app.models import TeamUser
 
 games.FrozenClock.now = datetime(2026, 11, 15, 14, 0, tzinfo=timezone.utc)
 EIGHT_HOURS = timedelta(hours=8)
 FIVE_MINUTES = timedelta(minutes=5)
+CHEAP_HASHER = PasswordHasher(time_cost=1, memory_cost=8, parallelism=1)
 SPECIAL_TOKENS = {
     "inspector_claiming_admin": lambda now: {"sub": "inspector", "team": True, "roles": ["admin"]},
+    "admin_from_team": lambda now: {"team": True},
     "expired_20_seconds_ago": lambda now: {"sub": "table", "team": True, "exp": now - timedelta(seconds=20)},
     "expired_40_seconds_ago": lambda now: {"exp": now - timedelta(seconds=40)},
     "expired_with_foreign_signature": lambda now: {"exp": now - FIVE_MINUTES},
@@ -52,17 +56,22 @@ def first_mismatch(expected, received, where="body"):
     return None if expected == received and both_or_no_booleans else f"{where}: se esperaba {expected!r} y llegó {received!r}"
 
 
+def stored_value(value):
+    is_password = isinstance(value, str) and value.startswith(games.PASSWORD_MARK)
+    return CHEAP_HASHER.hash(value.removeprefix(games.PASSWORD_MARK)) if is_password else value
+
+
 def load_scene(engine, scene):
     connection = engine.raw_connection()
     for table, rows in scene.items():
         for row in rows:
-            connection.execute(f"insert into {table} ({', '.join(row)}) values ({', '.join('?' * len(row))})", list(row.values()))
+            connection.execute(f"insert into {table} ({', '.join(row)}) values ({', '.join('?' * len(row))})", [stored_value(value) for value in row.values()])
     connection.commit()
 
 
 def send(client, request):
-    is_sent_as_json = "body" in request and "contentType" not in request
-    headers = {"Content-Type": "application/json"} if is_sent_as_json else {}
+    content_type = request.get("contentType", "application/json" if "body" in request else None)
+    headers = {"Content-Type": content_type} if content_type else {}
     if "authorization" in request:
         headers["Authorization"] = request["authorization"]
     elif request["who"]:
@@ -85,6 +94,22 @@ def mismatch_in_tables(engine, case):
     return None
 
 
+def mismatch_in_headers_and_text(response, case):
+    for name, value in case.get("headers", {}).items():
+        if response.headers.get(name) != value:
+            return f"cabecera {name}: se esperaba {value} y llegó {response.headers.get(name)}"
+    return next((f"no tiene que salir {hidden}" for hidden in case.get("absent", []) if hidden in response.text), None)
+
+
+def mismatch_in_passwords(sessions, case):
+    with sessions() as session:
+        for user_id, password in case.get("passwords", {}).items():
+            if not games.team._password_matches(session.get(TeamUser, int(user_id)).password_hash, password):
+                return f"la contraseña guardada del usuario {user_id} no es {password}"
+        hashes = [session.get(TeamUser, int(user_id)).password_hash for user_id in case.get("passwords", {})]
+    return "dos contraseñas quedaron guardadas igual" if len(set(hashes)) < len(hashes) else None
+
+
 def problem_in(case):
     engine = create_engine("sqlite:///:memory:", connect_args={"check_same_thread": False}, poolclass=StaticPool)
     Base.metadata.create_all(engine)
@@ -96,18 +121,18 @@ def problem_in(case):
 
     app.dependency_overrides = {get_db: test_db, get_session_factory: lambda: sessions}
     load_scene(engine, case["scene"])
-    client = TestClient(app)
+    client = TestClient(app, raise_server_exceptions=False)
     for request in case.get("before", []) + [case["request"]]:
         response = send(client, request)
     if response.status_code != case["status"]:
         return f"se esperaba {case['status']} y llegó {response.status_code} {response.text[:200]}"
-    wrong_body = first_mismatch(case["body"], response.json()) if "body" in case else None
-    return wrong_body or mismatch_in_tables(engine, case)
+    wrong_body = first_mismatch(case["body"], games.with_readable_token(response.json())) if "body" in case else None
+    return wrong_body or mismatch_in_headers_and_text(response, case) or mismatch_in_tables(engine, case) or mismatch_in_passwords(sessions, case)
 
 
 if __name__ == "__main__":
     wrong = 0
-    for case in json.loads(Path(sys.argv[1]).read_text()):
+    for case in json.loads(Path(sys.argv[1]).read_text(encoding="utf-8")):
         if problem := next(filter(None, (problem_in(case) for _ in range(case.get("repeat", 1)))), None):
             wrong += 1
             print(case["id"], problem)
