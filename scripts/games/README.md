@@ -11,6 +11,7 @@ https://github.com/pacha2880/taekwondo-torneos-cloudflare. Usa una base en memor
 | Grabar 60 torneos que usan los clubes y los atletas | `PYTHONPATH=. .venv/bin/python scripts/games/record_games.py CARPETA 0 60 --kind people` |
 | Grabar 60 torneos que usan la inscripción y el pesaje | `PYTHONPATH=. .venv/bin/python scripts/games/record_games.py CARPETA 0 60 --kind registration` |
 | Grabar 60 torneos que usan las áreas y sus colas | `PYTHONPATH=. .venv/bin/python scripts/games/record_games.py CARPETA 0 60 --kind area` |
+| Grabar 60 torneos que usan el llamado y la pantalla en vivo | `PYTHONPATH=. .venv/bin/python scripts/games/record_games.py CARPETA 0 60 --kind live` |
 | Correr los casos del repo nuevo contra esta API | `PYTHONPATH=. .venv/bin/python scripts/games/check_cases.py casos.json` |
 | Ver las tablas como SQLite estricto | `PYTHONPATH=. .venv/bin/python scripts/games/print_sqlite_schema.py` |
 
@@ -28,5 +29,7 @@ torneos ya grabados.
   un argon2 de verdad.
 - El token del login se graba abierto: lo que dice, y cuánto dura.
 - Un caso puede no coincidir a propósito, si Pacha decidió que la API nueva sea distinta. En `rules/` del repo nuevo lleva ★.
+- `live_streams.py` lee el stream de la pantalla en vivo sin esperar de verdad: `check_cases.py` adelanta el reloj. En una partida, `events`
+  es lo que recibiría tras ese paso quien lo tiene abierto.
 - La grabación corre en SQLite. En Postgres `lower` también cambia las letras con tilde, así que los nombres grabados no
   chocan solo por eso.

@@ -23,8 +23,9 @@ from sqlalchemy.pool import StaticPool
 from app import clock, models as m
 from app.database import Base, get_db, get_session_factory
 from app.main import app
-from app.services import brackets, team, tournaments
+from app.services import brackets, live_board, live_stream, team, tournaments
 from app.services.category_structure import add_default_structure
+from live_streams import messages_in
 
 REGISTRATION_OPENS = datetime(2025, 11, 1, 12, 0, tzinfo=timezone.utc)
 TOURNAMENT_DAY = date(2026, 11, 15)
@@ -102,6 +103,12 @@ def with_readable_token(body):
     return body | {"access_token": readable_claims(body["access_token"])} if isinstance(body, dict) and "access_token" in body else body
 
 
+def readable_body(response):
+    if response.headers.get("content-type", "").startswith("text/event-stream"):
+        return messages_in(response.text)
+    return with_readable_token(response.json()) if response.content else None
+
+
 class HasherThatShowsThePassword:
     @staticmethod
     def hash(password):
@@ -175,7 +182,7 @@ class GameRecorder:
                 headers["Content-Type"] = step["content_type"] = FORM
         response = self.client.request(method, f"/api/v1{path}", content=content, headers=headers)
         assert response.status_code < 500, (method, path, response.text)
-        step["response"] = {"status": response.status_code, "body": with_readable_token(response.json()) if response.content else None}
+        step["response"] = {"status": response.status_code, "body": readable_body(response)}
         self.last_seen = self.read_tables()
         effect = self.changes_between(current, self.last_seen)
         if effect:
@@ -1503,7 +1510,146 @@ class AreaGameRecorder(StructureGameRecorder):
         self.record("list_categories", "GET", f"/categories?tournament_id={self.main}")
 
 
-KINDS_OF_GAME = {"tournament": GameRecorder, "team": TeamGameRecorder, "structure": StructureGameRecorder, "people": PeopleGameRecorder, "registration": RegistrationGameRecorder, "area": AreaGameRecorder}
+class LiveGameRecorder(AreaGameRecorder):
+    kind = "live-"
+
+    def __init__(self, seed):
+        super().__init__(seed)
+        self.rng = random.Random(f"live-{seed}")
+        self.watched_tournament = self.last_board = None
+        live_stream.STREAM_MAX_SECONDS = 0
+
+    def read_board(self):
+        with self.sessions() as session:
+            return live_board.build_board(session, self.watched_tournament)
+
+    def record(self, operation, method, path, who=None, **body):
+        live_board._history.clear()
+        response = super().record(operation, method, path, who, **body)
+        step = self.steps[-1]
+        if self.watched_tournament and ("before" in step or "changes" in step):
+            board = self.read_board()
+            events = [{"event": event.name, "data": json.loads(event.data)} for event in live_board.board_events(self.last_board, board)]
+            self.last_board = board
+            if events:
+                step["events"] = events
+        return response
+
+    def watch(self, tournament=None):
+        tournament = tournament or self.rng.choice([self.main] * 5 + [self.open_tournament])
+        self.watched_tournament = None
+        if self.record("stream_live_board", "GET", f"/tournaments/{tournament}/live/stream", self.rng.choice([None, None, "table", "admin"])).status_code == 200:
+            self.watched_tournament = tournament
+            self.last_board = self.read_board()
+
+    def fail_to_watch(self):
+        tournament, who = self.rng.choice([(self.draft, None), (self.draft, "inspector"), (999999, None), (self.main, "expired"), (self.main, "garbage")])
+        self.record("stream_live_board", "GET", f"/tournaments/{tournament}/live/stream", who)
+
+    def see_board(self):
+        tournament = self.some_tournament() if self.rng.random() < 0.9 else self.rng.choice(ODD_PATH_IDS)
+        self.record("get_live_board", "GET", f"/tournaments/{tournament}/live", self.who_reads())
+
+    def see_match(self):
+        rng = self.rng
+        match = rng.choice([match["id"] for match in self.read_matches()] or [1]) if rng.random() < 0.9 else rng.choice(ODD_PATH_IDS)
+        self.record("get_match", "GET", f"/matches/{match}", rng.choice([None, None, None, "table", "garbage"]))
+
+    def see_matches_of(self, operation, place, model):
+        rng = self.rng
+        number = rng.choice(self.read_ids(model)) if rng.random() < 0.93 else rng.choice(ODD_PATH_IDS)
+        tournament = rng.choice([self.main] * 9 + [self.some_tournament(), rng.choice(ODD_PATH_IDS)])
+        self.record(operation, "GET", f"/tournaments/{tournament}/{place}/{number}/matches", self.who_reads())
+
+    def see_matches_of_a_fighter(self):
+        fighters = [side for match in self.read_matches() for side in (match["red"], match["blue"]) if side]
+        if fighters:
+            self.record("list_athlete_matches", "GET", f"/tournaments/{self.main}/athletes/{self.rng.choice(fighters)}/matches")
+
+    def see_athlete_matches(self):
+        self.see_matches_of("list_athlete_matches", "athletes", m.Athlete)
+
+    def see_club_matches(self):
+        self.see_matches_of("list_club_matches", "clubs", m.Club)
+
+    def who_has(self, role):
+        return self.rng.choice([role] * 6 + ["admin"] * 3 + ["chief"] * 2 + [self.rng.choice([*NOT_ALLOWED, "table"])])
+
+    def some_match(self, *phases):
+        matches = self.read_matches()
+        wanted = [match for match in matches if match["ready"] and not match["rounds"] and match["phase"] in phases]
+        return self.rng.choice(wanted if wanted and self.rng.random() < 0.85 else matches or [{"id": 1}])["id"]
+
+    def call_match(self):
+        self.record("call_match_to_inspection", "POST", f"/matches/{self.some_match('PENDING')}/call", self.who_has("table"))
+
+    def undo_call(self):
+        self.record("undo_match_call", "DELETE", f"/matches/{self.some_match('CALLED', 'READY')}/call", self.who_has("table"))
+
+    def inspect(self):
+        rng = self.rng
+        sides = {side: rng.choice([True, True, True, False, None]) for side in rng.sample(["red_inspected", "blue_inspected"], rng.choice([0, 1, 1, 2, 2, 2]))}
+        self.record("set_match_inspection", "PUT", f"/matches/{self.some_match('CALLED', 'READY')}/inspection", self.who_has("inspector"), json=sides)
+
+    def call_and_inspect(self):
+        self.call_match()
+        self.inspect()
+
+    def call_badly(self):
+        rng = self.rng
+        operation, method, action = rng.choice([("call_match_to_inspection", "POST", "call"), ("undo_match_call", "DELETE", "call"), ("set_match_inspection", "PUT", "inspection")])
+        body = {"json": {"red_inspected": True}} if action == "inspection" else {}
+        self.record(operation, method, f"/matches/{rng.choice(ODD_PATH_IDS)}/{action}", rng.choice(["admin", "admin", None]), **body)
+
+    def inspect_badly(self):
+        rng = self.rng
+        path = f"/matches/{self.some_match('CALLED')}/inspection"
+        if rng.random() < 0.3:
+            return self.record("set_match_inspection", "PUT", path, rng.choice(["inspector", None]), raw_body=rng.choice(BROKEN_BODIES))
+        self.record("set_match_inspection", "PUT", path, "inspector", json={"red_inspected": rng.choice(ODD_BOOLEANS), "blue_inspected": rng.choice([True, *ODD_BOOLEANS]), "phase": "ready"})
+
+    def rename_unrecorded(self):
+        rng = self.rng
+        model, path, name = rng.choice([(m.Athlete, "athletes", rng.choice(FIRST_NAMES) + " Nuevo"), (m.Club, "clubs", f"Club nuevo {rng.randrange(10**6)}")])
+        self.call_unrecorded("PATCH", f"/{path}/{rng.choice(self.read_ids(model))}", {"name": name})
+
+    def of_the_live_board(self):
+        return [self.see_board] * 3 + [self.see_match] * 3 + [self.see_matches_of_a_fighter] * 2 + [self.see_athlete_matches, self.see_club_matches, self.see_club_matches, self.fail_to_watch, self.watch]
+
+    def of_calls(self):
+        return [self.call_match] * 4 + [self.inspect] * 5 + [self.call_and_inspect] * 2 + [self.undo_call] * 2 + [self.call_badly, self.inspect_badly]
+
+    def start_the_tournament(self):
+        self.play_some(4, self.of_the_live_board())
+        FrozenClock.now = datetime(2026, 10, 1, tzinfo=timezone.utc)
+        self.watch(self.main)
+        self.start_without_recording()
+        self.see_board()
+
+    def play(self):
+        if not self.read_matches():
+            return
+        self.call_match()
+        self.inspect()
+        self.undo_call()
+        self.see_match()
+        self.see_matches_of_a_fighter()
+        self.see_club_matches()
+        fighting = [self.play_a_match] * 12 + [self.happen_unrecorded] * 3
+        moving = [self.reorder_queue, self.move_match, self.move_match, self.update_area, self.create_area, self.assign_areas, self.delete_area, self.rename_unrecorded, self.rename_unrecorded]
+        self.play_some(self.rng.randint(45, 65), self.of_the_live_board() + self.of_calls() + fighting + moving)
+
+    def close(self):
+        with self.sessions() as session:
+            session.get(m.Tournament, self.main).stored_status = m.TournamentStatus.FINISHED
+            session.commit()
+        if self.read_matches():
+            self.play_some(3, self.of_calls())
+        self.play_some(3, self.of_the_live_board())
+        self.record("get_live_board", "GET", f"/tournaments/{self.main}/live")
+
+
+KINDS_OF_GAME = {"tournament": GameRecorder, "team": TeamGameRecorder, "structure": StructureGameRecorder, "people": PeopleGameRecorder, "registration": RegistrationGameRecorder, "area": AreaGameRecorder, "live": LiveGameRecorder}
 
 
 if __name__ == "__main__":
