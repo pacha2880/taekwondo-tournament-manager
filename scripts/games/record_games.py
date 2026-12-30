@@ -1805,7 +1805,138 @@ class ExhibitionGameRecorder(LiveGameRecorder):
         self.record("list_tournament_podiums", "GET", f"/tournaments/{self.main}/podiums")
 
 
-KINDS_OF_GAME = {"tournament": GameRecorder, "team": TeamGameRecorder, "structure": StructureGameRecorder, "people": PeopleGameRecorder, "registration": RegistrationGameRecorder, "area": AreaGameRecorder, "live": LiveGameRecorder, "exhibition": ExhibitionGameRecorder}
+class AwardGameRecorder(ExhibitionGameRecorder):
+    kind = "award-"
+    sizes_with_many_champions_without_fight = [1, 2, 2, 3, 4, 4, 5, 7, 8, 9]
+    odd_scores = [None, "7.5", "7,5", True, [], -0.1, 10.1, 7.83555, "nan", "inf", "", 0, 10]
+
+    def __init__(self, seed):
+        super().__init__(seed)
+        self.rng = random.Random(f"award-{seed}")
+
+    def register_athletes(self, tournament):
+        super().register_athletes(tournament)
+        with self.sessions() as session:
+            clubs = [club.id for club in session.query(m.Club).order_by(m.Club.id)]
+            for category in session.query(m.Category).filter_by(tournament_id=tournament, discipline=m.Discipline.POOMSAE).order_by(m.Category.id).all():
+                for _ in range(self.rng.choice([0, 0, 1, 3])):
+                    athlete = m.Athlete(name=f"{self.rng.choice(FIRST_NAMES)} {self.rng.choice(LAST_NAMES)}", birth_date=date(TOURNAMENT_DAY.year - 10, 6, 1), gender=category.gender, grade=m.Grade.KUP_10, weight_kg=40, club_id=self.rng.choice(clubs))
+                    session.add(m.Registration(athlete=athlete, category_id=category.id, weigh_in_status=m.WeighInStatus.NOT_REQUIRED))
+                    session.flush()
+            session.commit()
+
+    def who_awards(self):
+        return self.rng.choice(["weigher"] * 8 + ["admin"] * 3 + ["chief"] * 2 + [self.rng.choice([None, "inspector", "table", "inactive_table", "expired", "garbage"])])
+
+    def competitors(self, *wanted):
+        with self.sessions() as session:
+            found = [
+                {"id": r.id, "category": r.category_id, "score": r.poomsae_score and r.poomsae_score.score, "state": "scored" if r.poomsae_score else "absent" if r.poomsae_absence else "waiting"}
+                for r in session.query(m.Registration).join(m.Category).filter(m.Category.discipline == m.Discipline.POOMSAE).order_by(m.Registration.id)
+            ]
+        return [competitor for competitor in found if not wanted or competitor["state"] in wanted]
+
+    def some_competitor(self, *wanted):
+        choice = self.rng.random()
+        if choice > 0.96:
+            return {"id": self.rng.choice(ODD_PATH_IDS), "category": None, "score": None}
+        if choice > 0.92:
+            return {"id": self.rng.choice(self.read_ids(m.Registration)), "category": None, "score": None}
+        return self.rng.choice((self.competitors(*wanted) if choice < 0.8 else []) or self.competitors() or [{"id": 999999, "category": None, "score": None}])
+
+    def some_score(self, competitor):
+        rivals = [rival["score"] for rival in self.competitors("scored") if rival["category"] == competitor["category"]]
+        return self.rng.choice([round(self.rng.uniform(4, 10), 4)] * 6 + [self.rng.choice([6, 7, 8, 7.9999, 5.9999, 0, 10])] + rivals[:1] + [competitor["score"]] * (competitor["score"] is not None))
+
+    def score(self):
+        competitor = self.some_competitor("waiting")
+        self.record("record_score", "PUT", f"/registrations/{competitor['id']}/poomsae-score", self.who_has("table"), json={"score": self.some_score(competitor)})
+
+    def score_again(self):
+        competitor = self.some_competitor("scored")
+        self.record("record_score", "PUT", f"/registrations/{competitor['id']}/poomsae-score", self.who_has("table"), json={"score": self.some_score(competitor)})
+
+    def mark_absent(self):
+        self.record("mark_absence", "PUT", f"/registrations/{self.some_competitor('waiting', 'absent')['id']}/poomsae-absence", self.who_has("table"), json={"reason": self.rng.choice(["no_show", "withdrawn"])})
+
+    def clear_absent(self):
+        self.record("clear_absence", "DELETE", f"/registrations/{self.some_competitor('absent')['id']}/poomsae-absence", self.who_has("table"))
+
+    def correct_score(self):
+        competitor = self.some_competitor("scored")
+        self.record("create_poomsae_score_correction", "POST", f"/registrations/{competitor['id']}/poomsae-score/corrections", self.who_manages(), json={"score": self.rng.choice([None, *[self.some_score(competitor)] * 3])})
+
+    def score_badly(self):
+        rng = self.rng
+        operation, method, path, body, who = rng.choice([
+            ("record_score", "PUT", "poomsae-score", {"score": rng.choice(self.odd_scores)}, "table"),
+            ("create_poomsae_score_correction", "POST", "poomsae-score/corrections", {"score": rng.choice(self.odd_scores)}, "admin"),
+            ("mark_absence", "PUT", "poomsae-absence", {"reason": rng.choice([None, "", "NO_SHOW", 1, "otro"])}, "table"),
+        ])
+        content = {"raw_body": rng.choice(BROKEN_BODIES)} if rng.random() < 0.25 else {"json": rng.choice([body, body, body, {}])}
+        self.record(operation, method, f"/registrations/{self.some_competitor()['id']}/{path}", rng.choice([who, who, None]), **content)
+
+    def see_score_corrections(self):
+        self.record("list_poomsae_score_corrections", "GET", f"/registrations/{self.some_competitor('scored')['id']}/poomsae-score/corrections", self.who_manages())
+
+    def see_ranking(self):
+        rng = self.rng
+        with self.sessions() as session:
+            poomsae = [category.id for category in session.query(m.Category).filter_by(tournament_id=self.main, discipline=m.Discipline.POOMSAE).order_by(m.Category.id)]
+        category = rng.choice(poomsae) if rng.random() < 0.85 else rng.choice([rng.choice(self.read_ids(m.Category)), rng.choice(ODD_PATH_IDS)])
+        self.record("get_poomsae_ranking", "GET", f"/categories/{category}/poomsae-ranking", self.who_reads())
+
+    def see_awards(self):
+        self.record("list_awards", "GET", f"/tournaments/{self.some_other_tournament()}/awards", self.who_awards())
+
+    def some_registration(self, delivered):
+        with self.sessions() as session:
+            found = session.query(m.Registration).filter(m.Registration.award_delivered_at.is_not(None) if delivered else True).order_by(m.Registration.id).all()
+            wanted = [registration.id for registration in found]
+        return self.rng.choice(wanted) if wanted and self.rng.random() < 0.95 else self.rng.choice(ODD_PATH_IDS)
+
+    def deliver(self):
+        self.record("mark_award_delivered", "PUT", f"/registrations/{self.some_registration(delivered=self.rng.random() < 0.15)}/award", self.who_awards())
+
+    def undeliver(self):
+        self.record("unmark_award_delivered", "DELETE", f"/registrations/{self.some_registration(delivered=self.rng.random() < 0.85)}/award", self.who_awards())
+
+    def see_scoresheet(self):
+        rng = self.rng
+        category = rng.choice(self.read_ids(m.Category, tournament_id=self.main)) if rng.random() < 0.93 else rng.choice([rng.choice(self.read_ids(m.Category)), rng.choice(ODD_PATH_IDS)])
+        self.record("get_scoresheet", "GET", f"/categories/{category}/scoresheet", rng.choice([self.who_awards(), self.who_has("table")]))
+
+    def of_poomsae(self):
+        return [self.score] * 9 + [self.score_again] * 2 + [self.mark_absent] * 3 + [self.clear_absent] * 2 + [self.correct_score] * 5 + [self.score_badly] * 3 + [self.see_score_corrections] * 2 + [self.see_ranking] * 4
+
+    def of_awards(self):
+        return [self.see_awards] * 4 + [self.deliver] * 7 + [self.undeliver] * 3 + [self.see_scoresheet] * 4
+
+    def start_the_tournament(self):
+        self.play_some(4, [self.score, self.mark_absent, self.see_ranking, self.see_awards, self.deliver, self.see_scoresheet])
+        FrozenClock.now = datetime(2026, 10, 1, tzinfo=timezone.utc)
+        self.start_without_recording()
+
+    def play(self):
+        self.see_awards()
+        self.play_some(4, [self.score])
+        self.correct_score()
+        fighting = [self.play_a_match] * 22 + [self.see_results] * 2 + [self.see_board]
+        if self.read_matches():
+            fighting += [self.correct] * 2
+        self.play_some(self.rng.randint(60, 85), self.of_poomsae() + self.of_awards() + fighting)
+        self.play_some(4, [self.see_awards, self.see_scoresheet])
+
+    def close(self):
+        with self.sessions() as session:
+            session.get(m.Tournament, self.main).stored_status = m.TournamentStatus.FINISHED
+            session.commit()
+        self.play_some(4, self.of_poomsae())
+        self.play_some(5, self.of_awards())
+        self.record("list_awards", "GET", f"/tournaments/{self.main}/awards", "weigher")
+
+
+KINDS_OF_GAME = {"tournament": GameRecorder, "team": TeamGameRecorder, "structure": StructureGameRecorder, "people": PeopleGameRecorder, "registration": RegistrationGameRecorder, "area": AreaGameRecorder, "live": LiveGameRecorder, "exhibition": ExhibitionGameRecorder, "award": AwardGameRecorder}
 
 
 if __name__ == "__main__":
