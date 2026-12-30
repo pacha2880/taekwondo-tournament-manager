@@ -7,6 +7,7 @@ https://github.com/pacha2880/taekwondo-torneos-cloudflare. Usa una base en memor
 |---|---|
 | Grabar los torneos 0 a 999 | `PYTHONPATH=. .venv/bin/python scripts/games/record_games.py CARPETA 0 1000` |
 | Grabar 60 torneos que usan el login y el equipo | `PYTHONPATH=. .venv/bin/python scripts/games/record_games.py CARPETA 0 60 --kind team` |
+| Grabar 60 torneos que usan el torneo, su estructura y sus categorías | `PYTHONPATH=. .venv/bin/python scripts/games/record_games.py CARPETA 0 60 --kind structure` |
 | Correr los casos del repo nuevo contra esta API | `PYTHONPATH=. .venv/bin/python scripts/games/check_cases.py casos.json` |
 | Ver las tablas como SQLite estricto | `PYTHONPATH=. .venv/bin/python scripts/games/print_sqlite_schema.py` |
 
