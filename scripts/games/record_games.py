@@ -172,7 +172,7 @@ class GameRecorder:
                 headers["Content-Type"] = step["content_type"] = FORM
         response = self.client.request(method, f"/api/v1{path}", content=content, headers=headers)
         assert response.status_code < 500, (method, path, response.text)
-        step["response"] = {"status": response.status_code, "body": with_readable_token(response.json())}
+        step["response"] = {"status": response.status_code, "body": with_readable_token(response.json()) if response.content else None}
         self.last_seen = self.read_tables()
         effect = self.changes_between(current, self.last_seen)
         if effect:
@@ -1095,7 +1095,193 @@ class PeopleGameRecorder(StructureGameRecorder):
         self.record("get_tournament_ranking", "GET", f"/tournaments/{self.main}/ranking")
 
 
-KINDS_OF_GAME = {"tournament": GameRecorder, "team": TeamGameRecorder, "structure": StructureGameRecorder, "people": PeopleGameRecorder}
+class RegistrationGameRecorder(PeopleGameRecorder):
+    kind = "registration-"
+
+    def __init__(self, seed):
+        super().__init__(seed)
+        self.rng = random.Random(f"registration-{seed}")
+
+    def who_weighs(self):
+        return self.rng.choice(["weigher"] * 9 + ["admin"] * 3 + ["chief", self.rng.choice([None, "inspector", "table", "inactive_table", "expired", "garbage"])])
+
+    def read_registrations(self):
+        with self.sessions() as session:
+            return [
+                {"id": r.id, "athlete": r.athlete_id, "category": r.category_id, "tournament": r.tournament_id, "status": r.weigh_in_status.name, "tournament_status": r.category.tournament.status,
+                 "min_weight": r.category.min_weight, "max_weight": r.category.max_weight}
+                for r in session.query(m.Registration).order_by(m.Registration.id)
+            ]
+
+    def some_registration(self, *statuses):
+        found = self.read_registrations()
+        wanted = [r for r in found if r["tournament_status"] == m.TournamentStatus.WEIGH_IN and (not statuses or r["status"] in statuses)]
+        return self.rng.choice(wanted if wanted and self.rng.random() < 0.85 else found)
+
+    def fitting_categories(self, athlete, tournament):
+        return [category["id"] for category in self.call_unrecorded("GET", f"/athletes/{athlete}/eligible-categories?tournament_id={tournament}")]
+
+    def enroll(self):
+        rng = self.rng
+        athlete = self.some_athlete()
+        fitting = self.fitting_categories(athlete, rng.choice([self.main, self.open_tournament, self.diamond, self.diamond, self.draft]))
+        category = rng.choice(fitting) if fitting and rng.random() < 0.7 else self.some_category()
+        self.record("create_registration", "POST", "/registrations", self.who_manages(), json={"athlete_id": athlete, "category_id": category} | rng.choice([{}, {}, {"weigh_in_status": "cleared", "id": 1}]))
+
+    def enroll_almost_fitting(self):
+        rng = self.rng
+        athlete = self.some_athlete()
+        with self.sessions() as session:
+            gender = session.get(m.Athlete, athlete).gender
+            same_gender = [category.id for category in session.query(m.Category).filter_by(gender=gender, tournament_id=rng.choice([self.main, self.diamond])).order_by(m.Category.id)]
+        self.record("create_registration", "POST", "/registrations", "admin", json={"athlete_id": athlete, "category_id": rng.choice(same_gender)})
+
+    def enroll_again(self):
+        registration = self.some_registration()
+        same_tournament = self.fitting_categories(registration["athlete"], registration["tournament"])
+        category = self.rng.choice([registration["category"], *same_tournament])
+        self.record("create_registration", "POST", "/registrations", "admin", json={"athlete_id": registration["athlete"], "category_id": category})
+
+    def enroll_badly(self):
+        rng = self.rng
+        body = {"athlete_id": self.some_athlete(), "category_id": self.some_category()}
+        mistake = rng.choice(["broken_body", "missing_field", "unknown", "unknown", "fields", "fields"])
+        if mistake == "broken_body":
+            return self.record("create_registration", "POST", "/registrations", rng.choice(["admin", None]), raw_body=rng.choice(BROKEN_BODIES))
+        if mistake == "missing_field":
+            del body[rng.choice(list(body))]
+        elif mistake == "unknown":
+            body |= rng.choice([{"athlete_id": 999999}, {"category_id": 999999}, {"athlete_id": 999999, "category_id": 999999}])
+        else:
+            body |= {name: rng.choice([0, *ODD_NUMBERS]) for name in rng.sample(list(body), rng.choice([1, 2]))}
+        self.record("create_registration", "POST", "/registrations", "admin", json=body)
+
+    def list_registrations(self):
+        rng = self.rng
+        filters = {}
+        if rng.random() < 0.6:
+            filters["tournament_id"] = rng.choice([self.main, self.open_tournament, self.diamond, self.draft, 999999])
+        if rng.random() < 0.5:
+            filters["category_id"] = self.some_category()
+        if rng.random() < 0.15:
+            filters[rng.choice(["tournament_id", "category_id"])] = rng.choice(ODD_QUERY_NUMBERS)
+        self.record("list_registrations", "GET", f"/registrations?{urlencode(filters)}" if filters else "/registrations", self.who_weighs())
+
+    def change_category(self):
+        rng = self.rng
+        registration = self.some_registration()
+        fitting = self.fitting_categories(registration["athlete"], registration["tournament"])
+        category = rng.choice([registration["category"], *fitting, *fitting, self.some_category(), rng.choice(self.read_ids(m.Category, tournament_id=registration["tournament"]))])
+        self.record("update_registration_category", "PATCH", f"/registrations/{registration['id']}", self.who_manages(), json={"category_id": category})
+
+    def correct_a_wrong_category(self):
+        registration = self.rng.choice([r for r in self.read_registrations() if r["tournament_status"] in (m.TournamentStatus.REGISTRATION_OPEN, m.TournamentStatus.WEIGH_IN)])
+        with self.sessions() as session:
+            category = session.get(m.Category, registration["category"])
+            others = [other.id for other in session.query(m.Category).filter_by(tournament_id=registration["tournament"], discipline=category.discipline).order_by(m.Category.id) if other.id != category.id]
+            taken = {category for category, in session.query(m.Registration.category_id).filter_by(athlete_id=registration["athlete"])}
+            session.get(m.Registration, registration["id"]).category_id = self.rng.choice([other for other in others if other not in taken])
+            session.commit()
+        fitting = self.fitting_categories(registration["athlete"], registration["tournament"])
+        for category in self.rng.sample(fitting, len(fitting)):
+            self.record("update_registration_category", "PATCH", f"/registrations/{registration['id']}", self.rng.choice(["admin", "chief"]), json={"category_id": category})
+
+    def change_category_badly(self):
+        rng = self.rng
+        path = f"/registrations/{self.some_registration()['id']}"
+        mistake = rng.choice(["path", "path", "broken_body", "unknown", "field", "field"])
+        if mistake == "path":
+            self.record("update_registration_category", "PATCH", f"/registrations/{rng.choice(ODD_PATH_IDS)}", "admin", json=rng.choice([{}, {"category_id": 1}, {"category_id": "x"}]))
+        elif mistake == "broken_body":
+            self.record("update_registration_category", "PATCH", path, rng.choice(["admin", None]), raw_body=rng.choice(BROKEN_BODIES))
+        else:
+            self.record("update_registration_category", "PATCH", path, "admin", json={"category_id": 999999 if mistake == "unknown" else rng.choice([0, *ODD_NUMBERS])})
+
+    def withdraw(self):
+        rng = self.rng
+        number = rng.choice(self.read_registrations())["id"] if rng.random() < 0.8 else rng.choice(ODD_PATH_IDS)
+        self.record("delete_registration", "DELETE", f"/registrations/{number}", self.who_manages())
+
+    def weight_near_the_limits(self, registration):
+        limits = [limit for limit in (registration["min_weight"], registration["max_weight"]) if limit is not None]
+        near = [round(limit + change, 1) for limit in limits for change in (-0.1, 0, 0, 0.1)]
+        return self.rng.choice([*near, *near, 40, "40.1", 95.5])
+
+    def record_weight(self):
+        registration = self.some_registration("PENDING", "SECOND_ALLOWED")
+        self.record("record_weigh_in", "POST", f"/registrations/{registration['id']}/weigh-in", self.who_weighs(), json={"weight_kg": self.weight_near_the_limits(registration)} | self.rng.choice([{}, {}, {"weigh_in_status": "cleared"}]))
+
+    def record_weight_badly(self):
+        rng = self.rng
+        path = f"/registrations/{self.some_registration()['id']}/weigh-in"
+        mistake = rng.choice(["path", "broken_body", "any_status", "any_status", "field", "field"])
+        if mistake == "path":
+            self.record("record_weigh_in", "POST", f"/registrations/{rng.choice(ODD_PATH_IDS)}/weigh-in", "weigher", json=rng.choice([{}, {"weight_kg": 40}, {"weight_kg": 0}]))
+        elif mistake == "broken_body":
+            self.record("record_weigh_in", "POST", path, rng.choice(["weigher", None]), raw_body=rng.choice(BROKEN_BODIES))
+        else:
+            self.record("record_weigh_in", "POST", path, "weigher", json={"weight_kg": 40 if mistake == "any_status" else rng.choice([*ODD_WEIGHTS, -0.05, 0.1, True])})
+
+    def decide(self):
+        rng = self.rng
+        operation, action = rng.choice([("allow_second_weigh_in", "second-weigh-in"), ("disqualify_for_weight", "disqualify")])
+        number = self.some_registration(*rng.choice([["FAILED_FIRST"], ["FAILED_FIRST"], []]))["id"] if rng.random() < 0.92 else rng.choice(ODD_PATH_IDS)
+        self.record(operation, "POST", f"/registrations/{number}/{action}", self.who_weighs())
+
+    def clear_weight(self):
+        rng = self.rng
+        number = self.some_registration(*rng.choice([["CLEARED", "FAILED_FIRST", "SECOND_ALLOWED", "DISQUALIFIED"], []]))["id"] if rng.random() < 0.92 else rng.choice(ODD_PATH_IDS)
+        self.record("clear_weigh_in", "DELETE", f"/registrations/{number}/weigh-in", self.who_weighs())
+
+    def fail_and_weigh_again(self):
+        registration = self.some_registration("PENDING")
+        path = f"/registrations/{registration['id']}"
+        self.record("record_weigh_in", "POST", f"{path}/weigh-in", "weigher", json={"weight_kg": 150})
+        operation, action = self.rng.choice([("allow_second_weigh_in", "second-weigh-in")] * 3 + [("disqualify_for_weight", "disqualify")])
+        self.record(operation, "POST", f"{path}/{action}", "weigher")
+        self.record("record_weigh_in", "POST", f"{path}/weigh-in", "weigher", json={"weight_kg": self.weight_near_the_limits(registration)})
+
+    def use_every_operation_once(self):
+        self.enroll()
+        self.correct_a_wrong_category()
+        self.record("list_registrations", "GET", f"/registrations?tournament_id={self.main}", "weigher")
+        self.withdraw()
+
+    def go_to_the_weigh_in(self):
+        FrozenClock.now = datetime(2026, 10, 1, tzinfo=timezone.utc) + timedelta(milliseconds=self.rng.choice([-1, 0, 0]))
+        self.fail_and_weigh_again()
+        self.clear_weight()
+        self.decide()
+
+    def play_some(self, count, weighing=False):
+        enrolling = [self.enroll, self.enroll, self.enroll_almost_fitting, self.enroll_again, self.enroll_badly, self.change_category, self.change_category, self.correct_a_wrong_category, self.change_category_badly, self.withdraw, self.list_registrations, self.list_registrations]
+        weigh_ins = [self.record_weight, self.record_weight, self.record_weight, self.record_weight_badly, self.decide, self.decide, self.clear_weight, self.fail_and_weigh_again]
+        for action in self.rng.choices(enrolling + weigh_ins * 3 if weighing else enrolling * 2 + weigh_ins, k=count):
+            FrozenClock.now += timedelta(minutes=self.rng.randint(1, 60), milliseconds=self.rng.randint(0, 999))
+            action()
+
+    def start_the_tournament(self):
+        self.use_every_operation_once()
+        self.play_some(self.rng.randint(12, 18))
+        self.go_to_the_weigh_in()
+        self.play_some(self.rng.randint(18, 26), weighing=True)
+        self.start_without_recording()
+
+    def play(self):
+        self.play_some(self.rng.randint(5, 8))
+        FrozenClock.now = datetime(2026, 10, 20, tzinfo=timezone.utc)
+        self.play_some(self.rng.randint(8, 14), weighing=True)
+
+    def close(self):
+        with self.sessions() as session:
+            session.get(m.Tournament, self.main).stored_status = m.TournamentStatus.FINISHED
+            session.commit()
+        self.play_some(4)
+        self.record("list_registrations", "GET", "/registrations", "admin")
+        self.record("get_tournament_ranking", "GET", f"/tournaments/{self.main}/ranking")
+
+
+KINDS_OF_GAME = {"tournament": GameRecorder, "team": TeamGameRecorder, "structure": StructureGameRecorder, "people": PeopleGameRecorder, "registration": RegistrationGameRecorder}
 
 
 if __name__ == "__main__":
