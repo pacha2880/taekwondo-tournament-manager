@@ -14,12 +14,14 @@ from app.services import firebase_auth
 FIREBASE_PROJECT = "torneos-inventados"
 FAMILY_USER = "family:"
 USUAL_KEY = "clave-1"
+BROKEN_KEY = {"kid": "clave-rota", "kty": "RSA"}
 FAILURES = {
     "fails": lambda: httpx.Response(500, json={"keys": [public_key(USUAL_KEY)]}),
     "redirects": lambda: httpx.Response(302, headers={"Location": "https://otra.example/"}),
     "not_json": lambda: httpx.Response(200, text="<html>no son claves</html>"),
     "without_keys": lambda: httpx.Response(200, json={"keys": []}),
-    "broken_key": lambda: httpx.Response(200, json={"keys": [{"kid": USUAL_KEY, "kty": "RSA"}]}),
+    "broken_key": lambda: httpx.Response(200, json={"keys": [BROKEN_KEY]}),
+    "one_broken_key": lambda: httpx.Response(200, json={"keys": [public_key(USUAL_KEY), BROKEN_KEY]}),
 }
 
 private_keys = {}
