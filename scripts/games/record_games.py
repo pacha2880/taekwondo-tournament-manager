@@ -25,6 +25,7 @@ from app.database import Base, get_db, get_session_factory
 from app.main import app
 from app.services import brackets, live_board, live_stream, team, tournaments
 from app.services.category_structure import add_default_structure
+from closing_emails_lap import configure, run_lap
 from live_streams import messages_in
 
 REGISTRATION_OPENS = datetime(2025, 11, 1, 12, 0, tzinfo=timezone.utc)
@@ -1936,7 +1937,132 @@ class AwardGameRecorder(ExhibitionGameRecorder):
         self.record("list_awards", "GET", f"/tournaments/{self.main}/awards", "weigher")
 
 
-KINDS_OF_GAME = {"tournament": GameRecorder, "team": TeamGameRecorder, "structure": StructureGameRecorder, "people": PeopleGameRecorder, "registration": RegistrationGameRecorder, "area": AreaGameRecorder, "live": LiveGameRecorder, "exhibition": ExhibitionGameRecorder, "award": AwardGameRecorder}
+class ClosingGameRecorder(AwardGameRecorder):
+    kind = "closing-"
+    sizes_with_many_champions_without_fight = [0, 0, 1, 1, 2, 2, 3]
+    family_names = ["Familia Quispe", "Ñusta & Cía", 'Óscar "Oso"', "<b>Luz</b>", None, "", "Dojang D'Arco"]
+    failures = [{"status": 400, "message": "email is not valid"}, {"status": 400}, {"status": 401, "message": "Key not found"}, {"status": 403}, {"status": 429, "message": "despacio"}, {"status": 500, "message": "caído"}, {"status": 503, "message": "x" * 400}]
+
+    def __init__(self, seed):
+        super().__init__(seed)
+        self.rng = random.Random(f"closing-{seed}")
+        self.failing_rate = self.rng.choice([0, 0.2, 0.6])
+        self.without_key_rate = self.rng.choice([0, 0, 0.5])
+        self.always_refused = self.rng.choice([{}, {"familia0@correo.example": self.failures[0]}])
+
+    def register_athletes(self, tournament):
+        super().register_athletes(tournament)
+        rng = self.rng
+        with self.sessions() as session:
+            accounts = [
+                m.Account(firebase_uid=f"uid-{number}", email=f"familia{number}@correo.example", name=rng.choice(self.family_names), is_active=rng.random() > 0.15, created_at=datetime(2026, 1, 1))
+                for number in range(rng.choice([0, 2, 4, 7]))
+            ]
+            session.add_all(accounts)
+            session.flush()
+            athletes = session.query(m.Athlete).order_by(m.Athlete.id).all()
+            for athlete in athletes:
+                if accounts and rng.random() < 0.7:
+                    athlete.account_id = rng.choice(accounts).id
+            categories = [category.id for category in session.query(m.Category).filter_by(tournament_id=self.open_tournament).order_by(m.Category.id)]
+            for athlete in rng.sample(athletes, min(len(athletes), rng.randint(0, 6))):
+                session.add(m.Registration(athlete_id=athlete.id, category_id=rng.choice(categories)))
+                session.flush()
+            session.commit()
+
+    def record(self, operation, method, path, who=None, **body):
+        settings = {"BREVO_API_KEY": None} if self.rng.random() < self.without_key_rate else {}
+        configure(settings)
+        response = super().record(operation, method, path, who, **body)
+        if settings:
+            self.steps[-1]["settings"] = settings
+        return response
+
+    def lap(self):
+        rng = self.rng
+        settings = {}
+        if rng.random() < self.without_key_rate:
+            settings["BREVO_API_KEY"] = None
+        if rng.random() < 0.2:
+            settings["ORGANIZER_EMAIL"] = None
+        with self.sessions() as session:
+            addresses = [account.email for account in session.query(m.Account).order_by(m.Account.id)] + ["organizador@torneo.example"]
+        answers = {address: rng.choice(self.failures) for address in addresses if rng.random() < self.failing_rate} | self.always_refused
+        current = self.read_tables()
+        step = {"operation": "closing_emails", "now": FrozenClock.now.isoformat().replace("+00:00", "Z"), "method": "", "path": "", "who": None}
+        unrecorded = self.changes_between(self.last_seen, current)
+        if unrecorded:
+            step["before"] = unrecorded
+        configure(settings)
+        step["settings"] = settings
+        step["wake"] = {"answers": answers, "sends": run_lap(self.sessions, FrozenClock.now, answers)}
+        self.last_seen = self.read_tables()
+        effect = self.changes_between(current, self.last_seen)
+        if effect:
+            step["changes"] = effect
+        self.steps.append(step)
+
+    def some_outbox(self):
+        return self.rng.choice([self.main] * 8 + [self.open_tournament] * 5 + [self.draft, self.rng.choice(ODD_PATH_IDS)])
+
+    def see_outbox(self):
+        self.record("list_outbox", "GET", f"/tournaments/{self.some_outbox()}/outbox", self.who_manages())
+
+    def retry(self):
+        self.record("retry_outbox", "POST", f"/tournaments/{self.some_outbox()}/outbox/retry", self.who_manages())
+
+    def finish(self):
+        self.record("finish_tournament", "POST", f"/tournaments/{self.some_other_tournament()}/finish", self.who_manages())
+
+    def move_deadline(self):
+        moment = (FrozenClock.now + timedelta(days=self.rng.randint(-1, 9))).isoformat()
+        self.record("update_tournament", "PATCH", f"/tournaments/{self.rng.choice([self.draft, self.open_tournament])}", self.who_manages(), json={"registration_deadline": moment})
+
+    def move_registration(self):
+        tournament, action = self.rng.choice([(self.draft, "open"), (self.draft, "open"), (self.open_tournament, "close"), (self.draft, "close")])
+        self.record(f"{action}_registration", "POST", f"/tournaments/{tournament}/{action}-registration", self.who_manages())
+
+    def of_emails(self):
+        return [self.lap] * 6 + [self.see_outbox] * 3 + [self.retry] * 3 + [self.move_deadline, self.move_registration]
+
+    def start_the_tournament(self):
+        self.lap()
+        self.see_outbox()
+        self.finish()
+        FrozenClock.now = datetime(2026, 9, 30, 23, 50, tzinfo=timezone.utc)
+        self.play_some(4, [self.lap, self.finish, self.move_deadline, self.move_registration])
+        FrozenClock.now = datetime(2026, 10, 1, tzinfo=timezone.utc) + timedelta(milliseconds=self.rng.choice([-1, 0]))
+        self.lap()
+        FrozenClock.now = datetime(2026, 10, 1, 0, 1, tzinfo=timezone.utc)
+        self.play_some(3, self.of_emails())
+        self.start_without_recording()
+
+    def finish_what_is_left(self):
+        rng = self.rng
+        for competitor in self.competitors("waiting"):
+            if rng.random() < 0.95:
+                self.call_unrecorded("PUT", f"/registrations/{competitor['id']}/poomsae-absence", {"reason": "no_show"}, accepted=(200, 409))
+        while ready := [match for match in self.read_matches() if match["ready"]]:
+            if rng.random() < 0.02:
+                break
+            FrozenClock.now += timedelta(seconds=rng.randint(30, 200))
+            self.call_unrecorded("POST", f"/matches/{ready[0]['id']}/forfeit", {"athlete_id": rng.choice([ready[0]["red"], ready[0]["blue"]])})
+
+    def play(self):
+        self.see_outbox()
+        self.play_some(self.rng.randint(35, 55), self.of_emails() * 2 + [self.finish] * 4 + [self.arrange] + [self.play_a_match] * 10 + [self.score] * 5 + [self.mark_absent])
+        self.lap()
+        self.retry()
+        self.lap()
+        self.finish_what_is_left()
+
+    def close(self):
+        self.record("finish_tournament", "POST", f"/tournaments/{self.main}/finish", self.rng.choice(["admin", "chief"]))
+        self.play_some(6, self.of_emails() + [self.finish] * 2)
+        self.record("list_outbox", "GET", f"/tournaments/{self.main}/outbox", "admin")
+
+
+KINDS_OF_GAME = {"tournament": GameRecorder, "team": TeamGameRecorder, "structure": StructureGameRecorder, "people": PeopleGameRecorder, "registration": RegistrationGameRecorder, "area": AreaGameRecorder, "live": LiveGameRecorder, "exhibition": ExhibitionGameRecorder, "award": AwardGameRecorder, "closing": ClosingGameRecorder}
 
 
 if __name__ == "__main__":

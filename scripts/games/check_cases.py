@@ -4,6 +4,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import record_games as games
+from closing_emails_lap import clear_settings, configure, run_lap
 from live_streams import StreamWithoutRealTime
 
 import jwt
@@ -118,15 +119,28 @@ def mismatch_in_passwords(sessions, case):
     return "dos contraseñas quedaron guardadas igual" if len(set(hashes)) < len(hashes) else None
 
 
-def watch(client, case):
+def problem_in_lap(sessions, wake):
+    games.FrozenClock.now = datetime.fromisoformat(wake["at"]) if "at" in wake else NOW
+    configure(wake.get("settings"))
+    try:
+        sent = run_lap(sessions, games.FrozenClock.now, wake.get("answers", {}))
+    except RuntimeError as error:
+        return f"no arranca: {error}"
+    return first_mismatch(wake["sends"], sent, f"correos de la vuelta de las {games.FrozenClock.now:%H:%M:%S}")
+
+
+def watch(client, sessions, case):
     refused = []
 
     def send_successfully(request):
+        if "sends" in request:
+            refused.extend(filter(None, [problem_in_lap(sessions, request)]))
+            return
         response = send(client, request)
         if response.status_code >= 300:
             refused.append(f"{request['method']} {request['path']} respondió {response.status_code} {response.text[:200]}")
 
-    with StreamWithoutRealTime(case["watched"], send_successfully) as stream:
+    with StreamWithoutRealTime([{"after": moment["wake"]} | moment if "wake" in moment else moment for moment in case["watched"]], send_successfully) as stream:
         response = send(client, case["request"])
     if refused:
         return response, refused[0]
@@ -149,10 +163,18 @@ def problem_in(case):
     app.dependency_overrides = {get_db: test_db, get_session_factory: lambda: sessions}
     load_scene(engine, case["scene"])
     client = TestClient(app, raise_server_exceptions=False)
+    clear_settings()
+    if "wakes" in case or "settings" in case:
+        configure(case.get("settings"))
     last_etag = ""
     for request in case.get("before", []):
         last_etag = send(client, request, last_etag).headers.get("ETag", last_etag)
-    response, wrong_stream = watch(client, case) if "watched" in case else (send(client, case["request"], last_etag), None)
+    laps = [problem_in_lap(sessions, wake) for wake in case.get("wakes", [])]
+    if wrong_lap := next(filter(None, laps), None):
+        return wrong_lap
+    if "wakes" in case:
+        configure(case.get("settings"))
+    response, wrong_stream = watch(client, sessions, case) if "watched" in case else (send(client, case["request"], last_etag), None)
     if response.status_code != case["status"]:
         return f"se esperaba {case['status']} y llegó {response.status_code} {response.text[:200]}"
     wrong_body = first_mismatch(case["body"], games.with_readable_token(response.json() if response.content else None)) if "body" in case else None
