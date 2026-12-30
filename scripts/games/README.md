@@ -15,6 +15,7 @@ https://github.com/pacha2880/taekwondo-torneos-cloudflare. Usa una base en memor
 | Grabar 60 torneos que usan las correcciones y las llaves de exhibición | `PYTHONPATH=. .venv/bin/python scripts/games/record_games.py CARPETA 0 60 --kind exhibition` |
 | Grabar 60 torneos que usan los puntajes de poomsae y la premiación | `PYTHONPATH=. .venv/bin/python scripts/games/record_games.py CARPETA 0 60 --kind award` |
 | Grabar 60 torneos que usan el cierre y los correos | `PYTHONPATH=. .venv/bin/python scripts/games/record_games.py CARPETA 0 60 --kind closing` |
+| Grabar 60 torneos que usan las cuentas de las familias | `PYTHONPATH=. .venv/bin/python scripts/games/record_games.py CARPETA 0 60 --kind account` |
 | Correr los casos del repo nuevo contra esta API | `PYTHONPATH=. .venv/bin/python scripts/games/check_cases.py casos.json` |
 | Ver las tablas como SQLite estricto | `PYTHONPATH=. .venv/bin/python scripts/games/print_sqlite_schema.py` |
 
@@ -36,5 +37,7 @@ torneos ya grabados.
   es lo que recibiría tras ese paso quien lo tiene abierto.
 - `closing_emails_lap.py` da una vuelta del vigilante de correos de cierre contra un Brevo inventado, sin red. En una partida, un paso con `wake`
   es una vuelta: qué contesta Brevo a cada correo y qué se le mandó.
+- `google_stand_in.py` hace de Google: firma los tokens de las familias con claves inventadas al momento y las sirve como Google. En una
+  partida, `id_token` es lo que cambia del token de `family:<nombre>`.
 - La grabación corre en SQLite. En Postgres `lower` también cambia las letras con tilde, así que los nombres grabados no
   chocan solo por eso.

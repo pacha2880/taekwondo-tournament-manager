@@ -26,6 +26,7 @@ from app.main import app
 from app.services import brackets, live_board, live_stream, team, tournaments
 from app.services.category_structure import add_default_structure
 from closing_emails_lap import configure, run_lap
+from google_stand_in import FAMILY_USER, Google, id_token
 from live_streams import messages_in
 
 REGISTRATION_OPENS = datetime(2025, 11, 1, 12, 0, tzinfo=timezone.utc)
@@ -167,13 +168,16 @@ class GameRecorder:
         assert not accepted or response.status_code in accepted, (method, path, response.text)
         return response.json() if response.content else None
 
+    def token_of(self, who):
+        return token(who)
+
     def record(self, operation, method, path, who=None, **body):
         current = self.read_tables()
         step = {"operation": operation, "now": FrozenClock.now.isoformat().replace("+00:00", "Z"), "method": method, "path": f"/api/v1{path}", "who": who}
         unrecorded = self.changes_between(self.last_seen, current)
         if unrecorded:
             step["before"] = unrecorded
-        headers = {"Authorization": f"Bearer {token(who)}"} if who else {}
+        headers = {"Authorization": f"Bearer {self.token_of(who)}"} if who else {}
         content = None
         if body:
             content = urlencode(body["form"]) if "form" in body else body["raw_body"] if "raw_body" in body else json.dumps(body["json"])
@@ -2062,7 +2066,189 @@ class ClosingGameRecorder(AwardGameRecorder):
         self.record("list_outbox", "GET", f"/tournaments/{self.main}/outbox", "admin")
 
 
-KINDS_OF_GAME = {"tournament": GameRecorder, "team": TeamGameRecorder, "structure": StructureGameRecorder, "people": PeopleGameRecorder, "registration": RegistrationGameRecorder, "area": AreaGameRecorder, "live": LiveGameRecorder, "exhibition": ExhibitionGameRecorder, "award": AwardGameRecorder, "closing": ClosingGameRecorder}
+class AccountGameRecorder(RegistrationGameRecorder):
+    kind = "account-"
+    families = ["ana", "beto", "caro", "dani"]
+    names = ["Ana Quispe", "Ñusta & Cía", " Beto ", "", None, 5, "🥋" * 121, "Dojang D'Arco"]
+    odd_tokens = [
+        {"claims": {"exp": {"secondsFromNow": -40}}}, {"claims": {"iat": {"secondsFromNow": 40}}}, {"claims": {"auth_time": {"secondsFromNow": 40}}}, {"claims": {"aud": "otro-proyecto"}}, {"claims": {"iss": "https://otro.example/"}},
+        {"claims": {"email_verified": False}}, {"claims": {"email": None}}, {"claims": {"sub": ""}}, {"claims": {"auth_time": None}}, {"signedWith": "clave-ajena"}, {"kid": "clave-ajena"}, {"kid": None}, {"tamperedWith": {"sub": "uid-ana"}},
+    ]
+
+    def __init__(self, seed):
+        super().__init__(seed)
+        self.rng = random.Random(f"account-{seed}")
+        self.id_token_changes = {}
+        Google(lambda: FrozenClock.now)
+
+    def set_up(self):
+        super().set_up()
+        rng = self.rng
+        with self.sessions() as session:
+            accounts = [m.Account(firebase_uid=f"uid-{family}", email=f"{family}@correo.example", name=None, is_active=True, created_at=datetime(2025, 10, 1)) for family in self.families[:3]]
+            session.add_all(accounts)
+            session.flush()
+            for athlete in session.query(m.Athlete).order_by(m.Athlete.id):
+                if rng.random() < 0.6:
+                    athlete.account_id = rng.choice(accounts).id
+            session.commit()
+
+    def token_of(self, who):
+        return id_token(who.removeprefix(FAMILY_USER), **self.id_token_changes) if who.startswith(FAMILY_USER) else super().token_of(who)
+
+    def record_as_family(self, family, operation, method, path, id_token=None, **body):
+        self.id_token_changes = id_token or {}
+        response = self.record(operation, method, f"/account{path}", FAMILY_USER + family, **body)
+        if id_token:
+            self.steps[-1]["id_token"] = id_token
+        self.id_token_changes = {}
+        return response
+
+    def some_family(self):
+        return self.rng.choice(self.families[:3] * 4 + self.families[3:])
+
+    def athletes_of(self, family):
+        with self.sessions() as session:
+            return [athlete for athlete, in session.query(m.Athlete.id).join(m.Account, m.Athlete.account_id == m.Account.id).filter(m.Account.firebase_uid == f"uid-{family}").order_by(m.Athlete.id)]
+
+    def athlete_for(self, family):
+        return self.rng.choice(self.athletes_of(family) or self.read_ids(m.Athlete)) if self.rng.random() < 0.88 else self.rng.choice([*self.read_ids(m.Athlete), self.rng.choice(ODD_PATH_IDS)])
+
+    def enter(self):
+        rng = self.rng
+        family = self.some_family()
+        changes = {"claims": {"name": rng.choice(self.names)}} if rng.random() < 0.6 else {"claims": {"email": f"{family.upper()}@correo.example"}} if rng.random() < 0.5 else None
+        self.record_as_family(family, "read_my_account", "GET", "", id_token=changes)
+
+    def enter_badly(self):
+        rng = self.rng
+        operation, method, path = rng.choice([("read_my_account", "GET", ""), ("list_my_athletes", "GET", "/athletes"), ("list_my_registrations", "GET", "/registrations"), ("read_my_athlete", "GET", f"/athletes/{self.some_athlete()}"), ("delete_my_registration", "DELETE", f"/registrations/{rng.choice(self.read_ids(m.Registration))}")])
+        if rng.random() < 0.6:
+            return self.record_as_family(self.some_family(), operation, method, path, id_token=rng.choice(self.odd_tokens))
+        self.record(operation, method, f"/account{path}", rng.choice([*NOT_ALLOWED, "table", "admin"]))
+
+    def go_elsewhere(self):
+        rng = self.rng
+        operation, path = rng.choice([("get_tournament", f"/tournaments/{self.some_tournament()}"), ("list_athletes", "/athletes"), ("read_current_user", "/auth/me"), ("list_clubs", "/clubs"), ("list_accounts", "/accounts"), ("list_category_registrants", f"/categories/{self.some_category()}/registrants")])
+        self.record(operation, "GET", path, FAMILY_USER + self.some_family())
+
+    def list_mine(self):
+        self.record_as_family(self.some_family(), "list_my_athletes", "GET", "/athletes")
+
+    def see_mine(self):
+        family = self.some_family()
+        self.record_as_family(family, "read_my_athlete", "GET", f"/athletes/{self.athlete_for(family)}")
+
+    def create_mine(self):
+        rng = self.rng
+        body = self.athlete_values()
+        if rng.random() < 0.4:
+            odd = self.odd_athlete_values()
+            taken = [ci for ci, in self.rows_of(m.Athlete.ci) if ci]
+            body |= rng.choice([{"club_id": 999}, {"ci": rng.choice(taken or ["7000000"]).lower()}, {"account_id": 1, "id": 1}, {name: odd[name] for name in rng.sample(list(odd), 2)}])
+        elif rng.random() < 0.4:
+            name, birth_date = rng.choice(self.rows_of(m.Athlete.name, m.Athlete.birth_date))
+            body |= {"name": self.retouched(name), "birth_date": birth_date.isoformat()}
+        content = {"raw_body": rng.choice(BROKEN_BODIES)} if rng.random() < 0.07 else {"json": body}
+        self.record_as_family(self.some_family(), "create_my_athlete", "POST", "/athletes", **content)
+
+    def edit_mine(self):
+        rng = self.rng
+        family = self.some_family()
+        values = self.odd_athlete_values() if rng.random() < 0.12 else self.athlete_values()
+        body = {name: values[name] for name in rng.sample(["name", "ci", "height_cm", "club_id", "gender", "grade", "grade", "birth_date", "weight_kg", "weight_kg", "weight_kg"], rng.choice([0, 1, 1, 2, 2, 3]))}
+        if rng.random() < 0.1:
+            body["ci"] = rng.choice([ci for ci, in self.rows_of(m.Athlete.ci) if ci] or ["7000000"])
+        path = f"/athletes/{self.athlete_for(family)}"
+        response = self.record_as_family(family, "update_my_athlete", "PATCH", path + rng.choice(["", "", "?confirm_withdrawal=true", "?confirm_withdrawal=no", "?confirm_withdrawal=si"]), json=body)
+        if response.status_code == 409 and "Hay que confirmar" in response.text:
+            self.record_as_family(family, "update_my_athlete", "PATCH", f"{path}?confirm_withdrawal=yes", json=body)
+
+    def take_mine_out_of_a_category(self):
+        rng = self.rng
+        registered = self.registered_with_family()
+        if not registered:
+            return
+        athlete, family = rng.choice(registered)
+        body = rng.choice([{"weight_kg": 26}, {"weight_kg": 90}, {"grade": "dan"}, {"birth_date": "2017-01-01"}, {"gender": "female"}, {"gender": "male"}])
+        for query in ("", "?confirm_withdrawal=true"):
+            self.record_as_family(family, "update_my_athlete", "PATCH", f"/athletes/{athlete}{query}", json=body)
+
+    def registered_with_family(self):
+        with self.sessions() as session:
+            rows = session.query(m.Registration.athlete_id, m.Account.firebase_uid).join(m.Athlete, m.Registration.athlete_id == m.Athlete.id).join(m.Account, m.Athlete.account_id == m.Account.id).order_by(m.Registration.id).all()
+        return [(athlete, uid.removeprefix("uid-")) for athlete, uid in rows if uid.startswith("uid-")]
+
+    def see_where_mine_fits(self):
+        rng = self.rng
+        family = self.some_family()
+        tournament = rng.choice([self.main, self.open_tournament, self.draft, self.diamond, self.diamond]) if rng.random() < 0.9 else rng.choice(ODD_QUERY_NUMBERS)
+        self.record_as_family(family, "list_my_athlete_eligible_categories", "GET", f"/athletes/{self.athlete_for(family)}/eligible-categories" + (f"?tournament_id={tournament}" if rng.random() < 0.95 else ""))
+
+    def list_my_registrations(self):
+        rng = self.rng
+        filters = rng.choice(["", "", f"?tournament_id={self.diamond}", f"?tournament_id={self.main}", f"?tournament_id={self.open_tournament}", f"?tournament_id={rng.choice(ODD_QUERY_NUMBERS)}"])
+        self.record_as_family(self.some_family(), "list_my_registrations", "GET", f"/registrations{filters}")
+
+    def enroll_mine(self):
+        rng = self.rng
+        family = self.some_family()
+        athlete = rng.choice(self.athletes_of(family) or self.read_ids(m.Athlete)) if rng.random() < 0.9 else self.some_athlete()
+        fitting = self.fitting_categories(athlete, rng.choice([self.main, self.open_tournament, self.diamond, self.diamond, self.draft]))
+        category = rng.choice(fitting) if fitting and rng.random() < 0.85 else self.some_category()
+        body = {"athlete_id": athlete, "category_id": category} | rng.choice([{}, {}, {}, {"registered_by_account_id": 1}, {rng.choice(["athlete_id", "category_id"]): rng.choice([0, 999999, *ODD_NUMBERS])}])
+        self.record_as_family(family, "create_my_registration", "POST", "/registrations", json=body)
+
+    def withdraw_mine(self):
+        rng = self.rng
+        with self.sessions() as session:
+            mine = [(number, uid.removeprefix("uid-")) for number, uid in session.query(m.Registration.id, m.Account.firebase_uid).join(m.Athlete, m.Registration.athlete_id == m.Athlete.id).join(m.Account, m.Athlete.account_id == m.Account.id).order_by(m.Registration.id) if uid.startswith("uid-")]
+        number, family = rng.choice(mine) if mine and rng.random() < 0.8 else (rng.choice([*self.read_ids(m.Registration), *ODD_PATH_IDS]), self.some_family())
+        self.record_as_family(family, "delete_my_registration", "DELETE", f"/registrations/{number}")
+
+    def search_accounts(self):
+        query = self.rng.choice([None, "", "ana", "ANA", "correo", " nusta ", "quispe", "nadie", "familia", "d'arco"])
+        self.record("list_accounts", "GET", "/accounts" if query is None else f"/accounts?{urlencode({'q': query})}", self.who_manages())
+
+    def some_account(self):
+        return self.rng.choice(self.read_ids(m.Account)) if self.rng.random() < 0.9 else self.rng.choice(ODD_PATH_IDS)
+
+    def edit_account(self):
+        body = self.rng.choice([{"is_active": True}, {"is_active": True}, {"is_active": True}, {"is_active": False}, {"is_active": self.rng.choice(ODD_BOOLEANS)}, {}, {"is_active": True, "email": "x"}])
+        self.record("update_account", "PATCH", f"/accounts/{self.some_account()}", self.who_manages(), json=body)
+
+    def link(self):
+        rng = self.rng
+        athlete = self.some_athlete() if rng.random() < 0.92 else rng.choice(ODD_PATH_IDS)
+        account = rng.choice(self.read_ids(m.Account)) if rng.random() < 0.85 else rng.choice([0, 999999, *ODD_NUMBERS])
+        self.record("link_athlete_to_account", "PUT", f"/athletes/{athlete}/account", self.who_manages(), json=rng.choice([{"account_id": account}] * 5 + [{}]))
+
+    def unlink(self):
+        athlete = self.some_athlete() if self.rng.random() < 0.92 else self.rng.choice(ODD_PATH_IDS)
+        self.record("unlink_athlete_from_account", "DELETE", f"/athletes/{athlete}/account", self.who_manages())
+
+    def use_every_operation_once(self):
+        for action in [self.enter, self.list_mine, self.see_mine, self.create_mine, self.edit_mine, self.see_where_mine_fits, self.list_my_registrations, self.enroll_mine, self.withdraw_mine, self.search_accounts, self.edit_account, self.link, self.unlink]:
+            action()
+
+    def play_some(self, count, weighing=False):
+        family_actions = [self.enter, self.enter_badly, self.go_elsewhere, self.list_mine, self.see_mine, self.create_mine, self.create_mine, self.edit_mine, self.edit_mine, self.take_mine_out_of_a_category, self.see_where_mine_fits, self.list_my_registrations, self.enroll_mine, self.enroll_mine, self.enroll_mine, self.withdraw_mine]
+        for action in self.rng.choices(family_actions * 2 + [self.search_accounts, self.edit_account, self.link, self.unlink, self.link, self.unlink, self.weigh_someone, self.register_someone], k=count):
+            FrozenClock.now += timedelta(minutes=self.rng.randint(1, 60), milliseconds=self.rng.randint(0, 999))
+            action()
+
+    def go_to_the_weigh_in(self):
+        FrozenClock.now = datetime(2026, 10, 1, tzinfo=timezone.utc) + timedelta(milliseconds=self.rng.choice([-1, 0, 0]))
+        self.take_mine_out_of_a_category()
+        self.enroll_mine()
+        self.withdraw_mine()
+
+    def close(self):
+        super().close()
+        self.record("list_accounts", "GET", "/accounts", "admin")
+
+
+KINDS_OF_GAME = {"tournament": GameRecorder, "team": TeamGameRecorder, "structure": StructureGameRecorder, "people": PeopleGameRecorder, "registration": RegistrationGameRecorder, "area": AreaGameRecorder, "live": LiveGameRecorder, "exhibition": ExhibitionGameRecorder, "award": AwardGameRecorder, "closing": ClosingGameRecorder, "account": AccountGameRecorder}
 
 
 if __name__ == "__main__":
