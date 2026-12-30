@@ -24,6 +24,7 @@ from app import clock, models as m
 from app.database import Base, get_db, get_session_factory
 from app.main import app
 from app.services import brackets, team, tournaments
+from app.services.category_structure import add_default_structure
 
 REGISTRATION_OPENS = datetime(2025, 11, 1, 12, 0, tzinfo=timezone.utc)
 TOURNAMENT_DAY = date(2026, 11, 15)
@@ -45,6 +46,16 @@ NEW_USERNAMES = ["mesa1", "Mesa 2", "pesaje", "Ñusta", "jefe", "premios", "insp
 NEW_PASSWORDS = ["contraseña-segura", "Clave con espacios ", "12345678", "🥋🥋🥋🥋🥋🥋🥋🥋", "a+b&c=d%20e", "x" * 128]
 ODD_TEXTS = [None, "", 5, True, [], "x" * 200, "corta"]
 ODD_ROLES = [None, [], "admin", ["ADMIN"], ["awards", "awards"], ["awards"] * 6, [1, "awards", None], ["awards", "awards", "x"], {}]
+DAY_TEXTS = ["2026-11-15", "2026-12-06", "2026-11-15T00:00:00", "2027-02-14 00:00Z", "2026-10-02", "2028-02-29", 1794700800, "1794700800000"]
+ODD_DAYS = ["2026-02-30", "2026-1-5", "", "20261115", "mañana", "2026-11-15T10:00:00", "0000-01-01", " 2026-11-15", True, [], 86401, 1.5, 253402300800000]
+MOMENT_TEXTS = ["2026-11-15T09:00:00-04:00", "2026-11-15 13:00Z", "2026-11-15t13:00:00.1234567z", "2026-11-15T13:00:00,25+0530", "2026-09-30T20:00:00-04:00", 1794747600, "1794747600.5", 20000000001, 1.1234567, "-5"]
+ODD_MOMENTS = ["2026-11-15T13:00:00", "2026-11-15", "2026-02-30T13:00:00Z", "2026-11-15T24:00:00Z", "2026-11-15T13:00:00+24:00", "2026-11-15T13:00:00-04", "", "1e3", "ya", True, {}, "0000-01-01T00:00:00Z", 253402300800000]
+TOURNAMENT_NAMES = ["Copa Ñandú", "  Copa Illimani ", "🥋 Open", "x" * 150, "copa principal"]
+ODD_TOURNAMENT_TEXTS = [None, "", "   ", 5, [], "x" * 151, " " + "y" * 151]
+STRUCTURE_NAMES = ["Básicos", "básicos", " Medios ", "Élite", "Juvenil", "Máster", "Pre Junior", "🥋"]
+ODD_WEIGHTS = [None, "x", "", 40.05, "1,5", [], "inf", "0x10", 0, -3]
+ODD_SCORES = ["x", 10.1, -1, 9.12345, [], "nan"]
+ODD_QUERY_NUMBERS = ["", "x", "1.5", "2147483648", "1.0", "0", "999999"]
 ODD_BOOLEANS = [0, 1, 2, 1.0, 1.5, "yes", "OFF", "si", "", " true ", [], "f"]
 
 
@@ -575,7 +586,292 @@ class TeamGameRecorder(GameRecorder):
         self.record("get_tournament_ranking", "GET", f"/tournaments/{self.main}/ranking")
 
 
-KINDS_OF_GAME = {"tournament": GameRecorder, "team": TeamGameRecorder}
+class StructureGameRecorder(GameRecorder):
+    kind = "structure-"
+
+    def __init__(self, seed):
+        super().__init__(seed)
+        self.rng = random.Random(f"structure-{seed}")
+
+    def register_athletes(self, tournament):
+        super().register_athletes(tournament)
+        rng = self.rng
+        with self.sessions() as session:
+            clubs = session.query(m.Club).order_by(m.Club.id).all()
+            account = m.Account(firebase_uid="familia-inventada", email="familia@example.com", name="Familia inventada", created_at=FrozenClock.now.replace(tzinfo=None))
+            session.add(account)
+            session.flush()
+            for number in range(rng.randint(10, 25)):
+                session.add(m.Athlete(
+                    name=f"{rng.choice(FIRST_NAMES)} {rng.choice(LAST_NAMES)}",
+                    ci=f"{7000000 + number}" if rng.random() < 0.5 else None,
+                    birth_date=date(TOURNAMENT_DAY.year - rng.choice([5, 9, 10, 10, 11, 14, 15, 18, 35]), rng.choice([1, 12]), rng.choice([1, 31])),
+                    gender=rng.choice(list(m.Gender)), grade=rng.choice(list(m.Grade)), weight_kg=rng.choice([20.5, 39.9, 40, 40, 40.1, 47.3, 80]),
+                    height_cm=rng.choice([None, 152]), club_id=rng.choice(clubs).id, account_id=rng.choice([None, None, account.id]),
+                ))
+                session.flush()
+            session.commit()
+
+    def set_up(self):
+        super().set_up()
+        tournaments.add_default_structure = add_default_structure
+
+    def read_ids(self, model, **filters):
+        with self.sessions() as session:
+            return [row.id for row in session.query(model).filter_by(**filters).order_by(model.id)]
+
+    def some_tournament(self):
+        return self.rng.choice(self.read_ids(m.Tournament))
+
+    def draft_tournament(self):
+        return self.rng.choice(self.read_ids(m.Tournament, stored_status=m.TournamentStatus.DRAFT) or self.read_ids(m.Tournament))
+
+    def some_category(self):
+        rng = self.rng
+        with_people = sorted({category for category, in self.rows_of(m.Registration.category_id)})
+        return rng.choice([rng.choice(with_people or self.categories), rng.choice(self.read_ids(m.Category))])
+
+    def rows_of(self, *columns):
+        with self.sessions() as session:
+            return session.query(*columns).all()
+
+    def who_manages(self):
+        return self.rng.choice(["admin", "admin", "admin", "admin", "chief", "chief", "chief", self.rng.choice(NOT_ALLOWED + ["table"])])
+
+    def who_reads(self):
+        return self.rng.choice([None, None, None, "table", "admin", "admin", "chief", self.rng.choice(NOT_ALLOWED)])
+
+    def read_tournament(self):
+        rng = self.rng
+        choice = rng.choice(["list", "one", "one", "structure", "structure"])
+        if choice == "list":
+            return self.record("list_tournaments", "GET", "/tournaments", self.who_reads())
+        number = self.some_tournament() if rng.random() < 0.85 else rng.choice(ODD_PATH_IDS)
+        if choice == "one":
+            return self.record("get_tournament", "GET", f"/tournaments/{number}", self.who_reads())
+        return self.record("get_category_structure", "GET", f"/tournaments/{number}/category-structure", self.who_reads())
+
+    def list_categories(self):
+        rng = self.rng
+        filters = {"tournament_id": rng.choice([self.main, self.main, self.open_tournament, self.draft])}
+        if rng.random() < 0.2:
+            del filters["tournament_id"]
+        if rng.random() < 0.6:
+            filters["has_registrants"] = rng.choice(["true", "false", "YES", "0"])
+        if rng.random() < 0.3:
+            filters["gender"] = rng.choice(["male", "female"])
+        if rng.random() < 0.3:
+            filters["discipline"] = rng.choice(["sparring", "poomsae"])
+        if rng.random() < 0.2:
+            filters["grade_group_id"] = rng.choice(self.read_ids(m.GradeGroup))
+        if rng.random() < 0.15:
+            name = rng.choice(["tournament_id", "grade_group_id", "gender", "discipline", "has_registrants"])
+            filters[name] = rng.choice(ODD_QUERY_NUMBERS) if name.endswith("_id") else rng.choice(["", "MALE", "si", "otro"])
+        self.record("list_categories", "GET", f"/categories?{urlencode(filters)}" if filters else "/categories", self.who_reads())
+
+    def read_category(self):
+        rng = self.rng
+        number = self.some_category() if rng.random() < 0.9 else rng.choice(ODD_PATH_IDS)
+        operation, suffix = rng.choice([("get_category", ""), ("list_category_registrants", "/registrants"), ("list_category_registrants", "/registrants"), ("list_eligible_athletes", "/eligible-athletes"), ("list_eligible_athletes", "/eligible-athletes")])
+        self.record(operation, "GET", f"/categories/{number}{suffix}", self.who_manages() if operation == "list_eligible_athletes" else self.who_reads())
+
+    def create(self):
+        rng = self.rng
+        body = {"name": rng.choice(TOURNAMENT_NAMES), "date": rng.choice(DAY_TEXTS), "location": rng.choice(["La Paz", " Santa Cruz "])} | rng.choice([{}, {}, {"status": "finished", "id": 1}])
+        self.record("create_tournament", "POST", "/tournaments", rng.choice(["admin", "chief"]), json=body)
+
+    def create_badly(self):
+        rng = self.rng
+        body = {"name": "No se crea", "date": "2026-11-15", "location": "La Paz"}
+        mistake = rng.choice(["permission", "broken_body", "missing_field", "fields", "fields"])
+        if mistake == "permission":
+            self.record("create_tournament", "POST", "/tournaments", rng.choice(NOT_ALLOWED + ["table"]), json=body)
+        elif mistake == "broken_body":
+            self.record("create_tournament", "POST", "/tournaments", rng.choice(["admin", None]), raw_body=rng.choice(BROKEN_BODIES))
+        elif mistake == "missing_field":
+            del body[rng.choice(list(body))]
+            self.record("create_tournament", "POST", "/tournaments", "admin", json=body)
+        else:
+            self.record("create_tournament", "POST", "/tournaments", "admin", json={"name": rng.choice(ODD_TOURNAMENT_TEXTS), "date": rng.choice(ODD_DAYS + [None]), "location": rng.choice(["La Paz", *ODD_TOURNAMENT_TEXTS])})
+
+    def future_deadline(self):
+        moment = FrozenClock.now + timedelta(days=self.rng.choice([1, 5, 20, 60]), microseconds=self.rng.choice([0, 0, 1]))
+        return moment.isoformat()
+
+    def update(self):
+        rng = self.rng
+        values = {
+            "points_gold": rng.randint(0, 1000), "points_festival": rng.randint(0, 9), "matches_start_at": rng.choice([*MOMENT_TEXTS, None]), "match_duration_minutes": rng.randint(1, 60),
+            "correction_window_minutes": rng.randint(1, 240), "name": rng.choice(TOURNAMENT_NAMES), "date": rng.choice(DAY_TEXTS), "location": "Sucre",
+            "registration_deadline": rng.choice([self.future_deadline(), self.future_deadline(), self.future_deadline(), None, *MOMENT_TEXTS[:5]]),
+        }
+        names = rng.sample(list(values), rng.choice([0, 1, 1, 1, 2, 2, 3]))
+        self.record("update_tournament", "PATCH", f"/tournaments/{self.some_tournament()}", self.who_manages(), json={name: values[name] for name in names})
+
+    def update_badly(self):
+        rng = self.rng
+        path = f"/tournaments/{self.some_tournament()}"
+        mistake = rng.choice(["path", "broken_body", "extra_field", "empty", "fields", "fields", "fields"])
+        if mistake == "path":
+            self.record("update_tournament", "PATCH", f"/tournaments/{rng.choice(ODD_PATH_IDS)}", "admin", json=rng.choice([{}, {"name": ""}, {"name": None}]))
+        elif mistake == "broken_body":
+            self.record("update_tournament", "PATCH", path, rng.choice(["admin", None]), raw_body=rng.choice(BROKEN_BODIES))
+        elif mistake == "extra_field":
+            self.record("update_tournament", "PATCH", path, "admin", json={"status": "finished", "points_bronze": rng.choice([1, -1, 1001])})
+        elif mistake == "empty":
+            self.record("update_tournament", "PATCH", path, "admin", json={name: None for name in rng.sample(["location", "date", "name", "points_silver", "match_duration_minutes"], 2)})
+        else:
+            odd = {"date": rng.choice(ODD_DAYS), "matches_start_at": rng.choice(ODD_MOMENTS), "registration_deadline": rng.choice(ODD_MOMENTS), "name": rng.choice(ODD_TOURNAMENT_TEXTS[1:]), "points_gold": rng.choice(ODD_NUMBERS[1:]), "match_duration_minutes": rng.choice([0, 61, "x"])}
+            self.record("update_tournament", "PATCH", path, "admin", json={name: odd[name] for name in rng.sample(list(odd), rng.choice([1, 2, 6]))})
+
+    def move_registration(self):
+        rng = self.rng
+        operation, suffix = rng.choice([("open_registration", "open-registration"), ("close_registration", "close-registration")])
+        number = rng.choice([other for other in self.read_ids(m.Tournament) if other != self.main]) if rng.random() < 0.85 else rng.choice(ODD_PATH_IDS)
+        self.record(operation, "POST", f"/tournaments/{number}/{suffix}", self.who_manages())
+
+    def read_structure(self, tournament):
+        structure = self.call_unrecorded("GET", f"/tournaments/{tournament}/category-structure")
+        minimums = ("poomsae_min_gold", "poomsae_min_silver", "poomsae_min_bronze")
+        return {
+            "grade_groups": [{field: group[field] for field in ("id", "name", "from_grade", *minimums)} for group in structure["grade_groups"]],
+            "age_divisions": [{field: division[field] for field in ("id", "name", "from_age", "weight_limits")} for division in structure["age_divisions"][1:]],
+        }
+
+    def change_structure(self, structure):
+        rng = self.rng
+        groups, divisions = structure["grade_groups"], structure["age_divisions"]
+        grades = [grade.value for grade in m.Grade]
+        change = rng.choice(["name", "limit", "limit", "limit", "no_limit", "group", "group", "no_group", "division", "division", "no_division", "minimums", "swap", "same"])
+        limits = rng.choice(divisions)["weight_limits"][rng.choice(["male", "female"])]
+        if change == "name":
+            rng.choice(groups + divisions)["name"] = rng.choice(STRUCTURE_NAMES)
+        elif change == "limit":
+            limits.append(round(rng.uniform(20, 90), 1))
+            limits.sort(key=float)
+        elif change == "no_limit" and limits:
+            limits.remove(rng.choice(limits))
+        elif change == "group":
+            free = [grade for grade in grades[1:] if grade not in [group["from_grade"] for group in groups]]
+            groups.insert(-1, {"name": rng.choice(STRUCTURE_NAMES), "from_grade": rng.choice(free)})
+            starts = sorted((grades.index(group["from_grade"]) for group in groups))
+            for group, start in zip(groups, starts):
+                group["from_grade"] = grades[start]
+        elif change == "no_group" and len(groups) > 1:
+            del groups[rng.randrange(len(groups) - 1)]
+            groups[0]["from_grade"] = "kup_10"
+        elif change == "division":
+            divisions.append({"name": rng.choice(STRUCTURE_NAMES), "from_age": divisions[-1]["from_age"] + rng.randint(1, 9), "weight_limits": {"male": rng.choice([[], [50, "60.5"]]), "female": []}})
+        elif change == "no_division" and len(divisions) > 1:
+            del divisions[rng.randrange(len(divisions))]
+            divisions[0]["from_age"] = 10
+        elif change == "minimums":
+            rng.choice(groups).update(poomsae_min_gold=rng.choice([None, 8.25]), poomsae_min_silver=rng.choice([None, 8.25, "7.1234"]), poomsae_min_bronze=rng.choice([None, 6]))
+        elif change == "swap" and len(groups) > 2:
+            groups[0], groups[1] = groups[1] | {"from_grade": groups[0]["from_grade"]}, groups[0] | {"from_grade": groups[1]["from_grade"]}
+
+    def send_structure(self, tournament, structure, who="admin", query=""):
+        self.record("update_category_structure", "PUT", f"/tournaments/{tournament}/category-structure{query}", who, json=structure)
+
+    def replace_structure(self):
+        rng = self.rng
+        tournament = self.draft_tournament() if rng.random() < 0.9 else self.some_tournament()
+        structure = self.read_structure(tournament)
+        for _ in range(rng.choice([1, 1, 2, 3])):
+            self.change_structure(structure)
+        self.send_structure(tournament, structure, self.who_manages(), rng.choice(["", "", "", "?validate_only=true", "?validate_only=1", "?validate_only=no"]))
+
+    def replace_structure_badly(self):
+        rng = self.rng
+        tournament = self.draft_tournament()
+        structure = self.read_structure(tournament)
+        groups, divisions = structure["grade_groups"], structure["age_divisions"]
+        group, division = rng.choice(groups), rng.choice(divisions)
+        mistake = rng.choice(["path", "broken_body", "query", "ids", "names", "order", "last_group", "nothing", "weights", "weights", "scores", "shapes", "shapes", "festival"])
+        query = ""
+        if mistake == "path":
+            tournament = rng.choice(ODD_PATH_IDS)
+        elif mistake == "broken_body":
+            return self.record("update_category_structure", "PUT", f"/tournaments/{tournament}/category-structure", rng.choice(["admin", None]), raw_body=rng.choice(BROKEN_BODIES))
+        elif mistake == "query":
+            query = f"?validate_only={rng.choice(['', 'si', '2'])}"
+            group["name"] = rng.choice([None, "Bien"])
+        elif mistake == "ids":
+            rng.choice([group, division])["id"] = rng.choice([999, 1, groups[0]["id"], "x", 0])
+        elif mistake == "names":
+            rng.choice([group, division])["name"] = rng.choice(["", " ", f" {groups[0]['name']} ", divisions[-1]["name"], "z" * 61, None])
+        elif mistake == "order":
+            group["from_grade"] = rng.choice(["kup_10", "kup_9", "dan", "DAN"])
+            division["from_age"] = rng.choice([9, 10, 11, 121, "x"])
+        elif mistake == "last_group":
+            groups.pop()
+        elif mistake == "nothing":
+            structure[rng.choice(list(structure))] = rng.choice([[], 5, None])
+        elif mistake == "weights":
+            division["weight_limits"][rng.choice(["male", "female"])] = rng.choice([[50, 50], [60, 50], list(range(1, 32)), rng.sample(ODD_WEIGHTS, 3), [rng.choice(ODD_WEIGHTS)], [rng.choice(ODD_WEIGHTS)], None])
+        elif mistake == "scores":
+            group["poomsae_min_gold"], group["poomsae_min_bronze"] = rng.choice(ODD_SCORES), rng.choice([9, *ODD_SCORES])
+        elif mistake == "shapes":
+            place = rng.choice([group, division])
+            del place[rng.choice([field for field in place if not field.startswith(("id", "poomsae"))])]
+        else:
+            division["name"] = rng.choice(["Festival", " festival"])
+        self.send_structure(tournament, structure, "admin", query)
+
+    def use_every_operation_once(self):
+        self.record("list_tournaments", "GET", "/tournaments", "admin")
+        self.record("get_tournament", "GET", f"/tournaments/{self.main}")
+        self.record("get_category_structure", "GET", f"/tournaments/{self.main}/category-structure")
+        self.record("list_categories", "GET", f"/categories?tournament_id={self.main}")
+        self.record("get_category", "GET", f"/categories/{self.categories[-1]}")
+        self.record("list_category_registrants", "GET", f"/categories/{self.some_category()}/registrants", "admin")
+        self.record("list_eligible_athletes", "GET", f"/categories/{self.rng.choice(self.categories)}/eligible-athletes", "admin")
+        self.replace_structure()
+        self.record("update_tournament", "PATCH", f"/tournaments/{self.draft}", "admin", json={"registration_deadline": self.future_deadline()})
+        self.record("open_registration", "POST", f"/tournaments/{self.draft}/open-registration", "admin")
+
+    def go_to_the_weigh_in(self):
+        FrozenClock.now = datetime(2026, 10, 1, tzinfo=timezone.utc) + timedelta(milliseconds=self.rng.choice([-1, 0]))
+        self.record("get_tournament", "GET", f"/tournaments/{self.main}")
+        self.record("list_category_registrants", "GET", f"/categories/{self.some_category()}/registrants")
+        self.record("list_categories", "GET", f"/categories?tournament_id={self.main}&has_registrants=true")
+        self.record("close_registration", "POST", f"/tournaments/{self.open_tournament}/close-registration", "admin")
+
+    def start_without_recording(self):
+        FrozenClock.now += timedelta(days=2)
+        self.call_unrecorded("POST", f"/tournaments/{self.main}/close-registration", accepted=(200, 409))
+        self.call_unrecorded("POST", f"/tournaments/{self.main}/start")
+
+    def play_some(self, count):
+        reading = [self.read_tournament, self.read_tournament, self.list_categories, self.list_categories, self.read_category, self.read_category, self.read_category]
+        writing = [self.update, self.update, self.update, self.update_badly, self.create_badly, self.move_registration, self.replace_structure, self.replace_structure, self.replace_structure_badly, self.replace_structure_badly]
+        for action in self.rng.choices(reading + writing, k=count):
+            FrozenClock.now += timedelta(minutes=self.rng.randint(1, 600), milliseconds=self.rng.randint(0, 999))
+            action()
+
+    def start_the_tournament(self):
+        self.use_every_operation_once()
+        self.play_some(8)
+        self.create()
+        self.play_some(self.rng.randint(12, 22))
+        self.go_to_the_weigh_in()
+        self.play_some(self.rng.randint(4, 8))
+        self.start_without_recording()
+
+    def play(self):
+        self.play_some(self.rng.randint(8, 14))
+
+    def close(self):
+        with self.sessions() as session:
+            session.get(m.Tournament, self.main).stored_status = m.TournamentStatus.FINISHED
+            session.commit()
+        self.record("list_tournaments", "GET", "/tournaments")
+        self.record("list_categories", "GET", f"/categories?tournament_id={self.main}")
+        self.record("update_tournament", "PATCH", f"/tournaments/{self.main}", "admin", json=self.rng.choice([{"name": "Copa terminada"}, {"date": "2026-11-16"}, {"matches_start_at": None}, {"date": "2027-01-01"}]))
+        self.record("get_tournament_ranking", "GET", f"/tournaments/{self.main}/ranking")
+
+
+KINDS_OF_GAME = {"tournament": GameRecorder, "team": TeamGameRecorder, "structure": StructureGameRecorder}
 
 
 if __name__ == "__main__":
