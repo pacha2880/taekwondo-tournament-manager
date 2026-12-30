@@ -5,6 +5,7 @@ from pathlib import Path
 
 import record_games as games
 from closing_emails_lap import clear_settings, configure, run_lap
+from google_stand_in import FAMILY_USER, Google, id_token
 from live_streams import StreamWithoutRealTime
 
 import jwt
@@ -34,7 +35,12 @@ SPECIAL_TOKENS = {
 }
 
 
-def token(who):
+google = Google(lambda: games.FrozenClock.now)
+
+
+def token(who, id_token_changes=None):
+    if who.startswith(FAMILY_USER):
+        return id_token(who.removeprefix(FAMILY_USER), **(id_token_changes or {}))
     if who not in SPECIAL_TOKENS:
         return games.token(who)
     now = datetime.now(timezone.utc)
@@ -83,7 +89,7 @@ def send(client, request, last_etag=""):
     if "authorization" in request:
         headers["Authorization"] = request["authorization"]
     elif request["who"]:
-        headers["Authorization"] = f"Bearer {token(request['who'])}"
+        headers["Authorization"] = f"Bearer {token(request['who'], request.get('idToken'))}"
     return client.request(request["method"], request["path"], content=request.get("body"), headers=headers)
 
 
@@ -100,6 +106,16 @@ def mismatch_in_tables(engine, case):
             if statuses != case[name]:
                 return f"{name}: se esperaba {case[name]} y quedó {statuses}"
     return None
+
+
+def mismatch_in_counts(engine, case):
+    connection = engine.raw_connection()
+    for table, expected in case.get("count", {}).items():
+        rows = connection.execute(f"select count(*) from {table}").fetchone()[0]
+        if rows != expected:
+            return f"{table}: se esperaban {expected} filas y hay {rows}"
+    expected = case.get("google", {}).get("downloads", google.downloads)
+    return None if google.downloads == expected else f"se esperaba pedir las claves a Google {expected} veces y fueron {google.downloads}"
 
 
 def mismatch_in_headers_and_text(response, case, last_etag):
@@ -166,19 +182,26 @@ def problem_in(case):
     clear_settings()
     if "wakes" in case or "settings" in case:
         configure(case.get("settings"))
+    google.expect(case.get("google", {}).get("answers", ()), case.get("google", {}).get("withoutProject", False))
     last_etag = ""
     for request in case.get("before", []):
-        last_etag = send(client, request, last_etag).headers.get("ETag", last_etag)
+        previous = send(client, request, last_etag)
+        if previous.status_code != request.get("status", previous.status_code):
+            return f"antes del pedido se esperaba {request['status']} y llegó {previous.status_code} {previous.text[:200]}"
+        last_etag = previous.headers.get("ETag", last_etag)
     laps = [problem_in_lap(sessions, wake) for wake in case.get("wakes", [])]
     if wrong_lap := next(filter(None, laps), None):
         return wrong_lap
     if "wakes" in case:
         configure(case.get("settings"))
     response, wrong_stream = watch(client, sessions, case) if "watched" in case else (send(client, case["request"], last_etag), None)
+    others = [send(client, case["request"], last_etag) for _ in range(case.get("atOnce", 1) - 1)]
+    if any((other.status_code, other.text) != (response.status_code, response.text) for other in others):
+        return "dos pedidos iguales a la vez responden distinto"
     if response.status_code != case["status"]:
         return f"se esperaba {case['status']} y llegó {response.status_code} {response.text[:200]}"
     wrong_body = first_mismatch(case["body"], games.with_readable_token(response.json() if response.content else None)) if "body" in case else None
-    return wrong_stream or wrong_body or mismatch_in_headers_and_text(response, case, last_etag) or mismatch_in_tables(engine, case) or mismatch_in_passwords(sessions, case)
+    return wrong_stream or wrong_body or mismatch_in_headers_and_text(response, case, last_etag) or mismatch_in_tables(engine, case) or mismatch_in_counts(engine, case) or mismatch_in_passwords(sessions, case)
 
 
 if __name__ == "__main__":
