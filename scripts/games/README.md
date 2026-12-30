@@ -6,6 +6,7 @@ https://github.com/pacha2880/taekwondo-torneos-cloudflare. Usa una base en memor
 | Para qué | Comando |
 |---|---|
 | Grabar los torneos 0 a 999 | `PYTHONPATH=. .venv/bin/python scripts/games/record_games.py CARPETA 0 1000` |
+| Grabar 60 torneos que usan el login y el equipo | `PYTHONPATH=. .venv/bin/python scripts/games/record_games.py CARPETA 0 60 --kind team` |
 | Correr los casos del repo nuevo contra esta API | `PYTHONPATH=. .venv/bin/python scripts/games/check_cases.py casos.json` |
 | Ver las tablas como SQLite estricto | `PYTHONPATH=. .venv/bin/python scripts/games/print_sqlite_schema.py` |
 
@@ -15,5 +16,12 @@ https://github.com/pacha2880/taekwondo-torneos-cloudflare. Usa una base en memor
 node -e 'import("./cases/index.ts").then(({ cases }) => console.log(JSON.stringify(cases)))' > casos.json
 ```
 
-El mismo número de torneo graba siempre lo mismo. Hoy cubre las siete operaciones del piloto; para comparar otra, se
-agrega a `GameRecorder.play`.
+El mismo número de torneo, de la misma clase, graba siempre lo mismo. Para comparar otro grupo de operaciones se agrega una
+clase como `TeamGameRecorder` y su nombre en `KINDS_OF_GAME`; no se cambia lo que juega `GameRecorder`, porque cambiaría los
+torneos ya grabados.
+
+- Una contraseña guardada se graba `clave:<contraseña>`, porque cada API la guarda a su manera. `check_cases.py` la cambia por
+  un argon2 de verdad.
+- El token del login se graba abierto: lo que dice, y cuánto dura.
+- La grabación corre en SQLite. En Postgres `lower` también cambia las letras con tilde, así que los nombres grabados no
+  chocan solo por eso.

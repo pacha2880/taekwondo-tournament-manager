@@ -7,9 +7,11 @@ import sys
 import types
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
+from urllib.parse import urlencode
 
 SECRET_KEY = "clave-del-juez-solo-para-comparar-0123456789"
-os.environ.update(SECRET_KEY=SECRET_KEY, CLOSING_EMAILS_WATCHER="off", ADMIN_USERNAME="admin", DATABASE_URL="sqlite:///:memory:")
+ADMIN_PASSWORD = "clave-del-administrador-del-juez"
+os.environ.update(SECRET_KEY=SECRET_KEY, ADMIN_PASSWORD=ADMIN_PASSWORD, CLOSING_EMAILS_WATCHER="off", ADMIN_USERNAME="admin", DATABASE_URL="sqlite:///:memory:")
 os.environ.pop("FIREBASE_PROJECT_ID", None)
 
 import jwt
@@ -21,7 +23,7 @@ from sqlalchemy.pool import StaticPool
 from app import clock, models as m
 from app.database import Base, get_db, get_session_factory
 from app.main import app
-from app.services import brackets, tournaments
+from app.services import brackets, team, tournaments
 
 REGISTRATION_OPENS = datetime(2025, 11, 1, 12, 0, tzinfo=timezone.utc)
 TOURNAMENT_DAY = date(2026, 11, 15)
@@ -36,6 +38,14 @@ NOT_ALLOWED = [None, "inspector", "weigher", "inactive_table", "unknown_user", "
 BROKEN_BODIES = ["", "{", "[]", "null", '"hola"', "{}"]
 ODD_NUMBERS = [None, "3", "tres", 1.5, 2.0, True, [], 2147483648, -2147483649, "", " 1 "]
 ODD_PATH_IDS = ["abc", "0", "-1", "999999", "2147483648", "1.0", "1.5"]
+PASSWORD_MARK = "clave:"
+TEAM_USER = "team:"
+FORM = "application/x-www-form-urlencoded"
+NEW_USERNAMES = ["mesa1", "Mesa 2", "pesaje", "Ñusta", "jefe", "premios", "inspección 3", "🥋 área 1"]
+NEW_PASSWORDS = ["contraseña-segura", "Clave con espacios ", "12345678", "🥋🥋🥋🥋🥋🥋🥋🥋", "a+b&c=d%20e", "x" * 128]
+ODD_TEXTS = [None, "", 5, True, [], "x" * 200, "corta"]
+ODD_ROLES = [None, [], "admin", ["ADMIN"], ["awards", "awards"], ["awards"] * 6, [1, "awards", None], ["awards", "awards", "x"], {}]
+ODD_BOOLEANS = [0, 1, 2, 1.0, 1.5, "yes", "OFF", "si", "", " true ", [], "f"]
 
 
 for table in Base.metadata.tables.values():
@@ -57,6 +67,8 @@ def token(who):
     payload = {"sub": "admin", "iat": real_now, "exp": real_now + timedelta(hours=8)}
     if who in TEAM_ROLES or who == "unknown_user":
         payload |= {"sub": who, "team": True}
+    if who.startswith(TEAM_USER):
+        payload |= {"sub": who.removeprefix(TEAM_USER), "team": True}
     if who == "expired":
         payload["exp"] = real_now - timedelta(minutes=5)
     if who == "without_expiry":
@@ -64,7 +76,30 @@ def token(who):
     return jwt.encode(payload, "otra-clave-que-no-es-la-del-servidor-123" if who == "foreign_signature" else SECRET_KEY, algorithm="HS256")
 
 
+def readable_claims(access_token):
+    claims = jwt.decode(access_token, SECRET_KEY, algorithms=["HS256"])
+    issued_at, expires_at = claims.pop("iat"), claims.pop("exp")
+    assert abs(issued_at - datetime.now(timezone.utc).timestamp()) < 5
+    return claims | {"team": claims.get("team"), "starts": 0, "lasts": expires_at - issued_at}
+
+
+def with_readable_token(body):
+    return body | {"access_token": readable_claims(body["access_token"])} if isinstance(body, dict) and "access_token" in body else body
+
+
+class HasherThatShowsThePassword:
+    @staticmethod
+    def hash(password):
+        return PASSWORD_MARK + password
+
+    @staticmethod
+    def verify(password_hash, password):
+        return password_hash == PASSWORD_MARK + password
+
+
 class GameRecorder:
+    kind = ""
+
     def __init__(self, seed):
         self.seed = seed
         self.rng = random.Random(seed)
@@ -101,7 +136,7 @@ class GameRecorder:
                 saved[table] = new_rows
             missing_keys = sorted(before[table].keys() - rows.keys())
             if missing_keys:
-                deleted[table] = [key[0] for key in missing_keys]
+                deleted[table] = [key[0] if len(key) == 1 else list(key) for key in missing_keys]
         return {name: value for name, value in (("saved", saved), ("deleted", deleted)) if value}
 
     def call_unrecorded(self, method, path, body=None, accepted=(200, 201, 204)):
@@ -118,12 +153,14 @@ class GameRecorder:
         headers = {"Authorization": f"Bearer {token(who)}"} if who else {}
         content = None
         if body:
-            content = body["raw_body"] if "raw_body" in body else json.dumps(body["json"])
+            content = urlencode(body["form"]) if "form" in body else body["raw_body"] if "raw_body" in body else json.dumps(body["json"])
             step["body"] = content
             headers["Content-Type"] = "application/json"
+            if "form" in body:
+                headers["Content-Type"] = step["content_type"] = FORM
         response = self.client.request(method, f"/api/v1{path}", content=content, headers=headers)
         assert response.status_code < 500, (method, path, response.text)
-        step["response"] = {"status": response.status_code, "body": response.json()}
+        step["response"] = {"status": response.status_code, "body": with_readable_token(response.json())}
         self.last_seen = self.read_tables()
         effect = self.changes_between(current, self.last_seen)
         if effect:
@@ -188,6 +225,9 @@ class GameRecorder:
                 session.flush()
             session.commit()
 
+    def initial_password_hash(self, username):
+        return "no-se-usa"
+
     def set_up(self):
         self.draft = self.tournament("Copa en borrador", "draft")
         self.open_tournament = self.tournament("Copa abierta", "registration_open")
@@ -195,7 +235,7 @@ class GameRecorder:
         self.register_athletes(self.main)
         with self.sessions() as session:
             for name, roles in TEAM_ROLES.items():
-                session.add(m.TeamUser(username=name, password_hash="no-se-usa", is_active=name != "inactive_table", role_rows=[m.TeamUserRole(role=m.TeamRole[role]) for role in roles]))
+                session.add(m.TeamUser(username=name, password_hash=self.initial_password_hash(name), is_active=name != "inactive_table", role_rows=[m.TeamUserRole(role=m.TeamRole[role]) for role in roles]))
             session.commit()
             self.categories = [c.id for c in session.query(m.Category).filter_by(tournament_id=self.main)]
             self.draft_category = session.query(m.Category).filter_by(tournament_id=self.draft).first().id
@@ -384,15 +424,171 @@ class GameRecorder:
         return {"seed": self.seed, "tournament_id": self.main, "tables": self.initial_tables, "steps": self.steps}
 
 
+class TeamGameRecorder(GameRecorder):
+    kind = "team-"
+
+    def __init__(self, seed):
+        super().__init__(seed)
+        self.rng = random.Random(f"team-{seed}")
+        self.passwords = {name: f"clave-de-{name}" for name in TEAM_ROLES}
+        team._hasher = HasherThatShowsThePassword()
+
+    def initial_password_hash(self, username):
+        return PASSWORD_MARK + self.passwords[username]
+
+    def read_team(self):
+        with self.sessions() as session:
+            return [{"id": user.id, "username": user.username, "is_active": user.is_active} for user in session.query(m.TeamUser).order_by(m.TeamUser.id)]
+
+    def someone(self):
+        return TEAM_USER + self.rng.choice(self.read_team())["username"]
+
+    def who_records(self):
+        return self.rng.choice(["table", "admin", self.someone(), self.someone()])
+
+    def who_manages(self):
+        return self.rng.choice(["admin", "admin", "admin", "chief"])
+
+    def some_roles(self):
+        roles = [role.value for role in m.TeamRole]
+        return self.rng.sample(roles, self.rng.choice([1, 1, 2, 3, 5]))
+
+    def log_in(self, username, password, **more):
+        return self.record("login", "POST", "/auth/login", form={"username": username, "password": password} | more)
+
+    def log_in_well(self):
+        username = self.rng.choice(self.read_team())["username"]
+        self.log_in(username, self.passwords[username])
+
+    def log_in_badly(self):
+        rng = self.rng
+        username = rng.choice(list(TEAM_ROLES))
+        password = self.passwords[username]
+        mistake = rng.choice(["password", "password", "unknown", "admin", "case", "space", "field", "json", "empty"])
+        if mistake == "password":
+            self.log_in(username, rng.choice([password + " ", password.upper(), "admin"]))
+        elif mistake == "unknown":
+            self.log_in("nadie", password)
+        elif mistake == "admin":
+            self.log_in(rng.choice(["admin", "ADMIN"]), rng.choice(["admin", ADMIN_PASSWORD + "."]))
+        elif mistake == "case":
+            self.log_in(username.upper(), password)
+        elif mistake == "space":
+            self.log_in(f" {username}", password)
+        elif mistake == "field":
+            fields = {"username": username, "password": password}
+            fields[rng.choice(list(fields))] = ""
+            self.record("login", "POST", "/auth/login", form=fields)
+        elif mistake == "json":
+            self.record("login", "POST", "/auth/login", json={"username": username, "password": password})
+        else:
+            self.record("login", "POST", "/auth/login", form={})
+
+    def identify(self):
+        self.record("read_current_user", "GET", "/auth/me", self.rng.choice(["admin", self.someone(), self.someone(), self.someone()] + NOT_ALLOWED))
+
+    def list_team(self):
+        self.record("list_team_users", "GET", "/team-users", self.rng.choice([self.who_manages(), self.who_manages(), self.someone(), self.rng.choice(NOT_ALLOWED)]))
+
+    def create_user(self):
+        rng = self.rng
+        taken = {user["username"].lower() for user in self.read_team()}
+        username = rng.choice([name for name in NEW_USERNAMES if name.lower() not in taken] or NEW_USERNAMES)
+        password = rng.choice(NEW_PASSWORDS)
+        body = {"username": username, "password": password, "roles": self.some_roles()} | rng.choice([{}, {}, {"is_active": False, "id": 1}])
+        if self.record("create_team_user", "POST", "/team-users", self.who_manages(), json=body).status_code == 201:
+            self.passwords[username] = password
+
+    def create_user_badly(self):
+        rng = self.rng
+        body = {"username": "no-se-crea", "password": NEW_PASSWORDS[0], "roles": ["awards"]}
+        mistake = rng.choice(["taken", "taken", "permission", "broken_body", "missing_field", "fields", "fields", "fields"])
+        if mistake == "taken":
+            name = rng.choice([user["username"] for user in self.read_team() if user["username"].isascii()] + ["admin"])
+            self.record("create_team_user", "POST", "/team-users", "admin", json=body | {"username": rng.choice([name, name.upper(), name.capitalize()])})
+        elif mistake == "permission":
+            self.record("create_team_user", "POST", "/team-users", rng.choice(NOT_ALLOWED), json=body)
+        elif mistake == "broken_body":
+            self.record("create_team_user", "POST", "/team-users", rng.choice(["admin", None]), raw_body=rng.choice(BROKEN_BODIES))
+        elif mistake == "missing_field":
+            del body[rng.choice(list(body))]
+            self.record("create_team_user", "POST", "/team-users", "admin", json=body)
+        else:
+            self.record("create_team_user", "POST", "/team-users", "admin", json={"username": rng.choice(ODD_TEXTS[:-1]), "password": rng.choice(ODD_TEXTS), "roles": rng.choice(ODD_ROLES)})
+
+    def update_user(self, with_password=False):
+        rng = self.rng
+        user = rng.choice(self.read_team())
+        changes = {"roles": self.some_roles(), "is_active": rng.random() < 0.7}
+        body = {field: rng.choice([value, value, value, None]) for field, value in changes.items() if rng.random() < 0.6}
+        if with_password:
+            body["password"] = rng.choice(NEW_PASSWORDS)
+        if self.record("update_team_user", "PATCH", f"/team-users/{user['id']}", self.who_manages(), json=body).status_code == 200 and with_password:
+            self.passwords[user["username"]] = body["password"]
+
+    def update_user_badly(self):
+        rng = self.rng
+        path = f"/team-users/{rng.choice(self.read_team())['id']}"
+        mistake = rng.choice(["path", "path", "permission", "broken_body", "extra_field", "is_active", "is_active", "is_active", "fields", "fields"])
+        if mistake == "path":
+            self.record("update_team_user", "PATCH", f"/team-users/{rng.choice(ODD_PATH_IDS)}", "admin", json=rng.choice([{}, {"is_active": "x"}]))
+        elif mistake == "permission":
+            self.record("update_team_user", "PATCH", path, rng.choice(NOT_ALLOWED), json={"roles": ["admin"]})
+        elif mistake == "broken_body":
+            self.record("update_team_user", "PATCH", path, rng.choice(["admin", None]), raw_body=rng.choice(BROKEN_BODIES))
+        elif mistake == "extra_field":
+            self.record("update_team_user", "PATCH", path, "admin", json={"zeta": 1, "username": "otro", "is_active": rng.choice(ODD_BOOLEANS)})
+        elif mistake == "is_active":
+            self.record("update_team_user", "PATCH", path, "admin", json={"is_active": rng.choice(ODD_BOOLEANS)})
+        else:
+            self.record("update_team_user", "PATCH", path, "admin", json={"password": rng.choice(ODD_TEXTS), "roles": rng.choice(ODD_ROLES[1:])})
+
+    def play_a_match(self):
+        ready = [match for match in self.read_matches() if match["ready"]]
+        if ready:
+            match = self.rng.choice(ready)
+            self.forfeit(match) if self.rng.random() < 0.2 else self.record_round(match)
+
+    def let_time_pass(self):
+        FrozenClock.now += timedelta(seconds=self.rng.randint(1, 90), microseconds=self.rng.randint(0, 999) * 1000)
+
+    def use_every_operation_once(self):
+        self.log_in("admin", ADMIN_PASSWORD, grant_type="password")
+        self.identify()
+        self.record("list_team_users", "GET", "/team-users", "admin")
+        self.create_user()
+        self.update_user()
+
+    def play(self):
+        rng = self.rng
+        self.use_every_operation_once()
+        slow = [self.create_user, lambda: self.update_user(with_password=True), self.log_in_well]
+        quick = [self.identify, self.list_team, self.create_user_badly, self.update_user, self.update_user, self.update_user_badly, self.play_a_match, self.play_a_match]
+        actions = rng.choices(quick, k=rng.randint(20, 45)) + rng.choices(slow, k=3) + [self.log_in_well, self.log_in_badly, self.log_in_badly]
+        rng.shuffle(actions)
+        for action in actions:
+            self.let_time_pass()
+            action()
+
+    def close(self):
+        self.record("list_team_users", "GET", "/team-users", "admin")
+        self.record("get_tournament_ranking", "GET", f"/tournaments/{self.main}/ranking")
+
+
+KINDS_OF_GAME = {"tournament": GameRecorder, "team": TeamGameRecorder}
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("destination", type=Path)
     parser.add_argument("first", type=int)
     parser.add_argument("end", type=int)
+    parser.add_argument("--kind", choices=KINDS_OF_GAME, default="tournament")
     arguments = parser.parse_args()
     arguments.destination.mkdir(parents=True, exist_ok=True)
+    recorder = KINDS_OF_GAME[arguments.kind]
     for seed in range(arguments.first, arguments.end):
-        game = GameRecorder(seed).record_game()
+        game = recorder(seed).record_game()
         content = json.dumps(game, ensure_ascii=False, separators=(",", ":")).encode()
-        (arguments.destination / f"{seed:06}.json.gz").write_bytes(gzip.compress(content, mtime=0))
+        (arguments.destination / f"{recorder.kind}{seed:06}.json.gz").write_bytes(gzip.compress(content, mtime=0))
     print(f"{arguments.end - arguments.first} torneos grabados en {arguments.destination}", file=sys.stderr)
