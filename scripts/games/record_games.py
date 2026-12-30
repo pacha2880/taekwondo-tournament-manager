@@ -56,6 +56,7 @@ STRUCTURE_NAMES = ["Básicos", "básicos", " Medios ", "Élite", "Juvenil", "Má
 ODD_WEIGHTS = [None, "x", "", 40.05, "1,5", [], "inf", "0x10", 0, -3]
 ODD_SCORES = ["x", 10.1, -1, 9.12345, [], "nan"]
 ODD_QUERY_NUMBERS = ["", "x", "1.5", "2147483648", "1.0", "0", "999999"]
+NEW_CLUB_NAMES = ["Cóndores", "  Halcones ", "cóndores", "🥋 Dojang", "Tigres del Sur", "Club " + "x" * 115]
 ODD_BOOLEANS = [0, 1, 2, 1.0, 1.5, "yes", "OFF", "si", "", " true ", [], "f"]
 
 
@@ -871,7 +872,230 @@ class StructureGameRecorder(GameRecorder):
         self.record("get_tournament_ranking", "GET", f"/tournaments/{self.main}/ranking")
 
 
-KINDS_OF_GAME = {"tournament": GameRecorder, "team": TeamGameRecorder, "structure": StructureGameRecorder}
+class PeopleGameRecorder(StructureGameRecorder):
+    kind = "people-"
+
+    def __init__(self, seed):
+        super().__init__(seed)
+        self.rng = random.Random(f"people-{seed}")
+
+    def set_up(self):
+        super().set_up()
+        self.diamond = self.call_unrecorded("POST", "/tournaments", {"name": "Copa Diamante", "date": TOURNAMENT_DAY.isoformat(), "location": "El Alto"})["id"]
+        self.call_unrecorded("PATCH", f"/tournaments/{self.diamond}", {"registration_deadline": "2026-10-20T00:00:00Z"})
+        self.call_unrecorded("POST", f"/tournaments/{self.diamond}/open-registration")
+        for athlete in self.rng.sample(self.read_ids(m.Athlete), 12) + self.read_ids(m.Athlete)[-10:]:
+            self.register(athlete)
+
+    def who_manages(self):
+        return self.rng.choice(["admin"] * 8 + ["chief"] * 5 + [self.rng.choice(NOT_ALLOWED + ["table"])])
+
+    def register(self, athlete):
+        for tournament in self.rng.sample([self.main, self.open_tournament, self.diamond, self.diamond], 2):
+            fitting = self.call_unrecorded("GET", f"/athletes/{athlete}/eligible-categories?tournament_id={tournament}")
+            for category in self.rng.sample(fitting, min(len(fitting), self.rng.choice([1, 2, 2]))):
+                self.call_unrecorded("POST", "/registrations", {"athlete_id": athlete, "category_id": category["id"]}, accepted=(201, 409))
+
+    def register_someone(self):
+        self.register(self.some_athlete())
+
+    def weigh(self, registration):
+        for weight, action in ((self.rng.choice([30, 40, 90.5]), "second-weigh-in"), (self.rng.choice([30, 40, 90.5]), None)):
+            self.call_unrecorded("POST", f"/registrations/{registration}/weigh-in", {"weight_kg": weight}, accepted=(200, 201, 409))
+            if action:
+                self.call_unrecorded("POST", f"/registrations/{registration}/{action}", accepted=(200, 201, 409))
+
+    def weigh_someone(self):
+        registrations = self.read_ids(m.Registration)
+        if registrations:
+            self.weigh(self.rng.choice(registrations))
+
+    def some_athlete(self):
+        registered = sorted({athlete for athlete, in self.rows_of(m.Registration.athlete_id)})
+        return self.rng.choice([self.rng.choice(registered or self.read_ids(m.Athlete)), self.rng.choice(self.read_ids(m.Athlete))])
+
+    def some_club(self):
+        return self.rng.choice(self.read_ids(m.Club))
+
+    def retouched(self, name):
+        plain = name.translate(str.maketrans("áéíóúñÁÉÍÓÚÑ", "aeiounAEIOUN"))
+        return self.rng.choice([name, name.upper(), name.lower(), plain, name.replace(" ", "  "), f" {name} "])
+
+    def new_ci(self):
+        return self.rng.choice([str(8000000 + self.rng.randint(0, 9999)), f"{8000000 + self.rng.randint(0, 9999)}-1a", f" {80000 + self.rng.randint(0, 999)} "])
+
+    def read_club(self):
+        rng = self.rng
+        if rng.random() < 0.4:
+            return self.record("list_clubs", "GET", "/clubs", self.who_reads())
+        self.record("get_club", "GET", f"/clubs/{self.some_club() if rng.random() < 0.7 else rng.choice(ODD_PATH_IDS)}", self.who_reads())
+
+    def read_athlete(self):
+        rng = self.rng
+        self.record("get_athlete", "GET", f"/athletes/{self.some_athlete() if rng.random() < 0.8 else rng.choice(ODD_PATH_IDS)}", self.who_manages())
+
+    def search(self):
+        rng = self.rng
+        name, ci = rng.choice(self.rows_of(m.Athlete.name, m.Athlete.ci))
+        piece = name[rng.randint(0, 3):rng.randint(5, 9)]
+        query = rng.choice([None, "", "  ", piece, piece, self.retouched(piece), self.retouched(piece), ci or "7000", "-1A", "-1a", "nadie", "70"])
+        self.record("list_athletes", "GET", "/athletes" if query is None else f"/athletes?{urlencode({'q': query})}", self.who_manages())
+
+    def see_where_an_athlete_fits(self):
+        rng = self.rng
+        athlete = self.some_athlete() if rng.random() < 0.9 else rng.choice(ODD_PATH_IDS)
+        tournament = rng.choice([self.main, self.open_tournament, self.draft, self.diamond, self.diamond]) if rng.random() < 0.9 else rng.choice(ODD_QUERY_NUMBERS)
+        query = f"?tournament_id={tournament}" if rng.random() < 0.95 else ""
+        self.record("list_eligible_categories", "GET", f"/athletes/{athlete}/eligible-categories{query}", self.who_manages())
+
+    def save_club(self):
+        rng = self.rng
+        name = rng.choice([*CLUB_NAMES, *NEW_CLUB_NAMES, *NEW_CLUB_NAMES])
+        if rng.random() < 0.5:
+            return self.record("create_club", "POST", "/clubs", self.who_manages(), json={"name": name} | rng.choice([{}, {"id": 1}]))
+        self.record("update_club", "PATCH", f"/clubs/{self.some_club()}", self.who_manages(), json=rng.choice([{"name": name}, {"name": name}, {"name": name}, {"name": None}, {}, {"id": 1}]))
+
+    def save_club_badly(self):
+        rng = self.rng
+        operation, method, path = rng.choice([("create_club", "POST", "/clubs"), ("update_club", "PATCH", f"/clubs/{rng.choice([self.some_club(), rng.choice(ODD_PATH_IDS)])}")])
+        if rng.random() < 0.3:
+            return self.record(operation, method, path, rng.choice(["admin", None]), raw_body=rng.choice(BROKEN_BODIES))
+        self.record(operation, method, path, "admin", json={"name": rng.choice([None, "", "   ", 5, [], "x" * 121, " " + "y" * 120, "z" * 120])})
+
+    def athlete_values(self):
+        rng = self.rng
+        return {
+            "name": f"{rng.choice(FIRST_NAMES)} {rng.choice(LAST_NAMES)}", "ci": rng.choice([None, "", self.new_ci(), self.new_ci()]),
+            "birth_date": f"{TOURNAMENT_DAY.year - rng.choice([6, 9, 10, 11, 12, 14, 15, 17, 18, 29, 30, 50])}-{rng.choice(['01-01', '12-31', '06-01'])}",
+            "gender": rng.choice(["male", "female"]), "grade": rng.choice([grade.value for grade in m.Grade]), "weight_kg": rng.choice([20.5, 26, 26.1, 37, 40, "40.1", 48.1, 55, 80, 80.1]),
+            "height_cm": rng.choice([None, 50, 152, "163", 250]), "club_id": self.some_club(),
+        }
+
+    def odd_athlete_values(self):
+        rng = self.rng
+        return {
+            "name": rng.choice([None, "", "  ", 5, "x" * 121]), "ci": rng.choice([5, "1234", "1234567890", "12345-1", "12345 1A", "1234567-1AB", "CI 1234567", [], True]),
+            "birth_date": rng.choice([None, *ODD_DAYS]), "gender": rng.choice([None, "MALE", "otro", 1]), "grade": rng.choice([None, "KUP_1", "kup_11", 3]), "weight_kg": rng.choice(ODD_WEIGHTS),
+            "height_cm": rng.choice([49, 251, "x", 1.5, []]), "club_id": rng.choice([0, *ODD_NUMBERS]),
+        }
+
+    def create_athlete(self):
+        rng = self.rng
+        body = self.athlete_values()
+        if rng.random() < 0.5:
+            known = self.rows_of(m.Athlete.name, m.Athlete.birth_date, m.Athlete.ci)
+            name, birth_date, _ = rng.choice(rng.choice([known, [athlete for athlete in known if athlete.ci]]) or known)
+            body |= {"name": self.retouched(name), "birth_date": birth_date.isoformat()}
+        for name in rng.choice([[], ["ci"], ["ci", "height_cm"]]):
+            del body[name]
+        self.record("create_athlete", "POST", "/athletes", self.who_manages(), json=body | rng.choice([{}, {}, {"account_id": 1, "id": 1}]))
+
+    def create_athlete_badly(self):
+        rng = self.rng
+        body = self.athlete_values()
+        mistake = rng.choice(["ci", "ci", "club", "broken_body", "missing_field", "fields", "fields", "fields"])
+        if mistake == "broken_body":
+            return self.record("create_athlete", "POST", "/athletes", rng.choice(["admin", None]), raw_body=rng.choice(BROKEN_BODIES))
+        if mistake == "ci":
+            taken = [ci for ci, in self.rows_of(m.Athlete.ci) if ci]
+            body |= {"ci": rng.choice([ci.lower() for ci in taken] + [f" {ci} " for ci in taken] or ["7000000"]), "club_id": rng.choice([body["club_id"], body["club_id"], 999])}
+        elif mistake == "club":
+            body["club_id"] = 999
+        elif mistake == "missing_field":
+            body = {name: value for name, value in body.items() if rng.random() < 0.6}
+        else:
+            odd = self.odd_athlete_values()
+            body |= {name: odd[name] for name in rng.sample(list(odd), rng.choice([1, 1, 2, 3, 8]))}
+        self.record("create_athlete", "POST", "/athletes", "admin", json=body)
+
+    def update_athlete(self):
+        rng = self.rng
+        values = self.athlete_values()
+        names = rng.sample(["name", "ci", "height_cm", "club_id", "gender", "grade", "grade", "birth_date", "birth_date", "weight_kg", "weight_kg", "weight_kg"], rng.choice([0, 1, 1, 2, 2, 3]))
+        body = {name: rng.choice([values[name]] * 8 + [None]) for name in names}
+        athlete = self.some_athlete()
+        if "ci" in body and rng.random() < 0.4:
+            body["ci"] = next(ci for number, ci in self.rows_of(m.Athlete.id, m.Athlete.ci) if number == athlete)
+        if rng.random() < 0.2:
+            body |= {"id": 1, "account_id": 1}
+        query = rng.choice(["", "", "?confirm_withdrawal=true", "?confirm_withdrawal=1", "?confirm_withdrawal=no"])
+        who = self.who_manages()
+        response = self.record("update_athlete", "PATCH", f"/athletes/{athlete}{query}", who, json=body)
+        if response.status_code == 409 and "Hay que confirmar" in response.text and rng.random() < 0.8:
+            self.record("update_athlete", "PATCH", f"/athletes/{athlete}?confirm_withdrawal=yes", who, json=body)
+
+    def update_athlete_badly(self):
+        rng = self.rng
+        path = f"/athletes/{self.some_athlete()}"
+        odd = self.odd_athlete_values()
+        mistake = rng.choice(["path", "broken_body", "query", "ci", "club", "fields", "fields", "fields"])
+        if mistake == "path":
+            self.record("update_athlete", "PATCH", f"/athletes/{rng.choice(ODD_PATH_IDS)}", "admin", json=rng.choice([{}, {"club_id": 999}, {"name": ""}]))
+        elif mistake == "broken_body":
+            self.record("update_athlete", "PATCH", path, rng.choice(["admin", None]), raw_body=rng.choice(BROKEN_BODIES))
+        elif mistake == "query":
+            self.record("update_athlete", "PATCH", f"{path}?confirm_withdrawal={rng.choice(['', 'si', '2'])}", "admin", json=rng.choice([{}, {"grade": "otro"}]))
+        elif mistake == "ci":
+            taken = [ci for ci, in self.rows_of(m.Athlete.ci) if ci]
+            self.record("update_athlete", "PATCH", path, "admin", json={"ci": rng.choice(taken or ["7000000"]).lower(), "weight_kg": rng.choice([200, 40])})
+        elif mistake == "club":
+            self.record("update_athlete", "PATCH", path, "admin", json={"club_id": 999, "ci": "7000000"})
+        else:
+            self.record("update_athlete", "PATCH", path, "admin", json={name: odd[name] for name in rng.sample(list(odd), rng.choice([1, 1, 2, 3, 8]))})
+
+    def first_registered(self):
+        return min(athlete for athlete, in self.rows_of(m.Registration.athlete_id))
+
+    def take_someone_out_of_a_category(self):
+        athlete = self.first_registered()
+        body = self.rng.choice([{"weight_kg": 26}, {"weight_kg": 90}, {"grade": "dan"}, {"birth_date": "2017-01-01"}, {"birth_date": "1990-12-31"}, {"gender": "female", "weight_kg": 56.1}, {"gender": "male"}])
+        for query in ("", "?confirm_withdrawal=true"):
+            self.record("update_athlete", "PATCH", f"/athletes/{athlete}{query}", "admin", json=body)
+
+    def use_every_operation_once(self):
+        self.record("list_clubs", "GET", "/clubs")
+        self.record("get_club", "GET", f"/clubs/{self.some_club()}")
+        self.record("create_club", "POST", "/clubs", "admin", json={"name": "Escuela Illimani"})
+        self.record("update_club", "PATCH", f"/clubs/{self.some_club()}", "admin", json={"name": "Escuela Sajama"})
+        self.record("list_athletes", "GET", "/athletes", "admin")
+        self.record("get_athlete", "GET", f"/athletes/{self.some_athlete()}", "admin")
+        self.record("list_eligible_categories", "GET", f"/athletes/{self.some_athlete()}/eligible-categories?tournament_id={self.diamond}", "admin")
+        self.create_athlete()
+        self.take_someone_out_of_a_category()
+
+    def go_to_the_weigh_in(self):
+        FrozenClock.now = datetime(2026, 10, 1, tzinfo=timezone.utc) + timedelta(milliseconds=self.rng.choice([-1, 0, 0]))
+        for registration in self.read_ids(m.Registration, athlete_id=self.first_registered()):
+            self.weigh(registration)
+        self.take_someone_out_of_a_category()
+
+    def play_some(self, count):
+        reading = [self.read_club, self.read_club, self.read_athlete, self.search, self.search, self.see_where_an_athlete_fits, self.see_where_an_athlete_fits]
+        writing = [self.save_club, self.save_club, self.save_club_badly, self.create_athlete, self.create_athlete, self.create_athlete_badly, self.create_athlete_badly, self.update_athlete_badly, self.update_athlete_badly]
+        for action in self.rng.choices(reading + writing + [self.update_athlete] * 6 + [self.register_someone, self.weigh_someone], k=count):
+            FrozenClock.now += timedelta(minutes=self.rng.randint(1, 600), milliseconds=self.rng.randint(0, 999))
+            action()
+
+    def start_the_tournament(self):
+        self.use_every_operation_once()
+        self.play_some(self.rng.randint(20, 30))
+        self.go_to_the_weigh_in()
+        self.play_some(self.rng.randint(8, 12))
+        self.start_without_recording()
+
+    def play(self):
+        self.play_some(self.rng.randint(10, 16))
+
+    def close(self):
+        with self.sessions() as session:
+            session.get(m.Tournament, self.main).stored_status = m.TournamentStatus.FINISHED
+            session.commit()
+        self.play_some(4)
+        self.record("list_athletes", "GET", "/athletes", "admin")
+        self.record("get_tournament_ranking", "GET", f"/tournaments/{self.main}/ranking")
+
+
+KINDS_OF_GAME = {"tournament": GameRecorder, "team": TeamGameRecorder, "structure": StructureGameRecorder, "people": PeopleGameRecorder}
 
 
 if __name__ == "__main__":
