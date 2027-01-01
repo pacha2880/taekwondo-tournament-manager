@@ -1,6 +1,6 @@
 import pytest
 
-from app.models import Category, Registration, Tournament, WeighInStatus
+from app.models import Athlete, Category, Registration, Tournament, WeighInStatus
 from tests.test_api_poomsae_scores import enroll, make_poomsae_category, put
 
 
@@ -143,7 +143,7 @@ def test_ranking_el_unico_inscrito_sin_medalla_no_suma(build, club_ranking):
 
 def test_ranking_un_atleta_con_medalla_en_combate_y_en_poomsae_suma_las_dos(build, category, db_session, club_ranking):
     _, _, [athlete_id] = build(["Ana"], [8.0])
-    db_session.add(Registration(athlete_id=athlete_id, category_id=category["id"], weigh_in_status=WeighInStatus.CLEARED))
+    db_session.add(Registration(athlete_id=athlete_id, club_id=db_session.get(Athlete, athlete_id).club_id, category_id=category["id"], weigh_in_status=WeighInStatus.CLEARED))
     db_session.commit()
 
     [row] = club_ranking()

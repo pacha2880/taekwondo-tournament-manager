@@ -19,8 +19,6 @@ bloquea un torneo real, **M** molesta, **B** es menor.
 - **A · Un oro sin pelear vale 7 o 1 según cuántos se inscribieron.** Un inscrito que nunca viene arma una llave y
   convierte 1 punto en 7. Propuesta: sortear solo si hay 2 o más habilitados, o dar puntos de oro solo a quien peleó o
   ganó por retiro.
-- **A · El ranking usa el club actual del atleta.** Cambiarlo reescribe torneos terminados, y una cuenta puede hacerlo en
-  pleno torneo. Propuesta: guardar el club en la inscripción y rechazar el cambio (409) desde el pesaje.
 - **A · Festival suma 7 puntos por niño inscrito, venga o no.** Un club con 30 niños le gana a uno con 4 campeones.
   Propuesta: marcar asistencia en el pesaje y confirmar el 7 con Abel.
 - **M · Los clubes se separan solo en la primera ronda y los pases directos van al club más grande.** Lo habitual es

@@ -32,7 +32,7 @@ def exhibition_candidates(db: Session, tournament: Tournament) -> list[Exhibitio
         for athlete_id in (match.athlete_red_id, match.athlete_blue_id)
         if athlete_id is not None
     )
-    athletes = podium_athletes(db, {athlete_id for _, athlete_id in champions})
+    athletes = podium_athletes(db, tournament.id, {athlete_id for _, athlete_id in champions})
     return [
         ExhibitionCandidateRead(
             **athletes[athlete_id].model_dump(),

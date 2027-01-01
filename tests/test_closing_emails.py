@@ -3,7 +3,6 @@ import datetime
 import itertools
 import logging
 import time
-from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
@@ -15,6 +14,7 @@ from app.models import (
 )
 from app.services import closing_emails
 from app.services.mailer import MailerError
+from tests.conftest import alembic_config_without_ini_so_env_py_keeps_the_suite_logging
 
 ORGANIZER = "organizador@torneo.test"
 RECOGNIZABLE_CI_BASE = 8000000
@@ -177,7 +177,7 @@ def test_cada_cuenta_duena_recibe_solo_su_lista_sin_datos_sensibles_y_sin_organi
     )
     db_session.add(poomsae)
     db_session.flush()
-    db_session.add(Registration(athlete_id=ana["id"], category_id=poomsae.id, weigh_in_status=WeighInStatus.NOT_REQUIRED))
+    db_session.add(Registration(athlete_id=ana["id"], club_id=ana["club_id"], category_id=poomsae.id, weigh_in_status=WeighInStatus.NOT_REQUIRED))
     db_session.commit()
 
     expire_deadline_after_enrolling()
@@ -252,7 +252,7 @@ def test_una_sola_vez_ni_en_la_vuelta_siguiente_ni_con_dos_sesiones_ni_con_los_c
     registered_directly_in_the_database = Athlete(name="Inscrito Directo", birth_date=datetime.date(2012, 5, 1), gender=Gender.MALE, grade=Grade.KUP_6, weight_kg=40, club_id=club["id"], account_id=account.id)
     db_session.add(registered_directly_in_the_database)
     db_session.flush()
-    db_session.add(Registration(athlete_id=registered_directly_in_the_database.id, category_id=category["id"]))
+    db_session.add(Registration(athlete_id=registered_directly_in_the_database.id, club_id=club["id"], category_id=category["id"]))
     db_session.commit()
     lap()
     lap()
@@ -404,14 +404,6 @@ def test_la_app_arranca_el_vigilante_en_el_lifespan_y_lo_para_al_cerrar_salvo_en
     assert events == ["start", "stop"]
 
 
-def _alembic_config_without_ini_so_env_py_keeps_the_suite_logging():
-    from alembic.config import Config
-
-    config = Config()
-    config.set_main_option("script_location", str(Path(__file__).parents[1] / "alembic"))
-    return config
-
-
 def test_la_migracion_marca_los_torneos_ya_vencidos_incluido_uno_en_pesaje_guardado_como_registration_open(
     tmp_path, monkeypatch
 ):
@@ -420,7 +412,7 @@ def test_la_migracion_marca_los_torneos_ya_vencidos_incluido_uno_en_pesaje_guard
 
     url = f"sqlite:///{tmp_path / 'migracion.db'}"
     monkeypatch.setattr("app.database.DATABASE_URL", url)
-    config = _alembic_config_without_ini_so_env_py_keeps_the_suite_logging()
+    config = alembic_config_without_ini_so_env_py_keeps_the_suite_logging()
     command.upgrade(config, "c6a1f3e9d482")
     engine = create_engine(url)
     past, future = "2025-01-01 00:00:00", "2999-01-01 00:00:00"

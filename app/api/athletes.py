@@ -96,7 +96,8 @@ def list_eligible_categories(
     "confirmación responde 409 con las categorías afectadas y no cambia nada) y entonces su inscripción pasa sola a la "
     "categoría de la misma modalidad (combate o poomsae) del mismo torneo donde ahora encaja (en combate, pesaje `pending` sin pesos; `moved_registrations`) o, si no "
     "encaja en ninguna, se la retira (`withdrawn_category_ids`); en un torneo finalizado se permite y la inscripción "
-    "no se toca. La respuesta trae `similar_athlete_ids` (atletas parecidos, sin contarse a sí "
+    "no se toca. Un club nuevo pasa también a sus inscripciones de los torneos sin finalizar; las de uno finalizado conservan "
+    "el club con el que compitió. La respuesta trae `similar_athlete_ids` (atletas parecidos, sin contarse a sí "
     "mismo). Requiere token.",
     responses=errors(
         {

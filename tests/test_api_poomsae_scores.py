@@ -37,7 +37,7 @@ def enroll(db, club, category: Category, names: list[str]) -> list[int]:
         )
         db.add(athlete)
         db.flush()
-        registration = Registration(athlete_id=athlete.id, category_id=category.id, weigh_in_status=WeighInStatus.NOT_REQUIRED)
+        registration = Registration(athlete_id=athlete.id, club_id=athlete.club_id, category_id=category.id, weigh_in_status=WeighInStatus.NOT_REQUIRED)
         db.add(registration)
         db.flush()
         ids.append(registration.id)

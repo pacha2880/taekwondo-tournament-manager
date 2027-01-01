@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.models import FINAL_MATCH_STATUSES, Athlete, Bracket, Category, Match, MatchStatus, Registration, Tournament
 from app.schemas.matches import BracketRead, MatchRead
+from app.services.competing_club import competing_clubs
 from app.services.weigh_in import DISQUALIFIED_STATUSES
 
 
@@ -207,9 +208,9 @@ def generate_bracket(db: Session, category: Category, rng: random.Random | None 
     participants = [
         Participant(athlete_id, club_id, status in DISQUALIFIED_STATUSES)
         for athlete_id, club_id, status in db.execute(
-            select(Registration.athlete_id, Athlete.club_id, Registration.weigh_in_status)
-            .join(Athlete, Registration.athlete_id == Athlete.id)
-            .where(Registration.category_id == category.id)
+            select(Registration.athlete_id, Registration.club_id, Registration.weigh_in_status).where(
+                Registration.category_id == category.id
+            )
         )
     ]
     return _build_bracket(db, participants, rng, tournament_id=category.tournament_id, category_id=category.id)
@@ -219,8 +220,8 @@ def generate_exhibition_bracket(
     db: Session, tournament: Tournament, athlete_ids: list[int], name: str | None, rng: random.Random | None = None
 ) -> Bracket:
     participants = [
-        Participant(athlete_id, club_id, False)
-        for athlete_id, club_id in db.execute(select(Athlete.id, Athlete.club_id).where(Athlete.id.in_(athlete_ids)))
+        Participant(athlete_id, club.id, False)
+        for athlete_id, club in competing_clubs(db, tournament.id, athlete_ids).items()
     ]
     if not name:
         taken = {bracket.name for bracket in tournament.exhibition_brackets}

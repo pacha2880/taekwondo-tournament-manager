@@ -72,7 +72,7 @@ def close_weigh_in(db: Session, tournament_id: int) -> list[dict]:
                     "registration_id": registration.id,
                     "athlete_id": registration.athlete_id,
                     "name": registration.athlete.name,
-                    "club": registration.athlete.club.name,
+                    "club": registration.club.name,
                     "category_id": registration.category_id,
                     "category_name": registration.category.name,
                 }

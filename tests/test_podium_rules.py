@@ -107,7 +107,7 @@ def test_medals_and_without_fight_of_every_scenario_at_once_each_in_its_own_cate
         build_bracket(db_session, target, size, specs)
     for name, (only_registrant_weigh_in, _expected) in without_bracket.items():
         scenario_of[(target := next(free)).id] = name
-        db_session.add(Registration(athlete_id=a[0], category_id=target.id, weigh_in_status=only_registrant_weigh_in))
+        db_session.add(Registration(athlete_id=a[0], club_id=club["id"], category_id=target.id, weigh_in_status=only_registrant_weigh_in))
     db_session.commit()
 
     found = {

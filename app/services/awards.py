@@ -57,9 +57,9 @@ def _places_by_registration(categories: list[Category]) -> dict[int, Place]:
     return places
 
 
-def _award_rows(db: Session, categories: list[Category]) -> list[AwardPlaceRead]:
+def _award_rows(db: Session, tournament_id: int, categories: list[Category]) -> list[AwardPlaceRead]:
     places = _places_by_registration(categories)
-    people = podium_athletes(db, {r.athlete_id for c in categories for r in c.registrations})
+    people = podium_athletes(db, tournament_id, {r.athlete_id for c in categories for r in c.registrations})
     rows = []
     for category in categories:
         category_rows = []
@@ -85,7 +85,7 @@ def _award_rows(db: Session, categories: list[Category]) -> list[AwardPlaceRead]
 
 
 def competitor_places(db: Session, tournament: Tournament) -> list[AwardPlaceRead]:
-    return _award_rows(db, load_categories(db, tournament))
+    return _award_rows(db, tournament.id, load_categories(db, tournament))
 
 
 def set_award_delivered(db: Session, registration_id: int, delivered_by: str | None) -> AwardPlaceRead:
@@ -97,7 +97,7 @@ def set_award_delivered(db: Session, registration_id: int, delivered_by: str | N
         _require_a_place(registration)
         registration.award_delivered_at = utc_now_naive()
         registration.award_delivered_by = delivered_by
-    return next(row for row in _award_rows(db, [registration.category]) if row.registration_id == registration.id)
+    return next(row for row in _award_rows(db, tournament.id, [registration.category]) if row.registration_id == registration.id)
 
 
 def _require_a_place(registration: Registration) -> None:
@@ -126,5 +126,5 @@ def category_scoresheet(db: Session, category_id: int) -> ScoresheetRead:
         category_name=category.name,
         area_name=category.area.name if category.area else None,
         matches=matches,
-        places=_award_rows(db, [category]),
+        places=_award_rows(db, tournament.id, [category]),
     )

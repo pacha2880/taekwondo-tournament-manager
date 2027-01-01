@@ -153,7 +153,8 @@ automático. Es quien puede ir a exhibición.
 
 **Ranking de clubes:** cada medalla suma sus puntos del torneo (`points_gold`, `points_silver`, `points_bronze`: 7, 3 y 1), también
 en poomsae. El único inscrito en combate suma `points_without_fight` (1) en vez de oro; el campeón de una llave suma siempre
-oro. Cada niño de Festival suma `points_festival` (7).
+oro. Cada niño de Festival suma `points_festival` (7). Cuenta el club con el que el atleta se inscribió en ese torneo, igual que en
+podios, llaves, colas, inscritos y premiación; `athlete.club` de una inscripción es su club actual.
 
 **Premiación** (`GET /tournaments/{id}/awards`): `place_min` y `place_max` son el lugar o el rango (5–8) desde que el
 competidor queda eliminado. Los lugares 1 a 3 son siempre los del podio.

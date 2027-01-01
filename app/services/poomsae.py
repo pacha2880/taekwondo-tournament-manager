@@ -136,7 +136,7 @@ def poomsae_ranking(db: Session, category: Category) -> list[PoomsaeRankingEntry
             registration_id=r.id,
             athlete_id=r.athlete_id,
             name=r.athlete.name,
-            club_name=r.athlete.club.name,
+            club_name=r.club.name,
             score=r.poomsae_score.score if r.poomsae_score else None,
             place=place if r.poomsae_score else None,
             absence=r.poomsae_absence,

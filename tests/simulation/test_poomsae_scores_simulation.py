@@ -26,7 +26,7 @@ def test_simulated_poomsae_scores_keep_the_ranking_ordered_without_ties(
             )
             db_session.add(athlete)
             db_session.flush()
-            registration = Registration(athlete_id=athlete.id, category_id=poomsae.id, weigh_in_status=WeighInStatus.NOT_REQUIRED)
+            registration = Registration(athlete_id=athlete.id, club_id=athlete.club_id, category_id=poomsae.id, weigh_in_status=WeighInStatus.NOT_REQUIRED)
             db_session.add(registration)
             db_session.flush()
             ids.append(registration.id)

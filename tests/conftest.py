@@ -1,7 +1,9 @@
 import os
 from datetime import date, datetime, timedelta, timezone
+from pathlib import Path
 
 import pytest
+from alembic.config import Config
 from argon2 import PasswordHasher
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, select
@@ -46,6 +48,12 @@ def refuse_to_wipe_a_database_that_is_not_for_tests(database_url: str) -> None:
     name = make_url(database_url).database or ""
     if not database_is_sqlite() and not name.endswith("_test"):
         pytest.exit(f"La suite borra todas las tablas: DATABASE_URL apunta a «{name}» y tiene que terminar en _test.", returncode=2)
+
+
+def alembic_config_without_ini_so_env_py_keeps_the_suite_logging() -> Config:
+    config = Config()
+    config.set_main_option("script_location", str(Path(__file__).parents[1] / "alembic"))
+    return config
 
 
 def open_test_database():

@@ -354,9 +354,11 @@ class Registration(Base):
     award_delivered_at: Mapped[datetime | None]
     award_delivered_by: Mapped[str | None] = mapped_column(String(USERNAME_LENGTH))
     registered_by_account_id: Mapped[int | None] = mapped_column(ForeignKey("accounts.id"))
+    club_id: Mapped[int | None] = mapped_column(ForeignKey("clubs.id", name="fk_registrations_club_id_clubs"))
 
     athlete: Mapped["Athlete"] = relationship(back_populates="registrations")
     category: Mapped["Category"] = relationship(back_populates="registrations")
+    club: Mapped["Club | None"] = relationship()
     poomsae_score: Mapped["PoomsaeScore | None"] = relationship(back_populates="registration", cascade="all, delete-orphan")
     poomsae_score_corrections: Mapped[list["PoomsaeScoreCorrection"]] = relationship(
         back_populates="registration", cascade="all, delete-orphan", order_by="PoomsaeScoreCorrection.id"
