@@ -103,7 +103,9 @@ def list_my_athlete_eligible_categories(
     "una categoría con inscripciones abiertas, hay que confirmar con `confirm_withdrawal=true` y su inscripción pasa sola a la "
     "categoría de la misma modalidad donde ahora encaja (`moved_registrations`) o, si no encaja en ninguna, se la retira "
     "(`withdrawn_category_ids`); sin la confirmación, 409 con las categorías; con el torneo en pesaje o en curso, 409 sin remedio para la cuenta: esa "
-    "corrección la hace el admin; en uno finalizado la inscripción no se toca. `similar_athlete_ids` avisa de atletas "
+    "corrección la hace el admin; en uno finalizado la inscripción no se toca. "
+    "Un club nuevo pasa también a sus inscripciones de los torneos en `registration_open`; desde el pesaje conservan el que "
+    "tenían, y solo el admin puede cambiarlo hasta que el torneo finaliza. `similar_athlete_ids` avisa de atletas "
     "parecidos.",
     responses=errors(
         {

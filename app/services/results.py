@@ -6,6 +6,7 @@ from sqlalchemy.orm import Session, joinedload, selectinload
 
 from app.models import Athlete, Bracket, Category, Club, Match, MatchStatus, Registration, Tournament
 from app.schemas.results import CategoryPodiumRead, ClubRankingRead, PodiumAthleteRead
+from app.services.competing_club import competing_clubs
 from app.services.poomsae import poomsae_medals
 from app.services.weigh_in import DISQUALIFIED_STATUSES
 
@@ -91,20 +92,17 @@ def category_medals(categories: list[Category]) -> list[CategoryMedals]:
     return [CategoryMedals(c, *_category_medals(c)) for c in categories if not c.is_festival]
 
 
-def podium_athletes(db: Session, athlete_ids: set[int]) -> dict[int, PodiumAthleteRead]:
+def podium_athletes(db: Session, tournament_id: int, athlete_ids: set[int]) -> dict[int, PodiumAthleteRead]:
+    names = dict(db.execute(select(Athlete.id, Athlete.name).where(Athlete.id.in_(athlete_ids))).all())
     return {
-        row.id: PodiumAthleteRead(id=row.id, name=row.name, club_id=row.club_id, club_name=row.club_name)
-        for row in db.execute(
-            select(Athlete.id, Athlete.name, Athlete.club_id, Club.name.label("club_name"))
-            .join(Club, Athlete.club_id == Club.id)
-            .where(Athlete.id.in_(athlete_ids))
-        )
+        athlete_id: PodiumAthleteRead(id=athlete_id, name=names[athlete_id], club_id=club.id, club_name=club.name)
+        for athlete_id, club in competing_clubs(db, tournament_id, athlete_ids).items()
     }
 
 
 def list_podiums(db: Session, tournament: Tournament) -> list[CategoryPodiumRead]:
     results = category_medals(load_categories(db, tournament))
-    athletes = podium_athletes(db, {a for r in results for a in r.medals if a is not None})
+    athletes = podium_athletes(db, tournament.id, {a for r in results for a in r.medals if a is not None})
     return [
         CategoryPodiumRead(
             category_id=r.category.id,
@@ -132,19 +130,18 @@ def club_ranking(db: Session, tournament: Tournament) -> list[ClubRankingRead]:
     ]
     scored += [("festival", r.athlete_id) for c in categories if c.is_festival for r in c.registrations]
     athlete_ids = {athlete_id for _, athlete_id in scored}
-    club_of = dict(db.execute(select(Athlete.id, Athlete.club_id).where(Athlete.id.in_(athlete_ids))).all())
-    tally: defaultdict[int, Counter] = defaultdict(Counter)
+    club_of = competing_clubs(db, tournament.id, athlete_ids)
+    tally: defaultdict[Club, Counter] = defaultdict(Counter)
     for kind, athlete_id in scored:
         tally[club_of[athlete_id]][kind] += 1
 
-    names = dict(db.execute(select(Club.id, Club.name).where(Club.id.in_(list(tally)))).all())
     ranking = [
         ClubRankingRead(
-            club_id=club_id,
-            club_name=names[club_id],
+            club_id=club.id,
+            club_name=club.name,
             points=sum(count[kind] * getattr(tournament, f"points_{kind}") for kind in RANKING_KINDS),
             **{kind: count[kind] for kind in RANKING_KINDS},
         )
-        for club_id, count in tally.items()
+        for club, count in tally.items()
     ]
     return sorted(ranking, key=lambda c: (-c.points, -c.gold, -c.silver, -c.bronze, c.club_name))

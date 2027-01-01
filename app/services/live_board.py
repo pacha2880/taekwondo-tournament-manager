@@ -9,11 +9,12 @@ from typing import Literal
 from sqlalchemy import event, or_, select
 from sqlalchemy.orm import Session, selectinload
 
-from app.models import Athlete, Bracket, Category, Club, Match, MatchStatus, Tournament
+from app.models import Bracket, Category, Match, MatchStatus, Tournament
 from app.schemas.areas import LiveAreaRead, LiveBoardRead
 from app.schemas.base import as_utc
 from app.schemas.matches import MatchRead, ScheduledMatchRead
 from app.services.brackets import fill_athlete_details
+from app.services.competing_club import competing_clubs, select_athletes_competing_for
 from app.services.schedule import estimated_start_times
 
 HISTORY_SIZE = 8
@@ -60,7 +61,7 @@ def scheduled_match_reads(db: Session, tournament: Tournament, matches: list[Mat
             estimated_start_at=as_utc(estimates.get(match.id)),
         )
         reads.append(ScheduledMatchRead(**data))
-    _fill_athlete_details(db, matches, reads)
+    _fill_athlete_details(db, tournament, matches, reads)
     return reads
 
 
@@ -91,10 +92,12 @@ def matches_of_athletes(db: Session, tournament: Tournament, athlete_ids) -> lis
 
 
 def matches_of_club(db: Session, tournament: Tournament, club_id: int) -> list[ScheduledMatchRead]:
-    return matches_of_athletes(db, tournament, select(Athlete.id).where(Athlete.club_id == club_id))
+    return matches_of_athletes(db, tournament, select_athletes_competing_for(club_id, tournament.id))
 
 
-def _fill_athlete_details(db: Session, matches: list[Match], reads: list[ScheduledMatchRead]) -> None:
+def _fill_athlete_details(
+    db: Session, tournament: Tournament, matches: list[Match], reads: list[ScheduledMatchRead]
+) -> None:
     by_category: dict[int | None, list[ScheduledMatchRead]] = {}
     for match, read in zip(matches, reads):
         by_category.setdefault(match.bracket.category_id, []).append(read)
@@ -103,10 +106,10 @@ def _fill_athlete_details(db: Session, matches: list[Match], reads: list[Schedul
     athlete_ids = {i for read in reads for i in (read.athlete_red_id, read.athlete_blue_id) if i is not None}
     if not athlete_ids:
         return
-    clubs = dict(db.execute(select(Athlete.id, Club.name).join(Club).where(Athlete.id.in_(athlete_ids))).all())
+    club_names = {athlete_id: club.name for athlete_id, club in competing_clubs(db, tournament.id, athlete_ids).items()}
     for read in reads:
-        read.athlete_red_club_name = clubs.get(read.athlete_red_id)
-        read.athlete_blue_club_name = clubs.get(read.athlete_blue_id)
+        read.athlete_red_club_name = club_names.get(read.athlete_red_id)
+        read.athlete_blue_club_name = club_names.get(read.athlete_blue_id)
 
 
 def build_board(db: Session, tournament_id: int) -> LiveBoardRead | None:

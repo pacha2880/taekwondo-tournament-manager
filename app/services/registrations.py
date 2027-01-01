@@ -15,6 +15,7 @@ from app.services.access import (
 )
 from app.services.accounts import owned_registration_or_404
 from app.services.categories import CATEGORY_READ_OPTIONS
+from app.services.competing_club import club_to_register_with
 from app.services.eligibility import require_fit
 from app.services.weigh_in import initial_status, public_status
 
@@ -46,7 +47,7 @@ def list_registrants(db: Session, category_id: int) -> list[dict]:
     rows = db.execute(
         select(Athlete.id.label("athlete_id"), Athlete.name.label("name"), Club.name.label("club"), Registration.weigh_in_status)
         .join(Registration, Registration.athlete_id == Athlete.id)
-        .join(Club, Athlete.club_id == Club.id)
+        .join(Club, Registration.club_id == Club.id)
         .where(Registration.category_id == category_id)
         .order_by(Athlete.name, Athlete.id)
     ).all()
@@ -70,6 +71,7 @@ def register_athlete(db: Session, athlete: Athlete, category_id: int, by_account
     registration = Registration(
         athlete_id=athlete.id,
         category_id=category_id,
+        club_id=club_to_register_with(db, athlete, tournament.id),
         registered_by_account_id=by_account.id if by_account else None,
         weigh_in_status=initial_status(category),
     )

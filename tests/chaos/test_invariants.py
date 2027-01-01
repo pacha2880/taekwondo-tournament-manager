@@ -38,7 +38,7 @@ def test_detects_an_athlete_registered_twice_in_a_tournament(client, db_session,
     other = find_category(category["tournament_id"], "male", "Cadete", "41.1–45 kg")
 
     def register_again():
-        db_session.add(Registration(athlete_id=registration["athlete_id"], category_id=other["id"]))
+        db_session.add(Registration(athlete_id=registration["athlete_id"], club_id=club["id"], category_id=other["id"]))
 
     assert any("2 inscripciones" in v for v in violations_after(db_session, register_again))
 

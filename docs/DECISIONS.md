@@ -100,7 +100,10 @@ cambia, se reescribe su línea; la anterior queda en git (la versión con fechas
   repetido. No se guarda la declaración: `ci` nulo ya lo dice. **Es único**, en el formato boliviano de `CI_REGEX`. Se valida con una función y no
   con `Field(pattern=)`, que respondería en inglés; el patrón se publica igual en el OpenAPI.
 - **La búsqueda filtra en Python** para ignorar tildes: SQLite no tiene `unaccent`. Alcanza con miles de atletas.
-- **El club es del atleta, no de la inscripción**, y es una entidad para no repetir nombres mal escritos.
+- **El club es una entidad**, para no repetir nombres mal escritos.
+- **Cada inscripción guarda el club con el que compite** (`competing_club.py`), y todo lo del torneo usa ese. Si el atleta cambia
+  de club, lo siguen sus inscripciones de torneos con inscripciones abiertas; en pesaje o en curso, solo si lo cambia un admin;
+  finalizado, nunca. Nadie recibe un error. En un torneo se compite por un solo club: la segunda inscripción toma el de la primera.
 - **Dos clubes no pueden diferir solo en mayúsculas, tildes o espacios** (`normalized_name`, la misma comparación que los atletas
   parecidos): partirían los puntos del ranking. Se compara en Python, así que dos nombres parecidos creados a la vez podrían
   pasar los dos; la base solo frena el nombre idéntico. Los guardados antes no se tocan.

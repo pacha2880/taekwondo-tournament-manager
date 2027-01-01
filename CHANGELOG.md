@@ -25,6 +25,8 @@ Lo que un frontend de la 0.10.0 tiene que revisar:
   marca que no tiene». Un formulario necesita la casilla «No tiene CI». Editar otros datos sin enviar `ci` no cambia.
 - El peso de un atleta, declarado o de la balanza, tiene que ser mayor que 0 y hasta 300 kg (`422`).
 - Dos clubes ya no pueden llamarse igual salvo por mayúsculas, tildes o espacios: `409` «Ya existe un club con ese nombre».
+- Cambiar el club de un atleta ya no cambia un torneo finalizado, y desde el pesaje solo lo cambia en el torneo el admin. Podios,
+  ranking, llaves, colas, inscritos y premiación muestran el club con el que compite en ese torneo. La forma de las respuestas no cambia.
 - El `409` al pesar una inscripción que no se pesa dice «Esta inscripción no necesita pesaje», también en Festival.
 
 ### Added

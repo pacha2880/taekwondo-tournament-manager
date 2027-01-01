@@ -246,7 +246,7 @@ class GameRecorder:
                         club_id=rng.choices(clubs, club_weights)[0].id,
                     )
                     state = "NOT_REQUIRED" if category.is_poomsae or category.is_festival else rng.choice(weigh_ins)
-                    registrations.append(m.Registration(athlete=athlete, category_id=category.id, weigh_in_status=m.WeighInStatus[state]))
+                    registrations.append(m.Registration(athlete=athlete, category_id=category.id, club_id=athlete.club_id, weigh_in_status=m.WeighInStatus[state]))
             rng.shuffle(registrations)
             for registration in registrations:
                 session.add(registration)
@@ -1836,7 +1836,7 @@ class AwardGameRecorder(ExhibitionGameRecorder):
             for category in session.query(m.Category).filter_by(tournament_id=tournament, discipline=m.Discipline.POOMSAE).order_by(m.Category.id).all():
                 for _ in range(self.rng.choice([0, 0, 1, 3])):
                     athlete = m.Athlete(name=f"{self.rng.choice(FIRST_NAMES)} {self.rng.choice(LAST_NAMES)}", birth_date=date(TOURNAMENT_DAY.year - 10, 6, 1), gender=category.gender, grade=m.Grade.KUP_10, weight_kg=40, club_id=self.rng.choice(clubs))
-                    session.add(m.Registration(athlete=athlete, category_id=category.id, weigh_in_status=m.WeighInStatus.NOT_REQUIRED))
+                    session.add(m.Registration(athlete=athlete, category_id=category.id, club_id=athlete.club_id, weigh_in_status=m.WeighInStatus.NOT_REQUIRED))
                     session.flush()
             session.commit()
 
@@ -1980,7 +1980,7 @@ class ClosingGameRecorder(AwardGameRecorder):
                     athlete.account_id = rng.choice(accounts).id
             categories = [category.id for category in session.query(m.Category).filter_by(tournament_id=self.open_tournament).order_by(m.Category.id)]
             for athlete in rng.sample(athletes, min(len(athletes), rng.randint(0, 6))):
-                session.add(m.Registration(athlete_id=athlete.id, category_id=rng.choice(categories)))
+                session.add(m.Registration(athlete_id=athlete.id, category_id=rng.choice(categories), club_id=athlete.club_id))
                 session.flush()
             session.commit()
 

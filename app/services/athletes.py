@@ -11,6 +11,7 @@ from app.models import Account, Athlete, Category, Club, Registration, Tournamen
 from app.schemas.athletes import AthleteCreate, AthleteRead, AthleteSavedRead, AthleteUpdate, MovedRegistration
 from app.services.access import get_or_404, lock_tournament_or_404, not_found
 from app.services.accounts import lock_account_with_room_for_one_more_athlete
+from app.services.competing_club import ACCOUNT_CHANGES_IT_IN, ADMIN_CHANGES_IT_IN, change_competing_club
 from app.services.eligibility import category_mismatch
 from app.services.registrations import ACCOUNT_EDITS_IN, ADMIN_EDITS_IN, move_registration
 from app.services.text_search import matching, normalized_name
@@ -90,6 +91,8 @@ def update_athlete(
             f"Este cambio retira al atleta de: {names}. Hay que confirmar para continuar: pasa a la categoría "
             "de la misma modalidad del torneo donde encaje o, si no encaja en ninguna, se lo retira",
         )
+    if changes.get("club_id", athlete.club_id) != athlete.club_id:
+        change_competing_club(athlete, changes["club_id"], ACCOUNT_CHANGES_IT_IN if account else ADMIN_CHANGES_IT_IN)
     moved, withdrawn = _move_or_withdraw(db, no_longer_fit, proposed)
     for field, value in changes.items():
         setattr(athlete, field, value)
