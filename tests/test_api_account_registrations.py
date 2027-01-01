@@ -56,7 +56,7 @@ def test_las_reglas_de_post_registrations_valen_igual_para_la_cuenta_y_para_el_a
     ci = iter(range(5000001, 5000100))
     outcomes = {}
 
-    child = create_my_athlete(anon_client, ana, club, name="Pequeño", ci=None, birth_date="2018-03-01", grade="kup_1", weight_kg=30)
+    child = create_my_athlete(anon_client, ana, club, name="Pequeño", ci=None, has_no_ci=True, birth_date="2018-03-01", grade="kup_1", weight_kg=30)
     resp = enroll(anon_client, ana, child, festival_category(db_session, tournament))
     assert (resp.status_code, resp.json()["weigh_in_status"]) == (201, "not_required")
 

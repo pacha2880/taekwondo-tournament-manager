@@ -221,6 +221,7 @@ class ChaosMachine(RuleBasedStateMachine):
             "club_id": data.draw(st.sampled_from(self.club_ids)),
             "ci": data.draw(st.sampled_from([None, None, None, "1234567"])),
         }
+        payload["has_no_ci"] = payload["ci"] is None
         response = self.request("POST", "/api/v1/athletes", {201, 409}, json=payload)
         if response.status_code == 201:
             self.athlete_ids.append(response.json()["id"])

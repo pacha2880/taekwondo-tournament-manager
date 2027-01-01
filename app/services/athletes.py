@@ -78,6 +78,8 @@ def update_athlete(
         for field, value in payload.model_dump(exclude_unset=True).items()
         if value is not None or field in FIELDS_THAT_NULL_CLEARS
     }
+    if payload.has_no_ci:
+        changes["ci"] = None
     athlete_id = athlete.id
     _require_free_ci(db, changes.get("ci"), athlete_id, account)
     no_longer_fit, proposed = _registrations_that_no_longer_fit(athlete, changes, ACCOUNT_EDITS_IN if account else ADMIN_EDITS_IN)

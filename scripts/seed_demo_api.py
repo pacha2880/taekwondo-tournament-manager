@@ -214,6 +214,7 @@ def build_category(spec: CategorySpec, rng: random.Random, used_cis: set[str], t
         payload = {
             "name": f"{rng.choice(first_names)} {rng.choice(SURNAMES)} {rng.choice(SURNAMES)}",
             "ci": ci,
+            "has_no_ci": ci is None,
             "birth_date": date(rng.randint(*birth_years), rng.randint(1, 12), rng.randint(1, 28)).isoformat(),
             "gender": spec.gender,
             "grade": rng.choice(spec.grades),

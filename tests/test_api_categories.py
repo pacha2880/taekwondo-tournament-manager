@@ -73,6 +73,7 @@ def test_registrants_are_public_sorted_by_name_and_has_bracket_tells_whether_it_
 def _athlete_payload(club, name, **changes):
     return {
         "name": name,
+        "has_no_ci": True,
         "birth_date": "2012-05-01",
         "gender": "male",
         "grade": "kup_6",

@@ -59,21 +59,77 @@ def test_ci_format_is_validated_on_create_and_update(client, club):
     assert client.patch(f"/api/v1/athletes/{resp.json()['id']}", json={"ci": "12AB"}).status_code == 422
 
 
-def test_ci_is_optional_normalized_and_blank_means_no_ci(client, club, athlete):
-    without_field = _athlete_payload(club)
-    del without_field["ci"]
-    for n, body in enumerate([without_field, _athlete_payload(club, ci=None), _athlete_payload(club, ci=""), _athlete_payload(club, ci="   ")]):
-        resp = client.post("/api/v1/athletes", json={**body, "name": f"Sin CI {n}"})
-        assert (resp.status_code, resp.json()["ci"]) == (201, None)
+NEEDS_CI_OR_DECLARATION = "Escribe el CI o marca que no tiene"
+CI_MUST_BE_EMPTY = "Si no tiene CI, deja el CI vacío"
+BLANK_CIS = [{"ci": None}, {"ci": ""}, {"ci": "   "}]
+NOT_DECLARED = [{}, {"has_no_ci": False}, {"has_no_ci": None}]
 
+
+def _ci_problem(message, sent):
+    return {"type": "value_error", "loc": ["body", "ci"], "msg": message, "input": sent.get("ci"), "ctx": {"error": {}}}
+
+
+def _payload_without_ci(club, **overrides):
+    payload = _athlete_payload(club, **overrides)
+    if "ci" not in overrides:
+        del payload["ci"]
+    return payload
+
+
+def test_an_athlete_is_created_without_ci_only_when_it_is_declared(client, club):
+    for n, blank in enumerate([{}, *BLANK_CIS]):
+        declared = client.post("/api/v1/athletes", json=_payload_without_ci(club, name=f"Sin CI {n}", has_no_ci=True, **blank))
+        assert (declared.status_code, declared.json()["ci"]) == (201, None), blank
+        assert "has_no_ci" not in declared.json()
+        for not_declared in NOT_DECLARED:
+            refused = client.post("/api/v1/athletes", json=_payload_without_ci(club, **blank, **not_declared))
+            assert (refused.status_code, refused.json()["detail"]) == (422, [_ci_problem(NEEDS_CI_OR_DECLARATION, blank)]), blank
+    assert len(client.get("/api/v1/athletes").json()) == 4
+
+
+def test_an_update_clears_the_ci_only_when_it_is_declared(client, athlete):
+    url = f"/api/v1/athletes/{athlete['id']}"
+    for blank in BLANK_CIS:
+        for not_declared in NOT_DECLARED:
+            refused = client.patch(url, json={**blank, **not_declared, "name": "Otro"})
+            assert (refused.status_code, refused.json()["detail"]) == (422, [_ci_problem(NEEDS_CI_OR_DECLARATION, blank)]), blank
+    assert client.get(url).json() == _as_get_without_write_only_warnings(athlete)
+    for blank in [{}, *BLANK_CIS]:
+        assert client.patch(url, json={"ci": "1234567"}).json()["ci"] == "1234567"
+        assert client.patch(url, json={**blank, "has_no_ci": True}).json()["ci"] is None, blank
+    for untouched in NOT_DECLARED:
+        assert client.patch(url, json={"name": "Sin CI", **untouched}).status_code == 200
+
+
+def test_a_ci_sent_with_the_declaration_is_refused(client, club, athlete):
+    both = {"ci": " 7654321 ", "has_no_ci": True}
+    created = client.post("/api/v1/athletes", json=_athlete_payload(club, **both))
+    updated = client.patch(f"/api/v1/athletes/{athlete['id']}", json=both)
+
+    assert created.status_code == updated.status_code == 422
+    assert created.json()["detail"] == updated.json()["detail"] == [_ci_problem(CI_MUST_BE_EMPTY, both)]
+
+
+def test_the_ci_refusal_goes_in_its_place_among_the_other_fields_and_after_their_own_format(client, club, athlete):
+    def fields_refused(**sent):
+        created = client.post("/api/v1/athletes", json=_payload_without_ci(club, **sent)).json()["detail"]
+        updated = client.patch(f"/api/v1/athletes/{athlete['id']}", json={"ci": None, **sent}).json()["detail"]
+        assert [(e["type"], e["loc"][1]) for e in created] == [(e["type"], e["loc"][1]) for e in updated]
+        return [(e["type"], e["loc"][1]) for e in created]
+
+    assert fields_refused(name="", weight_kg=0) == [("string_too_short", "name"), ("value_error", "ci"), ("greater_than", "weight_kg")]
+    assert fields_refused(has_no_ci="quizás") == [("bool_parsing", "has_no_ci")]
+    assert fields_refused(ci="12", has_no_ci=True) == [("value_error", "ci")]
+    assert fields_refused(ci=5, has_no_ci=7) == [("string_type", "ci"), ("bool_parsing", "has_no_ci")]
+
+
+def test_ci_is_normalized(client, club, athlete):
     resp = client.post("/api/v1/athletes", json=_athlete_payload(club, ci="  1234567-1a "))
     assert (resp.status_code, resp.json()["ci"]) == (201, "1234567-1A")
 
     url = f"/api/v1/athletes/{athlete['id']}"
     assert client.patch(url, json={"ci": " 7654321-1a "}).json()["ci"] == "7654321-1A"
-    assert client.patch(url, json={"ci": None}).json()["ci"] is None
-    assert client.patch(url, json={"ci": "7654321"}).json()["ci"] == "7654321"
-    assert client.patch(url, json={"ci": ""}).json()["ci"] is None
+    assert client.patch(url, json={"ci": "7654321", "has_no_ci": False}).json()["ci"] == "7654321"
 
 
 def test_ci_is_unique_ignoring_case_and_spaces_but_the_complement_makes_another_person(client, club, athlete):
@@ -147,7 +203,7 @@ def test_update_changes_only_the_sent_fields_and_ignores_null_outside_ci(client,
 
 
 def test_height_is_optional_editable_and_bounded(client, club, athlete):
-    without = client.post("/api/v1/athletes", json=_athlete_payload(club, ci=None))
+    without = client.post("/api/v1/athletes", json=_athlete_payload(club, ci=None, has_no_ci=True))
     with_height = client.post("/api/v1/athletes", json=_athlete_payload(club, name="Alta", height_cm=152))
     url = f"/api/v1/athletes/{athlete['id']}"
 
@@ -157,7 +213,7 @@ def test_height_is_optional_editable_and_bounded(client, club, athlete):
     assert client.patch(url, json={"name": "Otro Nombre"}).json()["height_cm"] == 160
     assert client.patch(url, json={"height_cm": None}).json()["height_cm"] is None
     for height in [49, 251, 150.5]:
-        assert client.post("/api/v1/athletes", json=_athlete_payload(club, ci=None, height_cm=height)).status_code == 422
+        assert client.post("/api/v1/athletes", json=_athlete_payload(club, ci=None, has_no_ci=True, height_cm=height)).status_code == 422
         assert client.patch(url, json={"height_cm": height}).status_code == 422
 
 
@@ -265,7 +321,7 @@ def test_only_tournaments_with_open_registration_withdraw_the_athlete(
 
 def test_search_by_name_or_ci_ignores_case_accents_and_spaces(client, club):
     for name, ci in [("Ana Pérez", "1234567"), ("Luis Núñez", "7654321-1A"), ("María Quispe", None)]:
-        client.post("/api/v1/athletes", json=_athlete_payload(club, name=name, ci=ci))
+        client.post("/api/v1/athletes", json=_athlete_payload(club, name=name, ci=ci, has_no_ci=ci is None))
 
     def search(q):
         resp = client.get("/api/v1/athletes", params={"q": q})

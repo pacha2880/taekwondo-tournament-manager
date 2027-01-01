@@ -99,6 +99,7 @@ class Simulation:
             body = {
                 "name": spec.name,
                 "ci": spec.ci,
+                "has_no_ci": spec.ci is None,
                 "birth_date": spec.birth_date.isoformat(),
                 "gender": spec.gender,
                 "grade": spec.grade,

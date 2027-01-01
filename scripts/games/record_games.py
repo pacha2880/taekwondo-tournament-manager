@@ -979,10 +979,16 @@ class PeopleGameRecorder(StructureGameRecorder):
             return self.record(operation, method, path, rng.choice(["admin", None]), raw_body=rng.choice(BROKEN_BODIES))
         self.record(operation, method, path, "admin", json={"name": rng.choice([None, "", "   ", 5, [], "x" * 121, " " + "y" * 120, "z" * 120])})
 
+    def ci_or_declaration(self):
+        declared = [{"has_no_ci": True}, {"ci": None, "has_no_ci": True}, {"ci": "", "has_no_ci": True}, {"ci": "  ", "has_no_ci": "true"}]
+        refused = [{}, {"ci": None}, {"ci": ""}, {"ci": " ", "has_no_ci": None}, {"has_no_ci": False}, {"ci": self.new_ci(), "has_no_ci": True}]
+        with_ci = [{"ci": self.new_ci()}, {"ci": self.new_ci()}, {"ci": self.new_ci(), "has_no_ci": self.rng.choice([False, None, 0])}]
+        return self.rng.choice(self.rng.choice([with_ci, with_ci, with_ci, declared, declared, refused]))
+
     def athlete_values(self):
         rng = self.rng
         return {
-            "name": f"{rng.choice(FIRST_NAMES)} {rng.choice(LAST_NAMES)}", "ci": rng.choice([None, "", self.new_ci(), self.new_ci()]),
+            "name": f"{rng.choice(FIRST_NAMES)} {rng.choice(LAST_NAMES)}", **self.ci_or_declaration(),
             "birth_date": f"{TOURNAMENT_DAY.year - rng.choice([6, 9, 10, 11, 12, 14, 15, 17, 18, 29, 30, 50])}-{rng.choice(['01-01', '12-31', '06-01'])}",
             "gender": rng.choice(["male", "female"]), "grade": rng.choice([grade.value for grade in m.Grade]), "weight_kg": rng.choice([20.5, 26, 26.1, 37, 40, "40.1", 48.1, 55, 80, 80.1, rng.choice([0.1, 300])]),
             "height_cm": rng.choice([None, 50, 152, "163", 250]), "club_id": self.some_club(),
@@ -991,7 +997,7 @@ class PeopleGameRecorder(StructureGameRecorder):
     def odd_athlete_values(self):
         rng = self.rng
         return {
-            "name": rng.choice([None, "", "  ", 5, "x" * 121]), "ci": rng.choice([5, "1234", "1234567890", "12345-1", "12345 1A", "1234567-1AB", "CI 1234567", [], True]),
+            "name": rng.choice([None, "", "  ", 5, "x" * 121]), "ci": rng.choice([5, "1234", "1234567890", "12345-1", "12345 1A", "1234567-1AB", "CI 1234567", [], True]), "has_no_ci": rng.choice([2, "si", "", [], 1.5, True]),
             "birth_date": rng.choice([None, *ODD_DAYS]), "gender": rng.choice([None, "MALE", "otro", 1]), "grade": rng.choice([None, "KUP_1", "kup_11", 3]), "weight_kg": rng.choice(ODD_PERSON_WEIGHTS),
             "height_cm": rng.choice([49, 251, "x", 1.5, []]), "club_id": rng.choice([0, *ODD_NUMBERS]),
         }
@@ -1003,8 +1009,8 @@ class PeopleGameRecorder(StructureGameRecorder):
             known = self.rows_of(m.Athlete.name, m.Athlete.birth_date, m.Athlete.ci)
             name, birth_date, _ = rng.choice(rng.choice([known, [athlete for athlete in known if athlete.ci]]) or known)
             body |= {"name": self.retouched(name), "birth_date": birth_date.isoformat()}
-        for name in rng.choice([[], ["ci"], ["ci", "height_cm"]]):
-            del body[name]
+        if rng.random() < 0.3:
+            del body["height_cm"]
         self.record("create_athlete", "POST", "/athletes", self.who_manages(), json=body | rng.choice([{}, {}, {"account_id": 1, "id": 1}]))
 
     def create_athlete_badly(self):
@@ -1015,7 +1021,7 @@ class PeopleGameRecorder(StructureGameRecorder):
             return self.record("create_athlete", "POST", "/athletes", rng.choice(["admin", None]), raw_body=rng.choice(BROKEN_BODIES))
         if mistake == "ci":
             taken = [ci for ci, in self.rows_of(m.Athlete.ci) if ci]
-            body |= {"ci": rng.choice([ci.lower() for ci in taken] + [f" {ci} " for ci in taken] or ["7000000"]), "club_id": rng.choice([body["club_id"], body["club_id"], 999])}
+            body |= {"ci": rng.choice([ci.lower() for ci in taken] + [f" {ci} " for ci in taken] or ["7000000"]), "has_no_ci": False, "club_id": rng.choice([body["club_id"], body["club_id"], 999])}
         elif mistake == "club":
             body["club_id"] = 999
         elif mistake == "missing_field":
@@ -1029,9 +1035,11 @@ class PeopleGameRecorder(StructureGameRecorder):
         rng = self.rng
         values = self.athlete_values()
         names = rng.sample(["name", "ci", "height_cm", "club_id", "gender", "grade", "grade", "birth_date", "birth_date", "weight_kg", "weight_kg", "weight_kg"], rng.choice([0, 1, 1, 2, 2, 3]))
-        body = {name: rng.choice([values[name]] * 8 + [None]) for name in names}
+        body = {name: rng.choice([values[name]] * 8 + [None]) for name in names if name != "ci"}
         athlete = self.some_athlete()
-        if "ci" in body and rng.random() < 0.4:
+        if "ci" in names:
+            body |= {name: values[name] for name in ("ci", "has_no_ci") if name in values}
+        if "ci" in names and rng.random() < 0.4:
             body["ci"] = next(ci for number, ci in self.rows_of(m.Athlete.id, m.Athlete.ci) if number == athlete)
         if rng.random() < 0.2:
             body |= {"id": 1, "account_id": 1}
@@ -2147,7 +2155,7 @@ class AccountGameRecorder(RegistrationGameRecorder):
         if rng.random() < 0.4:
             odd = self.odd_athlete_values()
             taken = [ci for ci, in self.rows_of(m.Athlete.ci) if ci]
-            body |= rng.choice([{"club_id": 999}, {"ci": rng.choice(taken or ["7000000"]).lower()}, {"account_id": 1, "id": 1}, {name: odd[name] for name in rng.sample(list(odd), 2)}])
+            body |= rng.choice([{"club_id": 999}, {"ci": rng.choice(taken or ["7000000"]).lower(), "has_no_ci": False}, {"account_id": 1, "id": 1}, {name: odd[name] for name in rng.sample(list(odd), 2)}])
         elif rng.random() < 0.4:
             name, birth_date = rng.choice(self.rows_of(m.Athlete.name, m.Athlete.birth_date))
             body |= {"name": self.retouched(name), "birth_date": birth_date.isoformat()}
@@ -2158,9 +2166,10 @@ class AccountGameRecorder(RegistrationGameRecorder):
         rng = self.rng
         family = self.some_family()
         values = self.odd_athlete_values() if rng.random() < 0.12 else self.athlete_values()
-        body = {name: values[name] for name in rng.sample(["name", "ci", "height_cm", "club_id", "gender", "grade", "grade", "birth_date", "weight_kg", "weight_kg", "weight_kg"], rng.choice([0, 1, 1, 2, 2, 3]))}
+        names = rng.sample(["name", "ci", "height_cm", "club_id", "gender", "grade", "grade", "birth_date", "weight_kg", "weight_kg", "weight_kg"], rng.choice([0, 1, 1, 2, 2, 3]))
+        body = {name: value for name, value in values.items() if name in names or (name == "has_no_ci" and "ci" in names)}
         if rng.random() < 0.1:
-            body["ci"] = rng.choice([ci for ci, in self.rows_of(m.Athlete.ci) if ci] or ["7000000"])
+            body |= {"ci": rng.choice([ci for ci, in self.rows_of(m.Athlete.ci) if ci] or ["7000000"]), "has_no_ci": False}
         path = f"/athletes/{self.athlete_for(family)}"
         response = self.record_as_family(family, "update_my_athlete", "PATCH", path + rng.choice(["", "", "?confirm_withdrawal=true", "?confirm_withdrawal=no", "?confirm_withdrawal=si"]), json=body)
         if response.status_code == 409 and "Hay que confirmar" in response.text:

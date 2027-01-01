@@ -47,7 +47,7 @@ los roles, para saber qué pantallas mostrar. Un cambio de roles vale desde el s
    pudieron bajar las claves de Google: reintentar.
 3. La cuenta carga sus atletas, los inscribe y los retira mientras las inscripciones están abiertas, sin aprobación. Lo
    ajeno responde `404`, como si no existiera.
-4. Con un CI que ya existe, `409`: el organizador lo vincula (`PUT /athletes/{id}/account`). `similar_athlete_ids` es solo un
+4. Un atleta se guarda con su CI o con `has_no_ci: true` (`422` si no). Con un CI que ya existe, `409`: el organizador lo vincula (`PUT /athletes/{id}/account`). `similar_athlete_ids` es solo un
    aviso de posible duplicado; el atleta ya se guardó.
 
 ## Ciclo del torneo

@@ -22,8 +22,8 @@ router = APIRouter(prefix="/api/v1/athletes", tags=[TAG_ATHLETES])
     status_code=201,
     dependencies=ADMIN_ONLY,
     summary="Crear un atleta",
-    description="Crea un atleta asignado a un club que ya existe. El CI es opcional; si se informa, no puede "
-    "repetirse y, si no cumple el formato, responde 422. `similar_athlete_ids` avisa de atletas con el mismo nombre "
+    description="Crea un atleta asignado a un club que ya existe. Hay que enviar el CI o declarar que no tiene con "
+    "`has_no_ci` en `true`; si no, 422. El CI no puede repetirse y, si no cumple el formato, responde 422. `similar_athlete_ids` avisa de atletas con el mismo nombre "
     "(sin tildes ni mayúsculas) y la misma fecha de nacimiento: es solo un aviso, el atleta se guardó. Requiere token.",
     responses=errors({404: "El club no existe.", 409: "Ya existe un atleta con ese CI."}, auth=True),
 )
@@ -89,8 +89,8 @@ def list_eligible_categories(
     response_model=AthleteSavedRead,
     dependencies=ADMIN_ONLY,
     summary="Actualizar un atleta",
-    description="Modifica solo los campos que se envían (un `null` en un campo que no sea `ci` ni `height_cm` se ignora). `ci` con "
-    "`null` o texto vacío lo borra; `height_cm` con `null` también. Si el cambio de **género, peso, grado o fecha de nacimiento** afecta inscripciones: en un torneo "
+    description="Modifica solo los campos que se envían (un `null` en un campo que no sea `ci` ni `height_cm` se ignora). `has_no_ci` en "
+    "`true` borra el CI: enviar `ci` en `null` o vacío sin esa declaración responde 422. `height_cm` con `null` la borra. Si el cambio de **género, peso, grado o fecha de nacimiento** afecta inscripciones: en un torneo "
     "en `in_progress` se rechaza (409) si el atleta deja de cumplir las reglas de su categoría; en un torneo en "
     "`registration_open` o `weigh_in`, si deja de cumplirlas hay que confirmar con `confirm_withdrawal=true` (sin la "
     "confirmación responde 409 con las categorías afectadas y no cambia nada) y entonces su inscripción pasa sola a la "

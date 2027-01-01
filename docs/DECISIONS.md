@@ -96,7 +96,8 @@ cambia, se reescribe su línea; la anterior queda en git (la versión con fechas
 - **Editar a un atleta que deja de encajar pide confirmar** y entonces mueve su inscripción a la categoría de la misma
   modalidad donde ahora encaja, con el pesaje reiniciado; solo si no hay ninguna, lo retira. En curso, 409; finalizado,
   no se toca.
-- **El CI es opcional** (hay niños sin CI) **y único**, en el formato boliviano de `CI_REGEX`. Se valida con una función y no
+- **El CI se escribe o se declara que no tiene** (`has_no_ci`), porque hay niños sin CI y sin él solo queda avisar de un posible
+  repetido. No se guarda la declaración: `ci` nulo ya lo dice. **Es único**, en el formato boliviano de `CI_REGEX`. Se valida con una función y no
   con `Field(pattern=)`, que respondería en inglés; el patrón se publica igual en el OpenAPI.
 - **La búsqueda filtra en Python** para ignorar tildes: SQLite no tiene `unaccent`. Alcanza con miles de atletas.
 - **El club es del atleta, no de la inscripción**, y es una entidad para no repetir nombres mal escritos.
