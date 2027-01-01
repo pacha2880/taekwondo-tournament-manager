@@ -31,6 +31,19 @@ def test_update_club(client, club):
     assert client.patch("/api/v1/clubs/999", json={"name": "X"}).status_code == 404
 
 
+def test_a_name_that_only_changes_case_accents_or_spaces_is_the_same_club(client, club):
+    client.post("/api/v1/clubs", json={"name": "Tigres del Sur"})
+    url = f"/api/v1/clubs/{club['id']}"
+
+    for name in ("tigres del sur", "TÍGRES DEL SUR", "Tigres  del   Sur", " tigres del sur "):
+        for response in (client.post("/api/v1/clubs", json={"name": name}), client.patch(url, json={"name": name})):
+            assert (response.status_code, response.json()["detail"]) == (409, NAME_TAKEN), name
+    own = client.patch(url, json={"name": "DÓJANG central"})
+
+    assert (own.status_code, own.json()["name"]) == (200, "DÓJANG central")
+    assert client.post("/api/v1/clubs", json={"name": "Tigres del Sur 2"}).status_code == 201
+
+
 def test_name_taken_by_a_simultaneous_request_is_409_not_500(client, club, check_runs_before_the_rival_commits):
     rival = client.post("/api/v1/clubs", json={"name": "Dojang Norte"})
     check_runs_before_the_rival_commits(clubs, "_require_free_name")

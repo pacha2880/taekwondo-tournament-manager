@@ -4,7 +4,7 @@ import pytest
 from sqlalchemy import delete
 
 from app.services import athletes
-from app.models import Category, Gender
+from app.models import Athlete, Category, Gender
 
 CI_TAKEN = "Ya existe un atleta con ese CI"
 
@@ -110,6 +110,27 @@ def test_weight_is_finite_with_one_decimal_at_most(client, club, athlete):
     assert "un decimal como máximo" in created.json()["detail"][0]["msg"]
     assert client.post("/api/v1/athletes", content=infinite_as_nonstandard_json_token, headers={"Content-Type": "application/json"}).status_code == 422
     assert client.post("/api/v1/athletes", json=_athlete_payload(club, weight_kg=48.1)).status_code == 201
+
+
+def test_declared_weight_is_above_0_and_up_to_300(client, club, athlete):
+    url = f"/api/v1/athletes/{athlete['id']}"
+    above_0 = {"type": "greater_than", "msg": "Tiene que ser mayor que 0"}
+    up_to_300 = {"type": "less_than_equal", "msg": "Tiene que ser 300 o menos"}
+
+    for weight, problem in ((0, above_0), (-3, above_0), (-0.05, above_0), (300.1, up_to_300), (300.05, up_to_300), ("inf", up_to_300), ("nan", up_to_300)):
+        for response in (client.post("/api/v1/athletes", json=_athlete_payload(club, weight_kg=weight)), client.patch(url, json={"weight_kg": weight})):
+            [received] = response.json()["detail"]
+            assert (response.status_code, received["loc"], received | problem) == (422, ["body", "weight_kg"], received), weight
+    for weight in (0.1, 300):
+        assert client.patch(url, json={"weight_kg": weight}).json()["weight_kg"] == weight
+
+
+def test_an_athlete_saved_before_the_weight_limits_is_still_shown(client, athlete, db_session):
+    db_session.get(Athlete, athlete["id"]).weight_kg = 400
+    db_session.commit()
+
+    assert client.get(f"/api/v1/athletes/{athlete['id']}").json()["weight_kg"] == 400
+    assert client.patch(f"/api/v1/athletes/{athlete['id']}", json={"name": "Otro"}).status_code == 200
 
 
 def test_update_changes_only_the_sent_fields_and_ignores_null_outside_ci(client, athlete):

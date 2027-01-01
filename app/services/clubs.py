@@ -8,6 +8,7 @@ from app.database import flush_or_raise_what_was_taken_meanwhile
 from app.models import Club
 from app.schemas.clubs import ClubCreate, ClubUpdate
 from app.services.access import get_or_404
+from app.services.text_search import normalized_name
 
 
 def list_clubs(db: Session) -> Sequence[Club]:
@@ -15,7 +16,8 @@ def list_clubs(db: Session) -> Sequence[Club]:
 
 
 def _require_free_name(db: Session, name: str, own_id: int | None = None) -> None:
-    if db.scalar(select(Club.id).where(Club.name == name, Club.id != own_id)) is not None:
+    others = db.execute(select(Club.id, Club.name).where(Club.id != own_id))
+    if any(normalized_name(other.name) == normalized_name(name) for other in others):
         raise HTTPException(409, "Ya existe un club con ese nombre")
 
 

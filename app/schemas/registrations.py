@@ -1,7 +1,7 @@
 from pydantic import BaseModel, Field
 
 from app.models import PoomsaeAbsence, WeighInStatus
-from app.schemas.athletes import AthleteRead, WeightKg
+from app.schemas.athletes import AthleteRead, PersonWeightKg
 from app.schemas.base import Int4Id, OrmRead
 from app.schemas.categories import CategoryRead
 
@@ -50,6 +50,6 @@ class RegistrationCategoryUpdate(BaseModel):
 
 
 class WeighInCreate(BaseModel):
-    weight_kg: WeightKg = Field(
-        gt=0, description="Peso medido en la balanza, en kilogramos, con un decimal como máximo.", examples=[48.3]
+    weight_kg: PersonWeightKg = Field(
+        description="Peso medido en la balanza, en kilogramos, mayor que 0 y hasta 300, con un decimal como máximo.", examples=[48.3]
     )

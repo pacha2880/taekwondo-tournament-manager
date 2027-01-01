@@ -2,7 +2,7 @@ import datetime
 import re
 from typing import Annotated
 
-from pydantic import AfterValidator, BaseModel, Field, field_validator
+from pydantic import AfterValidator, BaseModel, Field
 
 from app.models import Gender, Grade
 from app.schemas.base import Int4Id, OrmRead, max_decimals, name_up_to
@@ -26,6 +26,8 @@ def normalize_ci(value: str | None) -> str | None:
 NormalizedCi = Annotated[str | None, AfterValidator(normalize_ci)]
 check_one_decimal = max_decimals(1, "el peso tiene que ser un número finito con un decimal como máximo")
 WeightKg = Annotated[float, AfterValidator(check_one_decimal)]
+MAX_PERSON_WEIGHT_KG = 300
+PersonWeightKg = Annotated[float, Field(gt=0, le=MAX_PERSON_WEIGHT_KG), AfterValidator(check_one_decimal)]
 
 
 class AthleteBase(BaseModel):
@@ -56,7 +58,9 @@ class AthleteBase(BaseModel):
 
 class AthleteCreate(AthleteBase):
     name: AthleteName = Field(description="Nombre completo del atleta.", examples=["Mateo Quispe Mamani"])
-    _check_weight = field_validator("weight_kg")(check_one_decimal)
+    weight_kg: PersonWeightKg = Field(
+        description="Peso en kilogramos, mayor que 0 y hasta 300, con un decimal como máximo.", examples=[38.5]
+    )
 
 
 class AthleteUpdate(BaseModel):
@@ -81,9 +85,9 @@ class AthleteUpdate(BaseModel):
         default=None,
         description="Nuevo grado. Si no se envía, no cambia. Ver las reglas con inscripciones en la operación.",
     )
-    weight_kg: WeightKg | None = Field(
+    weight_kg: PersonWeightKg | None = Field(
         default=None,
-        description="Nuevo peso en kilogramos, con un decimal como máximo. Si no se envía, no cambia. Ver las reglas con inscripciones en la operación.",
+        description="Nuevo peso en kilogramos, mayor que 0 y hasta 300, con un decimal como máximo. Si no se envía, no cambia. Ver las reglas con inscripciones en la operación.",
     )
     height_cm: int | None = Field(
         default=None,

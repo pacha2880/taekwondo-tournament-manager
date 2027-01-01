@@ -74,7 +74,8 @@ peso. No se crean a mano.
 
 - Mostrar `name`, que ya viene completo (`Principiantes · Cadete · Masculino · 37.1–41 kg`).
 - La edad es año del torneo menos año de nacimiento. Los límites de peso son superiores: `[48, 55]` da «Hasta 48»,
-  «48.1–55» y «Más de 55». Todo peso admite un decimal como máximo (`422`).
+  «48.1–55» y «Más de 55». Todo peso admite un decimal como máximo, y el de una persona es mayor
+  que 0 y hasta 300 kg (`422`).
 - **Festival** (`is_festival`): hasta 9 años, una lista por género, sin grado, peso ni llave.
 - **Poomsae** (`discipline: "poomsae"`): por grupo, edad y género, sin peso ni llave. `GET /categories` mezcla las dos
   modalidades: filtrar con `discipline`.

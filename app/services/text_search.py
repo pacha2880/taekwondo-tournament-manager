@@ -7,6 +7,10 @@ def fold(text: str) -> str:
     return without_accents.casefold()
 
 
+def normalized_name(name: str) -> str:
+    return " ".join(fold(name).split())
+
+
 def matching(items: Sequence, query: str | None, texts: Callable[..., tuple[str | None, ...]]) -> Sequence:
     needle = fold((query or "").strip())
     if not needle:

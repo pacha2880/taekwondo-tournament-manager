@@ -44,6 +44,8 @@ cambia, se reescribe su línea; la anterior queda en git (la versión con fechas
 - **Los nombres viajan con los ids** (`fill_athlete_details`): todo consumidor los necesita.
 - **Los pesos son `float` con un decimal como máximo:** `Decimal` viajaría como texto. Con más decimales da 422, porque
   48,05 kg caería entre dos divisiones. Se valida solo al entrar: los `*Read` devuelven lo que ya esté guardado.
+- **El peso de una persona es mayor que 0 y llega a 300 kg,** el declarado y el de la balanza: atrapa un cero o un dígito de más
+  al escribir. Los límites de las categorías no tienen ese tope.
 - **Los listados no se paginan y sus filtros son opcionales**, porque el frontend depende del listado completo.
 
 ## Acceso, roles y cuentas
@@ -98,6 +100,9 @@ cambia, se reescribe su línea; la anterior queda en git (la versión con fechas
   con `Field(pattern=)`, que respondería en inglés; el patrón se publica igual en el OpenAPI.
 - **La búsqueda filtra en Python** para ignorar tildes: SQLite no tiene `unaccent`. Alcanza con miles de atletas.
 - **El club es del atleta, no de la inscripción**, y es una entidad para no repetir nombres mal escritos.
+- **Dos clubes no pueden diferir solo en mayúsculas, tildes o espacios** (`normalized_name`, la misma comparación que los atletas
+  parecidos): partirían los puntos del ranking. Se compara en Python, así que dos nombres parecidos creados a la vez podrían
+  pasar los dos; la base solo frena el nombre idéntico. Los guardados antes no se tocan.
 
 ## Llaves y resultados
 

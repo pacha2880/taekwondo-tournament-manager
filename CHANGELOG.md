@@ -21,6 +21,8 @@ Lo que un frontend de la 0.10.0 tiene que revisar:
 - Los nombres se guardan sin espacios alrededor y vacíos dan `422`: «Dojang Central » ya no crea un segundo club.
 - Los mensajes de los `422` de formato y de las rutas o métodos que no existen (`404`, `405`) están en español; los códigos, `type`,
   `loc` y `ctx` no cambian.
+- El peso de un atleta, declarado o de la balanza, tiene que ser mayor que 0 y hasta 300 kg (`422`).
+- Dos clubes ya no pueden llamarse igual salvo por mayúsculas, tildes o espacios: `409` «Ya existe un club con ese nombre».
 - El `409` al pesar una inscripción que no se pesa dice «Esta inscripción no necesita pesaje», también en Festival.
 
 ### Added
