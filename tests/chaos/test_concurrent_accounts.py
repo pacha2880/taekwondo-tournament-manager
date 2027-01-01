@@ -60,9 +60,9 @@ def test_new_athletes_at_once_never_pass_the_account_limit(client, db_session, c
     limit = 2
     monkeypatch.setattr(accounts, "MAX_ATHLETES_PER_ACCOUNT", limit)
     headers = account_headers()
-    create_my_athlete(client, headers, club, ci=None)
+    create_my_athlete(client, headers, club, ci=None, has_no_ci=True)
 
-    results = burst(client, "POST", f"{ACCOUNT}/athletes", headers=headers, json=athlete_payload(club["id"], ci=None))
+    results = burst(client, "POST", f"{ACCOUNT}/athletes", headers=headers, json=athlete_payload(club["id"], ci=None, has_no_ci=True))
 
     assert_no_crash(results)
     assert sorted(results) == [201] + [422] * (len(results) - 1)

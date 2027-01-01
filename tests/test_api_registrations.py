@@ -6,6 +6,7 @@ from app.models import Athlete, Category, Gender, Grade
 def _create_athlete(client, club, **fields):
     data = {
         "name": "Atleta Prueba",
+        "has_no_ci": True,
         "birth_date": "2012-05-01",
         "gender": "male",
         "grade": "kup_6",

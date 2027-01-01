@@ -38,13 +38,13 @@ class AccountSimulation:
         self.next_athlete = 0
         self.checked = 0
 
-    def request(self, client, method: str, path: str, expected: int, headers=None, who: int | None = None, **kwargs):
+    def request(self, client, method: str, path: str, expected: int, headers=None, who: int | None = None, detail_type: type = str, **kwargs):
         resp = client.request(method, f"/api/v1{path}", headers=headers, **kwargs)
         what = f"{method} {path} (cuenta {who}) → {resp.status_code}"
         assert resp.status_code < 500, f"N4: {what}: {resp.text[:200]}"
         assert resp.status_code == expected, f"{what} (esperado {expected}): {resp.text[:300]}"
         if resp.status_code >= 400:
-            assert isinstance(resp.json().get("detail"), str), f"N4: {what} sin `detail` de texto"
+            assert isinstance(resp.json().get("detail"), detail_type), f"N4: {what} con otra forma de `detail`"
         if who is not None and resp.content:
             strings = set(exact_json_strings(resp.json()))
             for athlete in self.athletes.values():
@@ -98,7 +98,8 @@ class AccountSimulation:
             "weight_kg": round(self.rng.uniform(18, 95), 1),
             "club_id": self.rng.choice(self.club_ids),
         }
-        return {**body, **overrides}
+        athlete = {**body, **overrides}
+        return {**athlete, "has_no_ci": athlete["ci"] is None}
 
     def expected_category(self, athlete: dict) -> dict:
         return inv.expected_category(athlete, self.structure, self.categories, TOURNAMENT_YEAR)
@@ -131,6 +132,9 @@ class AccountSimulation:
             assert len(self.act(who, "GET", "/athletes", 200)) == before, "N5: un CI repetido creó un atleta"
             return
         body = self.new_athlete_body()
+        tries_first_without_declaring_it = body["ci"] is None and self.next_athlete % 3 == 0
+        if tries_first_without_declaring_it:
+            self.act(who, "POST", "/athletes", 422, detail_type=list, json={**body, "has_no_ci": False})
         same_name_other_case_and_spaces_same_birth_date = roll > 0.8
         if same_name_other_case_and_spaces_same_birth_date:
             twin = self.rng.choice(list(self.athletes.values()))
@@ -186,7 +190,7 @@ class AccountSimulation:
             "grade": lambda: {"grade": self.rng.choice(inv.GRADES)},
             "birth_date": lambda: {"birth_date": f"{self.rng.randint(2000, 2021)}-{self.rng.randint(1, 12):02d}-{self.rng.randint(1, 28):02d}"},
             "club_id": lambda: {"club_id": self.rng.choice(self.club_ids)},
-            "ci": lambda: {"ci": None if self.rng.random() < 0.5 else str(8_500_000 + self.rng.randint(1, 10**5))},
+            "ci": lambda: {"ci": None, "has_no_ci": True} if self.rng.random() < 0.5 else {"ci": str(8_500_000 + self.rng.randint(1, 10**5))},
         }[field]()
         taken_ci = [a["ci"] for a in self.athletes.values() if a["ci"] and a["id"] != athlete["id"]]
         if field == "ci" and taken_ci and self.rng.random() < 0.4:
@@ -194,6 +198,8 @@ class AccountSimulation:
             return
         if field == "ci" and change["ci"] and any(change["ci"] == a["ci"] for a in self.athletes.values()):
             return
+        if change.get("has_no_ci"):
+            self.act(who, "PATCH", f"/athletes/{athlete['id']}", 422, detail_type=list, json={"ci": None})
         proposed = {**athlete, **change}
         registered = self.registered_category(who, athlete["id"])
         url = f"/athletes/{athlete['id']}"

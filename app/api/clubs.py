@@ -19,7 +19,7 @@ router = APIRouter(prefix="/api/v1/clubs", tags=[TAG_CLUBS])
     status_code=201,
     dependencies=ADMIN_ONLY,
     summary="Crear un club",
-    description="Crea un club. El nombre debe ser único. Requiere token.",
+    description="Crea un club. El nombre debe ser único: `Tigres`, `tigres` y `TÍGRES` son el mismo. Requiere token.",
     responses=errors({409: "Ya existe un club con ese nombre."}, auth=True),
 )
 def create_club(payload: ClubCreate, db: Session = Depends(get_db)):
@@ -53,7 +53,7 @@ def get_club(club_id: Int4, db: Session = Depends(get_db)):
     response_model=ClubRead,
     dependencies=ADMIN_ONLY,
     summary="Actualizar un club",
-    description="Modifica el nombre del club, que debe seguir siendo único. Requiere token.",
+    description="Modifica el nombre del club, que debe seguir siendo único (ver la creación). Puede cambiar las mayúsculas o las tildes del suyo. Requiere token.",
     responses=errors({404: "El club no existe.", 409: "Ya existe otro club con ese nombre."}, auth=True),
 )
 def update_club(club_id: Int4, payload: ClubUpdate, db: Session = Depends(get_db)):

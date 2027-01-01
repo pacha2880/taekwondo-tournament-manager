@@ -1,6 +1,6 @@
 import pytest
 
-from app.services.athletes import normalized_name
+from app.services.text_search import normalized_name
 from tests.account_scene import ACCOUNT, create_my_athlete
 
 
@@ -12,7 +12,7 @@ def ana(account_headers):
 def test_un_atleta_parecido_se_guarda_igual_y_avisa_con_un_id_que_la_cuenta_no_puede_ver(
     anon_client, client, ana, club, athlete
 ):
-    twin = create_my_athlete(anon_client, ana, club, name="  JUAN  pérez", ci=None, birth_date="2012-05-01")
+    twin = create_my_athlete(anon_client, ana, club, name="  JUAN  pérez", ci=None, has_no_ci=True, birth_date="2012-05-01")
 
     assert normalized_name("  JOSÉ   Pérez ") == normalized_name("jose perez") == "jose perez"
     assert twin["similar_athlete_ids"] == [athlete["id"]]
@@ -26,12 +26,12 @@ def test_sin_parecidos_o_con_otra_fecha_u_otro_nombre_la_lista_es_vacia(anon_cli
         {"name": "Juan Perez", "birth_date": "2012-05-02"},
         {"name": "Juan Gomez", "birth_date": "2012-05-01"},
     ]:
-        other = create_my_athlete(anon_client, ana, club, ci=None, **person)
+        other = create_my_athlete(anon_client, ana, club, ci=None, has_no_ci=True, **person)
         assert other["similar_athlete_ids"] == [], person
 
 
 def test_con_un_solo_ci_se_avisa_y_con_dos_ci_distintos_no(anon_client, ana, club, athlete):
-    one_side_without_ci = create_my_athlete(anon_client, ana, club, name="Juan Perez", ci=None)
+    one_side_without_ci = create_my_athlete(anon_client, ana, club, name="Juan Perez", ci=None, has_no_ci=True)
     both_with_ci = create_my_athlete(anon_client, ana, club, name="Juan Perez", ci="7777777")
 
     assert one_side_without_ci["similar_athlete_ids"] == [athlete["id"]]
@@ -39,7 +39,7 @@ def test_con_un_solo_ci_se_avisa_y_con_dos_ci_distintos_no(anon_client, ana, clu
 
 
 def test_el_patch_que_cambia_el_nombre_o_la_fecha_tambien_avisa_sin_contarse_a_si_mismo(anon_client, ana, club, athlete):
-    mine = create_my_athlete(anon_client, ana, club, name="Otra Persona", ci=None, birth_date="2011-01-01")
+    mine = create_my_athlete(anon_client, ana, club, name="Otra Persona", ci=None, has_no_ci=True, birth_date="2011-01-01")
     url = f"{ACCOUNT}/athletes/{mine['id']}"
 
     by_name = anon_client.patch(url, headers=ana, json={"name": "juan perez", "birth_date": "2012-05-01"})
@@ -53,11 +53,11 @@ def test_el_patch_que_cambia_el_nombre_o_la_fecha_tambien_avisa_sin_contarse_a_s
 def test_el_admin_tambien_recibe_los_parecidos_al_crear_y_al_editar(client, club, athlete):
     twin = client.post(
         "/api/v1/athletes",
-        json={"name": "juan  PÉREZ", "birth_date": "2012-05-01", "gender": "male", "grade": "kup_6", "weight_kg": 40, "club_id": club["id"]},
+        json={"name": "juan  PÉREZ", "birth_date": "2012-05-01", "gender": "male", "grade": "kup_6", "weight_kg": 40, "club_id": club["id"], "has_no_ci": True},
     )
     other = client.post(
         "/api/v1/athletes",
-        json={"name": "Otra", "birth_date": "2010-01-01", "gender": "male", "grade": "kup_6", "weight_kg": 40, "club_id": club["id"]},
+        json={"name": "Otra", "birth_date": "2010-01-01", "gender": "male", "grade": "kup_6", "weight_kg": 40, "club_id": club["id"], "has_no_ci": True},
     )
 
     assert (twin.status_code, twin.json()["similar_athlete_ids"]) == (201, [athlete["id"]])

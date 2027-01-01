@@ -13,7 +13,7 @@ from app.services.access import get_or_404, lock_tournament_or_404, not_found
 from app.services.accounts import lock_account_with_room_for_one_more_athlete
 from app.services.eligibility import category_mismatch
 from app.services.registrations import ACCOUNT_EDITS_IN, ADMIN_EDITS_IN, move_registration
-from app.services.text_search import fold, matching
+from app.services.text_search import matching, normalized_name
 
 FIELDS_THAT_AFFECT_CATEGORY = ("gender", "weight_kg", "grade", "birth_date")
 FIELDS_THAT_NULL_CLEARS = ("ci", "height_cm")
@@ -27,10 +27,6 @@ def search_athletes(db: Session, query: str | None) -> Sequence[Athlete]:
 
 def list_athletes_of_account(db: Session, account: Account) -> Sequence[Athlete]:
     return db.scalars(select(Athlete).where(Athlete.account_id == account.id).order_by(Athlete.name)).all()
-
-
-def normalized_name(name: str) -> str:
-    return " ".join(fold(name).split())
 
 
 def similar_athlete_ids(db: Session, name: str, birth_date: datetime.date, ci: str | None, own_id: int) -> list[int]:
@@ -82,6 +78,8 @@ def update_athlete(
         for field, value in payload.model_dump(exclude_unset=True).items()
         if value is not None or field in FIELDS_THAT_NULL_CLEARS
     }
+    if payload.has_no_ci:
+        changes["ci"] = None
     athlete_id = athlete.id
     _require_free_ci(db, changes.get("ci"), athlete_id, account)
     no_longer_fit, proposed = _registrations_that_no_longer_fit(athlete, changes, ACCOUNT_EDITS_IN if account else ADMIN_EDITS_IN)

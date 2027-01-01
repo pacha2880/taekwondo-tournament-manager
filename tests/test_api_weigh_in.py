@@ -79,7 +79,7 @@ def test_the_first_weight_clears_within_inclusive_limits_and_otherwise_waits_for
         resp = client.post(_url(weigh_in_registration, action))
         assert resp.status_code == 409
         assert resp.json()["detail"] == "No se puede hacer esto: el atleta todavía no se pesó"
-    for weight in (40.55, 0, -1):
+    for weight in (40.55, 0, -1, 300.1, 400):
         assert _weigh(client, weigh_in_registration, weight).status_code == 422, weight
     undoing_a_pending_weigh_in_changes_nothing = client.delete(_url(weigh_in_registration))
     assert undoing_a_pending_weigh_in_changes_nothing.status_code == 200

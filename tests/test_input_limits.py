@@ -10,7 +10,7 @@ from app.schemas.matches import RoundScoreCreate
 
 TOO_BIG = INT4_MAX + 1
 
-ATHLETE = {"name": "Ana Rojas", "birth_date": "2011-02-03", "gender": "female", "grade": "kup_4", "weight_kg": 36}
+ATHLETE = {"name": "Ana Rojas", "has_no_ci": True, "birth_date": "2011-02-03", "gender": "female", "grade": "kup_4", "weight_kg": 36}
 TOURNAMENT = {"name": "Copa", "date": "2026-11-15", "location": "Cochabamba"}
 DO_NOT_FIT = [
     ("post", "/api/v1/clubs", lambda ids: {"name": "x" * 121}),
