@@ -43,14 +43,16 @@ def _places_by_registration(categories: list[Category]) -> dict[int, Place]:
     places: dict[int, Place] = {}
     for category in categories:
         medals = medals_of.get(category.id)
-        ranked_places = poomsae_places(category) if category.is_poomsae else {}
+        only_one = len(category.registrations) == 1
+        ranked_places = poomsae_places(category) if category.is_poomsae and not only_one else {}
         for registration in category.registrations:
             place: Place = None
             if medals is not None and registration.weigh_in_status not in DISQUALIFIED_STATUSES:
                 if registration.athlete_id in medals:
                     place = (medals.index(registration.athlete_id) + 1,) * 2
                 elif category.is_poomsae:
-                    place = (ranked_places[registration.id],) * 2 if ranked_places[registration.id] else None
+                    ranked_place = ranked_places.get(registration.id)
+                    place = (ranked_place,) * 2 if ranked_place else None
                 elif category.bracket is not None:
                     place = _eliminated_place(category, registration.athlete_id, final_decided=medals[0] is not None)
             places[registration.id] = place
@@ -105,6 +107,8 @@ def _require_a_place(registration: Registration) -> None:
         raise HTTPException(409, "Está marcado ausente en poomsae: no tiene lugar")
     category = registration.category
     if not category.is_festival and _places_by_registration([category])[registration.id] is None:
+        if registration.poomsae_score:
+            raise HTTPException(409, "No llegó al puntaje mínimo: no tiene lugar")
         raise HTTPException(409, "Todavía no tiene lugar: sigue compitiendo o quedó descalificado en el pesaje")
 
 

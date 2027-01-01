@@ -145,7 +145,8 @@ cambia, se reescribe su línea; la anterior queda en git (la versión con fechas
   inscripción porque corregir a `null` borra el puntaje.
 - **Un puntaje final, sin empates (422):** los pulsadores del club ya promedian jueces, formas y desempate. El del
   desempate reemplaza al original.
-- **Los mínimos de medalla son del grupo de grado y valen solo para el único inscrito.** Nulo es sin mínimo.
+- **Los mínimos de medalla son del grupo de grado y valen solo para el único inscrito.** Nulo es sin mínimo. Si no llega a
+  ninguno, tampoco tiene lugar en la premiación, para que nadie le entregue un oro; en la clasificación sigue primero.
 - **`finish` exige puntaje o marca de ausente** de cada competidor: sin la marca, el primer ausente dejaba el torneo sin
   poder terminar. El ausente cuenta como inscrito, sin lugar ni medalla.
 - **No se pesa ni entra a la cola de combates**, y un descalificado por peso en combate sigue en poomsae.

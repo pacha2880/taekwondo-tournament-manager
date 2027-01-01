@@ -27,6 +27,8 @@ Lo que un frontend de la 0.10.0 tiene que revisar:
 - Dos clubes ya no pueden llamarse igual salvo por mayúsculas, tildes o espacios: `409` «Ya existe un club con ese nombre».
 - Cambiar el club de un atleta ya no cambia un torneo finalizado, y desde el pesaje solo lo cambia en el torneo el admin. Podios,
   ranking, llaves, colas, inscritos y premiación muestran el club con el que compite en ese torneo. La forma de las respuestas no cambia.
+- En la premiación, el único inscrito de una categoría de poomsae que no llega al mínimo de ninguna medalla ya no sale con lugar 1:
+  `place_min` y `place_max` son nulos, y marcarle la entrega da `409` «No llegó al puntaje mínimo: no tiene lugar».
 - El `409` al pesar una inscripción que no se pesa dice «Esta inscripción no necesita pesaje», también en Festival.
 
 ### Added
