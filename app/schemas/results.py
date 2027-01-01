@@ -67,8 +67,8 @@ class AwardPlaceRead(BaseModel):
     category_id: int = Field(description="Id de la categoría.")
     category_name: str = Field(description="Nombre de la categoría.")
     place_min: int | None = Field(
-        description="Mejor lugar posible: 1, 2, 3… Nulo mientras sigue compitiendo, si quedó descalificado en el pesaje "
-        "o en Festival.",
+        description="Mejor lugar posible: 1, 2, 3… Nulo mientras sigue compitiendo, si quedó descalificado en el pesaje, "
+        "si es el único inscrito de poomsae y no llegó al mínimo de ninguna medalla, o en Festival.",
         examples=[5],
     )
     place_max: int | None = Field(

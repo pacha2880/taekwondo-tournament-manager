@@ -157,7 +157,8 @@ oro. Cada niño de Festival suma `points_festival` (7). Cuenta el club con el qu
 podios, llaves, colas, inscritos y premiación; `athlete.club` de una inscripción es su club actual.
 
 **Premiación** (`GET /tournaments/{id}/awards`): `place_min` y `place_max` son el lugar o el rango (5–8) desde que el
-competidor queda eliminado. Los lugares 1 a 3 son siempre los del podio.
+competidor queda eliminado. Los lugares 1 a 3 son siempre los del podio. El único inscrito de una categoría de poomsae que no
+llega al mínimo de ninguna medalla no tiene lugar, y marcarle la entrega da `409`.
 
 ## Día del evento
 

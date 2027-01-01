@@ -1,7 +1,7 @@
 import pytest
 
 from app.models import Athlete, Category, Registration, Tournament, WeighInStatus
-from tests.test_api_poomsae_scores import enroll, make_poomsae_category, put
+from tests.test_api_poomsae_scores import correct, enroll, make_poomsae_category, put
 
 
 @pytest.fixture()
@@ -184,14 +184,47 @@ def test_premiacion_sin_puntaje_no_tiene_lugar_y_no_se_puede_marcar_la_entrega(c
     assert client.put(f"/api/v1/registrations/{registrations[1]}/award").status_code == 409
 
 
-def test_premiacion_el_unico_inscrito_sin_medalla_tiene_lugar_1_y_se_puede_marcar(client, build, awards):
-    category_id, [registration], _ = build(["Ana"], [5.0], (7.5, 7.0, 6.5))
+@pytest.mark.parametrize(
+    ("minimums", "score", "place"),
+    [((8.0, 7.0, 6.0), 6.0, 3), ((8.0, 7.0, 6.0), 5.99, None), ((None, None, None), 1.0, 1)],
+    ids=["justo-el-minimo-de-bronce", "0,01-menos", "sin-minimos"],
+)
+def test_premiacion_el_unico_inscrito_tiene_lugar_solo_si_lleva_medalla(build, awards, minimums, score, place):
+    category_id, _, _ = build(["Ana"], [score], minimums)
 
     [row] = awards(category_id)
+
+    assert (row["place_min"], row["place_max"]) == (place, place)
+
+
+def test_premiacion_al_unico_inscrito_sin_medalla_no_se_le_entrega(client, build, awards):
+    category_id, [registration], _ = build(["Ana"], [5.99], (8.0, 7.0, 6.0))
+
     marked = client.put(f"/api/v1/registrations/{registration}/award")
 
-    assert (row["place_min"], row["place_max"]) == (1, 1)
-    assert marked.status_code == 200 and marked.json()["award_delivered"] is True
+    assert (marked.status_code, marked.json()["detail"]) == (409, "No llegó al puntaje mínimo: no tiene lugar")
+    assert awards(category_id)[0]["award_delivered"] is False
+
+
+def test_premiacion_lo_ya_entregado_al_unico_inscrito_sin_medalla_no_cambia_y_se_puede_desmarcar(client, build):
+    _, [registration], _ = build(["Ana"], [6.0], (8.0, 7.0, 6.0))
+    url = f"/api/v1/registrations/{registration}/award"
+    delivered = client.put(url).json()
+    assert correct(client, registration, 5.99).status_code == 200
+
+    repeated = client.put(url)
+    unmarked = client.delete(url)
+
+    assert repeated.status_code == 200
+    assert repeated.json() == {**delivered, "place_min": None, "place_max": None}
+    assert unmarked.status_code == 200
+    assert (unmarked.json()["place_min"], unmarked.json()["award_delivered"]) == (None, False)
+
+
+def test_premiacion_con_dos_inscritos_el_lugar_no_mira_los_minimos(client, build, awards):
+    category_id, registrations, _ = build(["Ana", "Beto"], [1.0, 2.0], (8.0, 7.0, 6.0))
+
+    assert [(r["registration_id"], r["place_min"]) for r in awards(category_id)] == [(registrations[1], 1), (registrations[0], 2)]
 
 
 def test_premiacion_el_unico_inscrito_con_plata_por_el_minimo_tiene_el_lugar_de_su_medalla(build, awards):
