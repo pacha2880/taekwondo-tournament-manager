@@ -7,6 +7,7 @@ from app.models import Match, MatchPhase, MatchStatus, RoundScore, TournamentSta
 from app.schemas.matches import ForfeitCreate, MatchInspectionUpdate, RoundScoreCreate
 from app.services.access import lock_and_reread_or_404, require_status
 from app.services.brackets import advance_winner, next_match_of, place_in_next_match, resolve_pending_walkovers
+from app.services.queue import return_to_queue
 
 NOT_BOTH_ATHLETES = "El combate todavía no tiene ambos atletas definidos"
 
@@ -107,6 +108,8 @@ def undo_forfeit(db: Session, match_id: int) -> Match:
     place_in_next_match(db, match, None)
     match.status = MatchStatus.PENDING
     match.winner_id = match.forfeited_athlete_id = match.win_method = match.result_recorded_by = match.finished_at = None
+    if match.area_id is None:
+        return_to_queue(db, match, next_match)
     return match
 
 

@@ -67,10 +67,11 @@ def update_area(area_id: Int4, payload: AreaUpdate, db: Session = Depends(get_db
     status_code=204,
     dependencies=ADMIN_ONLY,
     summary="Borrar un área",
-    description="Borra el área. Cada categoría (o llave de exhibición) con combates pendientes en ella pasa entera, en "
+    description="Borra el área. Los combates pendientes de cada categoría (o llave de exhibición) en ella pasan juntos, en "
     "el mismo orden, al final del área con menos carga (empate: la de menor `id`), conservando la fase y las marcas de "
     "inspección de sus combates; un combate llamado o listo sigue llamado o listo. Los combates terminados quedan sin "
-    "área. Las categorías que tenían esta área quedan sin área (antes de iniciar, se reparten al iniciar). 409 si es la "
+    "área. La categoría que tenía esta área, o ninguna, toma la que recibe sus combates; la que tenía otra la conserva. Sin "
+    "combates pendientes queda sin área (antes de iniciar, se reparten al iniciar). 409 si es la "
     "única área del torneo o si tiene un combate en combate (con rounds cargados y sin terminar). Se puede en cualquier "
     "estado del torneo. Requiere token.",
     responses=errors(

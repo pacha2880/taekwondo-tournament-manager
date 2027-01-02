@@ -155,6 +155,8 @@ cambia, se reescribe su línea; la anterior queda en git (la versión con fechas
 
 - **El área es de la categoría,** que pelea entera en ella; las que no tienen se reparten al iniciar por cantidad de
   combates. La cola va por ronda de la llave, para que nadie pelee dos veces seguidas.
+- **Un retiro deshecho nunca queda fuera de las colas:** si su área se borró, entra justo antes de su combate siguiente, para
+  que se pelee antes que él.
 - **La inspección es una sola mesa** para todas las áreas. `phase` va aparte de `status`; `ready` se cumple solo con los
   dos lados inspeccionados.
 - **No hay botón «iniciar» ni marcador en vivo:** la mesa carga cada round al terminarlo. Por eso la hora estimada se
