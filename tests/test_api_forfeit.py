@@ -2,6 +2,7 @@ import pytest
 
 from app.models import Match, MatchStatus, Registration, Tournament, TournamentStatus
 from app.services.brackets import generate_exhibition_bracket
+from tests.queue_scene import areas_of, assert_contiguous, category_areas, champion_ids, create_exhibition, enroll_field, find_match, queue_of
 
 
 @pytest.fixture()
@@ -124,3 +125,128 @@ def test_forfeit_works_in_an_exhibition_bracket_and_needs_the_tournament_in_prog
 
     assert _forfeit(client, semifinal, semifinal["athlete_red_id"]).status_code == 409
     assert _undo(client, semifinal).status_code == 409
+
+
+@pytest.fixture()
+def start_in_area_1(client, tournament, find_category, set_tournament_status):
+    def start(athletes_per_letter):
+        first_area = areas_of(client, tournament["id"])[0]
+        categories = enroll_field(client, find_category, tournament["id"], athletes_per_letter)
+        _assign(client, tournament["id"], first_area["id"], list(categories.values()))
+        set_tournament_status(client, tournament["id"], "in_progress")
+        return categories, first_area
+
+    return start
+
+
+def _assign(client, tournament_id, area_id, categories):
+    body = {"area_id": area_id, "category_ids": [category["id"] for category in categories]}
+    assert client.put(f"/api/v1/tournaments/{tournament_id}/category-areas", json=body).status_code == 200
+
+
+def _new_area(client, tournament_id):
+    return client.post(f"/api/v1/tournaments/{tournament_id}/areas", json={"name": "Área 3", "color": "#FB8C00"}).json()
+
+
+def _delete_area(client, area):
+    assert client.delete(f"/api/v1/areas/{area['id']}").status_code == 204
+
+
+def _ids(queue):
+    return [match["id"] for match in queue]
+
+
+def test_undo_after_its_area_was_deleted_returns_the_match_just_before_the_next_one(client, tournament, start_in_area_1):
+    categories, first_area = start_in_area_1({"A": 4, "B": 4})
+    second_area = areas_of(client, tournament["id"])[1]
+    semifinal = find_match(queue_of(client, first_area["id"]), categories["A"], 1, 0)
+    _forfeit(client, semifinal, semifinal["athlete_red_id"])
+    _delete_area(client, first_area)
+    before = queue_of(client, second_area["id"])
+    final = find_match(before, categories["A"], 2)
+    place = _ids(before).index(final["id"])
+
+    undone = _undo(client, semifinal).json()
+
+    after = queue_of(client, second_area["id"])
+    assert (undone["area_id"], undone["queue_position"]) == (second_area["id"], final["queue_position"])
+    assert _ids(after) == [*_ids(before)[:place], semifinal["id"], *_ids(before)[place:]]
+    assert_contiguous(after)
+
+
+def test_undo_follows_the_next_match_even_outside_the_area_of_its_category(client, tournament, start_in_area_1):
+    categories, first_area = start_in_area_1({"A": 4})
+    second_area = areas_of(client, tournament["id"])[1]
+    third_area = _new_area(client, tournament["id"])
+    queue = queue_of(client, first_area["id"])
+    semifinal, final = find_match(queue, categories["A"], 1, 0), find_match(queue, categories["A"], 2)
+    _forfeit(client, semifinal, semifinal["athlete_red_id"])
+    _delete_area(client, first_area)
+    client.post(f"/api/v1/matches/{final['id']}/move", json={"area_id": third_area["id"]})
+
+    _undo(client, semifinal)
+
+    assert category_areas(client, tournament["id"])[categories["A"]["id"]] == second_area["id"]
+    assert _ids(queue_of(client, third_area["id"])) == [semifinal["id"], final["id"]]
+
+
+def test_undo_of_a_final_goes_to_the_end_of_the_area_of_its_category_or_the_least_loaded(client, tournament, start_in_area_1):
+    categories, first_area = start_in_area_1({"A": 2, "B": 2, "C": 2})
+    second_area = areas_of(client, tournament["id"])[1]
+    third_area = _new_area(client, tournament["id"])
+    queue = queue_of(client, first_area["id"])
+    with_area, without_area, other = (find_match(queue, categories[letter], 1) for letter in "ABC")
+    for match in (with_area, without_area):
+        _forfeit(client, match, match["athlete_red_id"])
+    _delete_area(client, first_area)
+    assert _ids(queue_of(client, second_area["id"])) == [other["id"]]
+    _assign(client, tournament["id"], second_area["id"], [categories["A"]])
+
+    _undo(client, with_area)
+    _undo(client, without_area)
+
+    assert _ids(queue_of(client, second_area["id"])) == [other["id"], with_area["id"]]
+    assert _ids(queue_of(client, third_area["id"])) == [without_area["id"]]
+    assert category_areas(client, tournament["id"])[categories["B"]["id"]] is None
+
+
+def test_undo_of_an_exhibition_goes_to_the_least_loaded_area_and_a_tie_to_the_lowest_id(client, tournament, start_in_area_1):
+    _, first_area = start_in_area_1({"A": 1, "B": 1})
+    second_area = areas_of(client, tournament["id"])[1]
+    _new_area(client, tournament["id"])
+    bracket = create_exhibition(client, tournament["id"], champion_ids(client, tournament["id"]), area_id=first_area["id"])
+    [match] = bracket["matches"]
+    _forfeit(client, match, match["athlete_red_id"])
+    _delete_area(client, first_area)
+
+    _undo(client, match)
+
+    assert _ids(queue_of(client, second_area["id"])) == [match["id"]]
+
+
+def test_undo_of_a_semifinal_and_its_final_leaves_them_in_order_in_the_same_queue(client, tournament, start_in_area_1):
+    categories, first_area = start_in_area_1({"A": 4})
+    second_area = areas_of(client, tournament["id"])[1]
+    queue = queue_of(client, first_area["id"])
+    semifinals = [find_match(queue, categories["A"], 1, slot) for slot in (0, 1)]
+    final = find_match(queue, categories["A"], 2)
+    for match in semifinals:
+        _forfeit(client, match, match["athlete_red_id"])
+    _forfeit(client, final, semifinals[0]["athlete_blue_id"])
+    _delete_area(client, first_area)
+
+    for match in (final, semifinals[0]):
+        assert _undo(client, match).status_code == 200
+
+    assert _ids(queue_of(client, second_area["id"])) == [semifinals[0]["id"], final["id"]]
+
+
+def test_undo_keeps_the_number_when_the_area_was_not_deleted(client, start_in_area_1):
+    categories, first_area = start_in_area_1({"A": 4, "B": 4})
+    before = queue_of(client, first_area["id"])
+    semifinal = find_match(before, categories["A"], 1, 0)
+    _forfeit(client, semifinal, semifinal["athlete_red_id"])
+
+    _undo(client, semifinal)
+
+    assert _ids(queue_of(client, first_area["id"])) == _ids(before)

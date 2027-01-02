@@ -176,6 +176,35 @@ def test_al_borrar_un_area_cada_categoria_va_al_area_de_menor_carga(
     assert (areas[x["id"]], areas[y["id"]]) == (a3["id"], a2["id"])
 
 
+def test_al_borrar_un_area_la_categoria_que_tiene_otra_conserva_la_suya(
+    client, tournament, find_category, set_tournament_status
+):
+    a1, a2 = areas_of(client, tournament["id"])
+    a3 = new_area(client, tournament["id"])
+    category = start_with(client, tournament, find_category, set_tournament_status, {"A": 4}, {"A": a1["id"]})["A"]
+    moved = find_match(queue_of(client, a1["id"]), category, 1, 0)
+    assert client.post(f"/api/v1/matches/{moved['id']}/move", json={"area_id": a2["id"]}).status_code == 200
+
+    assert client.delete(f"/api/v1/areas/{a2['id']}").status_code == 204
+
+    assert [m["id"] for m in queue_of(client, a3["id"])] == [moved["id"]]
+    assert category_areas(client, tournament["id"])[category["id"]] == a1["id"]
+
+
+def test_al_borrar_un_area_la_categoria_sin_area_toma_la_que_recibe_sus_combates(
+    client, tournament, find_category, set_tournament_status
+):
+    a1, a2 = areas_of(client, tournament["id"])
+    category = start_with(client, tournament, find_category, set_tournament_status, {"A": 4}, {"A": a1["id"]})["A"]
+    assign(client, tournament["id"], None, category_ids=[category["id"]])
+    assert category_areas(client, tournament["id"])[category["id"]] is None
+
+    assert client.delete(f"/api/v1/areas/{a1['id']}").status_code == 204
+
+    assert len(queue_of(client, a2["id"])) == 3
+    assert category_areas(client, tournament["id"])[category["id"]] == a2["id"]
+
+
 def test_una_llave_de_exhibicion_pendiente_se_mueve_entera(
     client, tournament, find_category, set_tournament_status
 ):
