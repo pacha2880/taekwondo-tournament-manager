@@ -1,4 +1,4 @@
-from app.models import Match, MatchPhase
+from app.models import Area, Match, MatchPhase
 from tests.queue_scene import (
     areas_of,
     assert_contiguous,
@@ -12,6 +12,7 @@ from tests.queue_scene import (
 )
 
 STATES = ["draft", "registration_open", "weigh_in", "in_progress", "finished"]
+NAME_TAKEN = "Ya hay un área con ese nombre en el torneo"
 AREA_3 = {"name": "Área 3", "color": "#FB8C00"}
 
 
@@ -99,6 +100,38 @@ def test_nombre_unico_por_torneo_cuerpo_valido_patch_parcial_y_borrado(client, d
     assert client.delete(f"/api/v1/areas/{second['id']}").status_code == 204
     assert client.delete(f"/api/v1/areas/{first['id']}").status_code == 409
     assert [a["id"] for a in areas_of(client, draft_tournament["id"])] == [first["id"]]
+
+
+def test_un_nombre_que_solo_cambia_en_mayusculas_tildes_o_espacios_es_la_misma_area(client, draft_tournament):
+    first, second = areas_of(client, draft_tournament["id"])
+    url = f"/api/v1/tournaments/{draft_tournament['id']}/areas"
+
+    for name in ("área 1", "Area 1", "Área   1", " area 1 "):
+        for response in (
+            client.post(url, json={"name": name, "color": "#FB8C00"}),
+            client.patch(f"/api/v1/areas/{second['id']}", json={"name": name}),
+        ):
+            assert (response.status_code, response.json()["detail"]) == (409, NAME_TAKEN), name
+    own = client.patch(f"/api/v1/areas/{first['id']}", json={"name": "AREA  1"})
+
+    assert (own.status_code, own.json()["name"]) == (200, "AREA  1")
+    assert areas_of(client, draft_tournament["id"]) == [{**first, "name": "AREA  1"}, second]
+    assert client.post(url, json={"name": "Área 11", "color": "#FB8C00"}).status_code == 201
+
+
+def test_con_otra_area_casi_igual_de_antes_se_puede_reenviar_el_mismo_nombre_pero_no_cambiarlo(
+    client, draft_tournament, db_session
+):
+    first, _ = areas_of(client, draft_tournament["id"])
+    db_session.add(Area(tournament_id=draft_tournament["id"], name="area 1", color="#FB8C00"))
+    db_session.commit()
+    url = f"/api/v1/areas/{first['id']}"
+
+    recolored = client.patch(url, json={"name": " Área 1 ", "color": "#000000"})
+    renamed = client.patch(url, json={"name": "ÁREA 1"})
+
+    assert (recolored.status_code, recolored.json()) == (200, {**first, "color": "#000000"})
+    assert (renamed.status_code, renamed.json()["detail"]) == (409, NAME_TAKEN)
 
 
 def start_with(client, tournament, find_category, set_tournament_status, athletes_per_letter, areas_by_letter):
