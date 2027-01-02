@@ -6,6 +6,7 @@ from app.models import AgeDivision, Area, Bracket, Category, Match, MatchStatus,
 from app.schemas.areas import AreaCreate, AreaUpdate, CategoryAreaAssignment
 from app.services.access import area_of_tournament_or_422, lock_and_reread_or_404, lock_tournament_or_404, sent_changes
 from app.services.queue import append_to_queue, area_loads, area_queue, least_loaded
+from app.services.text_search import normalized_name
 
 DEFAULT_AREAS = [("Área 1", "#1E88E5"), ("Área 2", "#43A047")]
 
@@ -15,7 +16,8 @@ def add_default_areas(tournament: Tournament) -> None:
 
 
 def _require_free_name(db: Session, tournament_id: int, name: str, own_id: int | None = None) -> None:
-    if db.scalar(select(Area.id).where(Area.tournament_id == tournament_id, Area.name == name, Area.id != own_id)) is not None:
+    other_names = db.scalars(select(Area.name).where(Area.tournament_id == tournament_id, Area.id != own_id))
+    if any(normalized_name(other) == normalized_name(name) for other in other_names):
         raise HTTPException(409, "Ya hay un área con ese nombre en el torneo")
 
 
@@ -30,7 +32,7 @@ def create_area(db: Session, tournament_id: int, payload: AreaCreate) -> Area:
 def update_area(db: Session, area_id: int, payload: AreaUpdate) -> Area:
     area, _ = lock_and_reread_or_404(db, Area, area_id)
     changes = sent_changes(payload)
-    if "name" in changes:
+    if changes.get("name", area.name) != area.name:
         _require_free_name(db, area.tournament_id, changes["name"], own_id=area.id)
     for field, value in changes.items():
         setattr(area, field, value)

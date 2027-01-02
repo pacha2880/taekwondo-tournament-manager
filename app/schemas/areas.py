@@ -10,7 +10,10 @@ HEX_COLOR_REGEX = r"^#[0-9A-Fa-f]{6}$"
 
 class AreaBase(BaseModel):
     name: str = Field(
-        min_length=1, max_length=60, description="Nombre del área. No puede repetirse en el torneo.", examples=["Área 1"]
+        min_length=1,
+        max_length=60,
+        description="Nombre del área. No puede repetirse en el torneo, aunque cambien las mayúsculas, las tildes o los espacios.",
+        examples=["Área 1"],
     )
     color: str = Field(
         pattern=HEX_COLOR_REGEX,
@@ -20,12 +23,16 @@ class AreaBase(BaseModel):
 
 
 class AreaCreate(AreaBase):
-    name: AreaName = Field(description="Nombre del área. No puede repetirse en el torneo.", examples=["Área 1"])
+    name: AreaName = Field(
+        description="Nombre del área. No puede repetirse en el torneo, aunque cambien las mayúsculas, las tildes o los espacios.",
+        examples=["Área 1"],
+    )
 
 
 class AreaUpdate(BaseModel):
     name: AreaName | None = Field(
-        default=None, description="Nuevo nombre. No puede repetirse. Si no se envía, no cambia."
+        default=None,
+        description="Nuevo nombre. No puede repetirse en el torneo, aunque cambien las mayúsculas, las tildes o los espacios. Si no se envía, no cambia.",
     )
     color: str | None = Field(
         default=None, pattern=HEX_COLOR_REGEX, description="Nuevo color `#RRGGBB`. Si no se envía, no cambia."

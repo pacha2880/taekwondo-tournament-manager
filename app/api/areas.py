@@ -38,9 +38,9 @@ def list_areas(tournament_id: Int4, is_admin: bool = Depends(is_admin_request), 
     status_code=201,
     dependencies=ADMIN_ONLY,
     summary="Crear un área",
-    description="Agrega un área de competición con su `name` (hasta 60 caracteres, único en el torneo) y su `color` "
-    "(`#RRGGBB`). Se puede en cualquier estado del torneo. Una área nueva empieza con la cola vacía: no recibe "
-    "combates sola. Requiere token.",
+    description="Agrega un área de competición con su `name` (hasta 60 caracteres, único en el torneo: `Área 1`, "
+    "`área 1` y `AREA  1` son la misma) y su `color` (`#RRGGBB`). Se puede en cualquier estado del torneo. Una "
+    "área nueva empieza con la cola vacía: no recibe combates sola. Requiere token.",
     responses=errors({404: "El torneo no existe.", 409: "Ya hay un área con ese nombre en el torneo."}, auth=True),
 )
 def create_area(tournament_id: Int4, payload: AreaCreate, db: Session = Depends(get_db)):
@@ -54,7 +54,8 @@ def create_area(tournament_id: Int4, payload: AreaCreate, db: Session = Depends(
     dependencies=ADMIN_ONLY,
     summary="Editar un área",
     description="Cambia el `name` o el `color` del área; lo que no se envía no cambia, y ninguno admite `null` (422). El "
-    "nombre no puede repetirse en el torneo. Se puede en cualquier estado del torneo. Requiere token.",
+    "nombre no puede repetirse en el torneo (ver la creación), pero puede cambiar las mayúsculas o las tildes del suyo. "
+    "Se puede en cualquier estado del torneo. Requiere token.",
     responses=errors({404: "El área no existe.", 409: "Ya hay un área con ese nombre en el torneo."}, auth=True),
 )
 def update_area(area_id: Int4, payload: AreaUpdate, db: Session = Depends(get_db)):
