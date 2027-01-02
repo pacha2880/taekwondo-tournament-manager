@@ -64,7 +64,7 @@ def delete_area(db: Session, area_id: int) -> None:
         target_id = least_loaded(loads)
         loads[target_id] += len(matches)
         category_id = db.get(Bracket, bracket_id).category_id
-        if category_id is not None:
+        if category_id is not None and db.get(Category, category_id).area_id is None:
             db.get(Category, category_id).area_id = target_id
         append_to_queue(db, matches, areas[target_id])
     db.flush()

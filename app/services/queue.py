@@ -49,6 +49,29 @@ def append_to_queue(db: Session, matches: list[Match], area: Area) -> None:
         match.queue_position = position
 
 
+def _least_loaded_area(db: Session, tournament: Tournament) -> Area:
+    return db.get(Area, least_loaded(area_loads(db, tournament.areas)))
+
+
+def _insert_before(db: Session, match: Match, next_match: Match) -> None:
+    position = next_match.queue_position
+    for behind in area_queue(db, next_match.area_id):
+        if behind.queue_position >= position:
+            behind.queue_position += 1
+    match.area_id = next_match.area_id
+    match.queue_position = position
+
+
+def return_to_queue(db: Session, match: Match, next_match: Match | None) -> None:
+    if next_match is not None and next_match.area_id is not None:
+        _insert_before(db, match, next_match)
+        return
+    bracket = match.bracket
+    category_area_id = bracket.category.area_id if bracket.category else None
+    area = db.get(Area, category_area_id) if category_area_id is not None else _least_loaded_area(db, bracket.tournament)
+    append_to_queue(db, [match], area)
+
+
 def distribute_matches(db: Session, tournament: Tournament) -> None:
     db.flush()
     rows = db.execute(
@@ -94,10 +117,7 @@ def enqueue_exhibition(db: Session, bracket: Bracket, area: Area | None) -> None
             .order_by(Match.round_number, Match.slot)
         )
     )
-    if area is None:
-        tournament = bracket.tournament
-        area = db.get(Area, least_loaded(area_loads(db, tournament.areas)))
-    append_to_queue(db, matches, area)
+    append_to_queue(db, matches, area or _least_loaded_area(db, bracket.tournament))
 
 
 def move_match(db: Session, match_id: int, area_id: int) -> Match:

@@ -29,6 +29,9 @@ Lo que un frontend de la 0.10.0 tiene que revisar:
   ranking, llaves, colas, inscritos y premiación muestran el club con el que compite en ese torneo. La forma de las respuestas no cambia.
 - En la premiación, el único inscrito de una categoría de poomsae que no llega al mínimo de ninguna medalla ya no sale con lugar 1:
   `place_min` y `place_max` son nulos, y marcarle la entrega da `409` «No llegó al puntaje mínimo: no tiene lugar».
+- Al borrar un área, la categoría que tiene asignada otra la conserva, aunque alguno de sus combates estuviera en la borrada.
+- Deshacer un retiro cuando ya se borró el área del combate lo devuelve a una cola: justo antes de su combate siguiente, al final
+  del área de su categoría o, sin ella, al final del área con menos carga. Antes quedaba pendiente y sin área.
 - El `409` al pesar una inscripción que no se pesa dice «Esta inscripción no necesita pesaje», también en Festival.
 
 ### Added
